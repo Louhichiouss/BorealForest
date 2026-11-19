@@ -21,6 +21,7 @@
       <a routerLink="/recette" routerLinkActive="active" class="bf-nav-item"><span>💳</span><span>Recettes centres</span></a>
       <a routerLink="/marketing" routerLinkActive="active" class="bf-nav-item"><span>📢</span><span>Marketing</span></a>
             <a routerLink="/rfid" class="bf-nav-item"><span>💳</span><span>Cartes RFID</span></a>
+<a routerLink="/packs" routerLinkActive="active" class="bf-nav-item"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4.5 7.8 12 12l7.5-4.2M12 12v8.5"/></svg></span><span>Gestion des packs</span></a>
 
       <a routerLink="/parametre" routerLinkActive="active" class="bf-nav-item"><span>⚙️</span><span>Paramètres</span></a>
     </nav>
@@ -247,6 +248,26 @@
         <input type="text" formControlName="P_pt" />
       </label>
 
+      <label>Pack OHB
+        <input type="text" formControlName="pack_name" placeholder="Nom du forfait, si connu" />
+      </label>
+
+      <label>Prix du pack (DT)
+        <input type="number" min="0" step="0.001" formControlName="pack_price" placeholder="Laisser vide si inconnu" />
+      </label>
+
+      <label>Date de début du pack
+        <input type="date" formControlName="pack_started_on" />
+      </label>
+
+      <label>Première séance prévue
+        <input type="datetime-local" formControlName="first_session_planned_at" />
+      </label>
+
+      <label class="full">Carte RFID (UID, si déjà disponible)
+        <input type="text" formControlName="card_uid" autocomplete="off" />
+      </label>
+
       <label class="full">Pathologie
         <select formControlName="P_c">
           <option value="">Choisir</option>
@@ -295,6 +316,15 @@
       <p><span>Pathologie</span><strong>{{selectedPatient.P_c}}</strong></p>
       <p><span>Séances faites</span><strong>{{selectedPatient.P_nbs}}</strong></p>
       <p><span>Séances prévues</span><strong>{{selectedPatient.P_n}}</strong></p>
+      <p><span>Pack OHB</span><strong>{{selectedPatient.pack_name || '—'}}</strong></p>
+      <p><span>Séances restantes</span><strong>{{selectedPatient.remaining_sessions ?? '—'}}</strong></p>
+      <p><span>Prix du pack</span><strong>{{selectedPatient.pack_price ?? '—'}}</strong></p>
+      <p><span>Début du pack</span><strong>{{selectedPatient.started_on || '—'}}</strong></p>
+      <p><span>Première séance prévue</span><strong>{{selectedPatient.first_session_planned_at || '—'}}</strong></p>
+      <p><span>Première séance effectuée</span><strong>{{selectedPatient.first_session_completed_at || '—'}}</strong></p>
+      <p><span>Carte RFID</span><strong>{{selectedPatient.card_uid || '—'}}</strong></p>
+      <p><span>Prochain rendez-vous</span><strong>{{selectedPatient.next_appointment_at || '—'}}</strong></p>
+      <p><span>Statut du pack</span><strong>{{selectedPatient.status || '—'}}</strong></p>
       <p><span>Paiement</span><strong>{{selectedPatient.P_pt}} DT</strong></p>
       <p><span>Notes</span><strong>{{selectedPatient.P_notes || '—'}}</strong></p>
     </div>

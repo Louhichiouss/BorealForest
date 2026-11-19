@@ -1,0 +1,28 @@
+<div class="packs-page">
+  <header class="packs-header">
+    <div><small>BOREALFOREST · SUIVI OHB</small><h1>Gestion des packs</h1><p>Suivi des séances attribuées, consommées et restantes par patient.</p></div>
+    <a routerLink="/patient">Patients</a>
+  </header>
+  <div class="packs-filters">
+    <input [(ngModel)]="search" (input)="applyFilters()" placeholder="Rechercher un patient, un pack ou une carte RFID" aria-label="Rechercher les packs">
+    <select [(ngModel)]="centre" (change)="applyFilters()" aria-label="Filtrer par centre">
+      <option value="">Tous les centres</option><option value="Tunis">Tunis</option><option value="Sousse">Sousse</option><option value="Sfax">Sfax</option>
+    </select>
+  </div>
+  <p class="packs-message" *ngIf="message">{{message}}</p>
+  <p class="packs-message" *ngIf="loading">Chargement…</p>
+  <div class="packs-table-wrap">
+    <table>
+      <thead><tr><th>Patient</th><th>Centre</th><th>Pack</th><th>Séances ajoutées</th><th>Effectuées</th><th>Restantes</th><th>Prix</th><th>Payé</th><th>Date de début</th><th>Statut</th><th>Action</th></tr></thead>
+      <tbody>
+        <tr *ngFor="let row of filtered">
+          <td>{{row.patient_name}}</td><td>{{row.centre || '—'}}</td><td>{{row.pack_name || (row.metadata_available ? 'Pack OHB' : 'Historique non détaillé')}}</td>
+          <td>{{row.sessions_added ?? '—'}}</td><td>{{row.done_sessions ?? '—'}}</td><td>{{row.remaining_sessions ?? '—'}}</td>
+          <td>{{row.pack_price ?? '—'}}</td><td>{{row.amount_paid ?? '—'}}</td><td>{{row.started_on || '—'}}</td><td>{{row.status}}</td>
+          <td><button type="button" (click)="renew(row)">Renouveler</button></td>
+        </tr>
+        <tr *ngIf="!loading && filtered.length === 0"><td colspan="11">Aucun pack correspondant.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>

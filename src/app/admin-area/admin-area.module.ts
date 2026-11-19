@@ -20,6 +20,7 @@ import { DepenseComponent } from '../depense/depense.component';
 import { MarketingComponent } from '../marketing/marketing.component';
 import { FactureComponent } from '../facture/facture.component';
 import { RfidComponent } from '../rfid/rfid.component';
+import { PacksComponent } from '../packs/packs.component';
 
 const routes: Routes = [
   { path: 'admin', component: AdminComponent },
@@ -44,6 +45,7 @@ const routes: Routes = [
   { path: 'depense/:id', component: DepenseComponent },
   { path: 'marketing', component: MarketingComponent },
   { path: 'rfid', component: RfidComponent },
+  { path: 'packs', component: PacksComponent },
   { path: 'facture', component: FactureComponent }
 ];
 
@@ -63,7 +65,8 @@ const routes: Routes = [
     DepenseComponent,
     MarketingComponent,
     FactureComponent,
-    RfidComponent
+    RfidComponent,
+    PacksComponent
   ],
   imports: [
     CommonModule,

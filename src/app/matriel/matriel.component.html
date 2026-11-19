@@ -4,20 +4,20 @@
             <button class="navbar-toggler" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasNavbar" aria-controls="offcanvasNavbar">
                 <span class="navbar-toggler-icon"></span>
               </button>
-              
-               
+
+
     <div class="offcanvas offcanvas-end tx " tabindex="-1" id="offcanvasNavbar" aria-labelledby="offcanvasNavbarLabel">
 
-        
+
       <DIV class="hmlp">
-      
+
 <section id="sidebar" >
     <a href="#" class="brand">
       <i class='bx bxs-smile text'></i>
       <span class="te" >Bienvenue admin</span>
     </a>
     <ul class="side-menu top">
-    
+
       <li >
         <a routerLink="/admin">
           <i class='bx bxs-dashboard text' ></i>
@@ -30,13 +30,8 @@
             <span class="tex"  >Gestion Patient</span>
           </a>
         </li>
-      <li class="active">
-        <a routerLink="/matriel">
-          <i class='bx bxs-shopping-bag-alt text' ></i>
-          <span class="tex" >Gestion de Matériels</span>
-        </a>
-      </li>
-     
+
+
       <li>
         <a routerLink="/rendezvous">
           <i class='bx bxs-message-dots text' ></i>
@@ -58,7 +53,7 @@
           <ul class="side-menu" >
             <li >
               <div class="dropdown">
-    
+
               <a  >
                 <i class='bx bxs-cog text ' ></i>
                   <a class="nav-link dropdown-toggle  " routerLink="/parametre" id="navbarDropdown"
@@ -71,7 +66,7 @@
                 </ul>
             </a>
           </div>
-    
+
             </li>
             <li>
               <a routerLink="/accueil" class="logout">
@@ -81,8 +76,8 @@
             </li>
           </ul>
         </ul>
-        
-    
+
+
   </section>
 </DIV>
   <div class="offcanvas-header back mm" >
@@ -94,18 +89,18 @@
   </div>
 </nav>
   <!-- SIDEBAR -->
-  
-  
-  
+
+
+
   <!-- CONTENT -->
   <section id="content">
     <!-- NAVBAR -->
     <nav>
       <form action="#">
-       
+
       </form>
 
-        
+
     <div class="notification-box">
 
       <input type="" id="" hidden>
@@ -115,7 +110,7 @@
  <span class="num">{{am}}</span>
 </a>
  </div>
-      
+
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse"
       data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
       aria-expanded="false" aria-label="Toggle navigation">
@@ -137,7 +132,7 @@
         </ul>
     </div>
     </nav>
-   
+
     <main>
       <div class="head-title">
         <div class="left">
@@ -151,12 +146,12 @@
             </li>
           </ul>
         </div>
-        
+
       </div>
-  
-   
-  
-      
+
+
+
+
     </main>
   </section>
   <!-- CONTENT -->
@@ -164,22 +159,22 @@
   <div class="xx">
     <form [formGroup]="getForm" >
   <table class="filter" >
-   
+
     <tr >
 
       <td >
-     
+
       <input value="Nom" type="text" class="form-control"  placeholder="Nom" formControlName="Nom" name="Nom">
-        
-       
+
+
       </td>
 
-      
+
       <td><button class="btn btn-primary" (click)="retourn()">Chercher</button></td>
     </tr>
 
-    
-   
+
+
    </table>
   </form>
   </div>
@@ -198,7 +193,7 @@
         </button>
       </div>
       <div class="modal-body ">
-    
+
         <form [formGroup]="addForm">
           <div class="form-group">
             <label for="Nom" class="col-form-label">Nom:</label>
@@ -224,19 +219,19 @@
 
             <input type="date" id="Date" name="Date" formControlName="Date" value="AAAA-MM-JJ"
                    min="2023-01-01" max="2040-12-31">
-            
-           </div>
-        
-       
-          
 
-        
+           </div>
+
+
+
+
+
         </form>
       </div>
       <div class="modal-footer sc">
         <button type="button" class="btn btn-primary sx" (click)=" ajout()">Ajouter</button>
         <button type="reset" class="btn btn-secondary sx" data-dismiss="modal" routerLink="/matriel/1">Close</button>
-        
+
       </div>
     </div>
   </div>
@@ -254,11 +249,11 @@
               <th>
                   Nom
               </th>
-             
+
               <th>
                  Quantite
               </th>
-            
+
               <th>
                   prix
               </th>
@@ -268,7 +263,7 @@
               <th>
                  Option
               </th>
-              
+
           </tr>
       </thead>
        <tbody >
@@ -278,17 +273,17 @@
   <td>{{Matriel.Quantite}}</td>
   <td>{{Matriel.Prix}}Dt</td>
   <td>{{Matriel.Date}}</td>
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
+
+
+
+
+
+
+
+
+
+
+
   <td >
     <a routerLink="/matriel/{{Matriel.id}}" class="btn btn-light mr-1" class="btn btn-primary" data-toggle="modal" data-target="#exampleModal1"  >
       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-pencil-square" viewBox="0 0 16 16" >
@@ -296,7 +291,7 @@
           <path fill-rule="evenodd" d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5v11z"/>
         </svg>
   </a>
-  
+
   <button type="button" class="btn btn-light mr-1" (click)=" Deletematriel(Matriel)" class="btn btn-danger" >
       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-trash-fill" viewBox="0 0 16 16">
           <path d="M2.5 1a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1H3v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4h.5a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1H2.5zm3 4a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5zM8 5a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7A.5.5 0 0 1 8 5zm3 .5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 1 0z"/>
@@ -305,14 +300,14 @@
   <a routerLink="/matriel/{{Matriel.id}}" class="btn btn-light mr-1" class="btn btn-primary" data-toggle="modal" data-target="#exampleModal2" >
     <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 24 24" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="#000" stroke-width="2" d="M12,21 C7,21 1,16 1,12 C1,8 7,3 12,3 C17,3 23,8 23,12 C23,16 17,21 12,21 Z M12,7 C9.23875,7 7,9.23875 7,12 C7,14.76125 9.23875,17 12,17 C14.76125,17 17,14.76125 17,12 C17,9.23875 14.76125,7 12,7 L12,7 Z"></path></svg>
   </a>
-  
-  
+
+
   </td>
-  
-  
+
+
            </tr>
       </tbody> 
-  
+
   </table>
   <div class="snt">
     <button class="btn btn-primary " (click)="setMyval()">Voir tous</button>
@@ -333,11 +328,11 @@
             <th>
                 Nom
             </th>
-            
+
             <th>
                Quantite
             </th>
-          
+
             <th>
                 prix
             </th>
@@ -347,7 +342,7 @@
             <th>
                Option
             </th>
-            
+
         </tr>
     </thead>
      <tbody *ngFor="let mat of Matriels;let i = index;">
@@ -407,7 +402,7 @@
         </button>
       </div>
       <div class="modal-body ">
-    
+
         <form [formGroup]="addForm">
           <input type="hidden" name="id" formControlName="id">
 
@@ -435,19 +430,19 @@
 
             <input type="date" id="Date" name="Date" formControlName="Date" value="AAAA-MM-JJ"
                    min="2023-01-01" max="2040-12-31">
-            
-           </div>
-        
-       
-          
 
-        
+           </div>
+
+
+
+
+
         </form>
       </div>
       <div class="modal-footer sc">
         <button type="button" class="btn btn-primary sx" (click)=" edit()">Mise à jour</button>
         <button type="reset" class="btn btn-secondary sx" data-dismiss="modal" routerLink="/matriel">Close</button>
-        
+
       </div>
     </div>
   </div>
@@ -464,22 +459,22 @@
         </button>
       </div>
       <div class="modal-body ">
-    
+
         <form >
-        
+
           <div class="form-group">
             <label for="Nom" class="col-form-label"><span class="oo"> Nom:</span> {{n}}</label>
-      
+
           </div>
 
           <div class="form-group">
             <label for="Description" class="col-form-label"><span class="oo"> Description:</span> {{d}} </label>
-        
+
           </div>
 
           <div class="form-group">
             <label for="Quantite" class="col-form-label"> <span class="oo">Quantite:</span> {{q}} </label>
-         
+
           </div>
 
           <div class="form-group">
@@ -488,20 +483,20 @@
           <div class="form-group">
             <label for="Date"><span class="oo"> date:</span> {{da}}</label>
 
-            
-            
-           </div>
-        
-       
-          
 
-        
+
+           </div>
+
+
+
+
+
         </form>
       </div>
       <div class="modal-footer sc">
-      
+
         <button type="reset" class="btn btn-secondary sx" data-dismiss="modal" routerLink="/matriel">Close</button>
-        
+
       </div>
     </div>
   </div>

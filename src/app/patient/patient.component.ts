@@ -42,6 +42,11 @@ photo = '';
     P_nbs: [0, Validators.required],
     P_n: [0, Validators.required],
     P_pt: ['', Validators.required],
+    pack_name: [''],
+    pack_price: [''],
+    pack_started_on: [''],
+    first_session_planned_at: [''],
+    card_uid: [''],
     P_notes: ['']
   });
 
@@ -69,8 +74,27 @@ photo = '';
         (a: any, b: any) => Number(b.P_id) - Number(a.P_id)
       );
 
-      this.updateCounts();
-      this.applyFilters();
+      this.service.getPatientPacks().subscribe({
+        next: (packsResult: any) => {
+          const packRows = Array.isArray(packsResult?.data) ? packsResult.data : [];
+          const latest = new Map<number, any>();
+          packRows.forEach((pack: any) => {
+            const id = Number(pack.patient_id);
+            if (!latest.has(id)) latest.set(id, pack);
+          });
+          this.patients.forEach((patient: any) => {
+            const pack = latest.get(Number(patient.P_id));
+            if (pack) Object.assign(patient, pack);
+          });
+          this.updateCounts();
+          this.applyFilters();
+        },
+        error: () => {
+          this.updateCounts();
+          this.applyFilters();
+        }
+      });
+
     });
   }
 
@@ -128,6 +152,7 @@ photo = '';
   openAddModal(): void {
     this.isEditMode = false;
     this.selectedPatient = null;
+    ['P_nbs', 'P_n', 'P_pt', 'pack_name', 'pack_price', 'pack_started_on', 'first_session_planned_at', 'card_uid'].forEach(name => this.patientForm.get(name)?.enable());
 
     this.patientForm.reset({
       P_id: null,
@@ -141,6 +166,11 @@ photo = '';
       P_nbs: 0,
       P_n: 0,
       P_pt: '',
+      pack_name: '',
+      pack_price: '',
+      pack_started_on: '',
+      first_session_planned_at: '',
+      card_uid: '',
       P_notes: ''
     });
 
@@ -150,6 +180,7 @@ photo = '';
   openEditModal(patient: any): void {
     this.isEditMode = true;
     this.selectedPatient = patient;
+    ['P_nbs', 'P_n', 'P_pt', 'pack_name', 'pack_price', 'pack_started_on', 'first_session_planned_at', 'card_uid'].forEach(name => this.patientForm.get(name)?.disable());
 
     this.patientForm.patchValue({
       P_id: patient.P_id,
@@ -163,6 +194,11 @@ photo = '';
       P_nbs: patient.P_nbs || 0,
       P_n: patient.P_n || 0,
       P_pt: patient.P_pt || '',
+      pack_name: patient.pack_name || '',
+      pack_price: patient.pack_price || '',
+      pack_started_on: patient.pack_started_on || '',
+      first_session_planned_at: patient.first_session_planned_at || '',
+      card_uid: patient.card_uid || '',
       P_notes: patient.P_notes || ''
     });
 
@@ -171,6 +207,7 @@ photo = '';
 
   closeFormModal(): void {
     this.showFormModal = false;
+    ['P_nbs', 'P_n', 'P_pt', 'pack_name', 'pack_price', 'pack_started_on', 'first_session_planned_at', 'card_uid'].forEach(name => this.patientForm.get(name)?.enable());
   }
 
   openDetailsModal(patient: Patient): void {

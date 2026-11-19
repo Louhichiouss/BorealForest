@@ -4,20 +4,20 @@
             <button class="navbar-toggler" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasNavbar" aria-controls="offcanvasNavbar">
                 <span class="navbar-toggler-icon"></span>
               </button>
-              
-               
+
+
     <div class="offcanvas offcanvas-end tx " tabindex="-1" id="offcanvasNavbar" aria-labelledby="offcanvasNavbarLabel">
 
-        
+
       <DIV class="hmlp">
-      
+
 <section id="sidebar" >
     <a href="#" class="brand">
       <i class='bx bxs-smile text'></i>
       <span class="te" >Bienvenue admin</span>
     </a>
     <ul class="side-menu top">
-    
+
       <li >
         <a routerLink="/admin">
           <i class='bx bxs-dashboard text' ></i>
@@ -30,13 +30,8 @@
             <span class="tex"  >Gestion Patient</span>
           </a>
         </li>
-      <li >
-        <a routerLink="/matriel">
-          <i class='bx bxs-shopping-bag-alt text' ></i>
-          <span class="tex" >Gestion de Matériels</span>
-        </a>
-      </li>
-     
+
+
       <li>
         <a routerLink="/rendezvous">
           <i class='bx bxs-message-dots text' ></i>
@@ -77,7 +72,7 @@
         </li>
       </ul>
     </ul>
-    
+
   </section>
 </DIV>
   <div class="offcanvas-header back mm" >
@@ -89,15 +84,15 @@
   </div>
 </nav>
   <!-- SIDEBAR -->
-  
-  
-  
+
+
+
   <!-- CONTENT -->
   <section id="content">
     <!-- NAVBAR -->
     <nav>
       <form action="#">
-       
+
       </form>
 
         <a routerLink="/notification">
@@ -132,7 +127,7 @@
         </ul>
     </div>
     </nav>
-   
+
     <main>
       <div class="head-title">
         <div class="left">
@@ -143,15 +138,15 @@
             <li><i class='bx bx-chevron-right' ></i></li>
             <li>
               <a class="active" >Demande de rendez-vous</a>
-         
+
           </ul>
         </div>
-        
+
       </div>
-  
-   
-  
-      
+
+
+
+
     </main>
   </section>
   <!-- CONTENT -->
@@ -185,11 +180,11 @@
                             <th>
                                 Nom Prénom
                             </th>
-                        
+
                             <th>
                                Adresse email
                             </th>
-                          
+
                             <th>
                                 téléphone
                             </th>
@@ -205,8 +200,8 @@
                             <th>
                               Etat santé
                           </th>
-                            
-                          
+
+
                             <th>
                                Heure
                              </th>
@@ -226,7 +221,7 @@
                            </th>
                         </tr>
                     </thead>
-                 
+
                        <tbody *ngFor="let intr of patients; let i = index;">
                           <tr >
                     <td>{{i+1}}        <input type="hidden" formControlName="id" > 
@@ -239,13 +234,13 @@
 
                     <td>{{intr.date}}</td>
                     <td>{{intr.conditions}}</td>
-                    
+
                     <td>{{intr.heure}}</td>
 
                     <td>{{intr.msg}}</td>
-                  
 
-               
+
+
                     <td>
                       <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#exampleModal" routerLink="/notification/1" >Accepter/Refuser</button>
 
@@ -259,13 +254,13 @@
                   </button></td>
                   </tr> 
                  </tbody> 
-              
+
               </table>
-              
+
               </div>
               </div>
             </form>
-            
+
 
 
 
@@ -290,18 +285,18 @@
               <div class="modal-dialog" role="document">
                 <div class="modal-content ">
                   <div class="modal-header">
-                   
+
                     <h5 class="modal-title sa" id="exampleModalLabel">Ajoute patient</h5>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close" routerLink="/notification" >
                       <span aria-hidden="true">&times;</span>
                     </button>
                   </div>
-              
+
                   <div class="modal-body ">
-                
+
                     <form [formGroup]="addForm">
                       <div class="form-group">
-                    
+
                      <div class="form-group">
                       <label for="" class="col-form-label"  >Accepter/Refuser</label>
                       <select class="" formControlName="action" [(ngModel)]="selectedAction">
@@ -309,13 +304,12 @@
                         <option [ngValue]="'Refuser'">Refuser</option>
                       </select> 
                     </div>
-                
+
                   </div>
                   <div class="modal-footer sc" *ngFor="let intr of patients let i = index;">
-                  
+
                   <button type="button" class="btn btn-primary hjk"  (click)="effect(intr)">Effectuer a l' utilisateur °{{i+1}}</button>
-                 
-                    
+
+
                   </div>
-              
-              
+

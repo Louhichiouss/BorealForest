@@ -16,6 +16,9 @@ import { ServiceService } from '../model/service.service';
 })
 export class RfidComponent implements OnInit, AfterViewInit {
 
+  private activeValidationRequestId: string | null = null;
+  private activeRenewRequestId: string | null = null;
+
   @ViewChild('rfidInput') rfidInput!: ElementRef<HTMLInputElement>;
   @ViewChild('replaceRfidInput') replaceRfidInput!: ElementRef<HTMLInputElement>;
 
@@ -499,8 +502,14 @@ export class RfidComponent implements OnInit, AfterViewInit {
     const cardUid =
       this.patient.card_uid;
 
+    if (!this.activeValidationRequestId) {
+      this.activeValidationRequestId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `rfid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+
     this.service
-      .rfidValidateSession(cardUid)
+      .rfidValidateSession(cardUid, this.activeValidationRequestId)
       .subscribe({
 
         next: (res: any) => {
@@ -519,6 +528,7 @@ export class RfidComponent implements OnInit, AfterViewInit {
           this.successMessage =
             'Séance validée avec succès ✓';
 
+          this.activeValidationRequestId = null;
           this.refreshPatient(cardUid);
         },
 
@@ -604,11 +614,18 @@ export class RfidComponent implements OnInit, AfterViewInit {
     const cardUid =
       this.patient.card_uid;
 
+    if (!this.activeRenewRequestId) {
+      this.activeRenewRequestId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `pack-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+
     this.service
       .rfidRenewPack(
         cardUid,
         sessions,
-        amount
+        amount,
+        this.activeRenewRequestId
       )
       .subscribe({
 
@@ -630,6 +647,7 @@ export class RfidComponent implements OnInit, AfterViewInit {
 
           this.renewPopupOpen = false;
 
+          this.activeRenewRequestId = null;
           this.refreshPatient(cardUid);
         },
 

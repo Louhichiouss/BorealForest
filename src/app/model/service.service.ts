@@ -11,7 +11,7 @@ import EventId = DayPilot.EventId;
   providedIn: 'root'
 })
 export class ServiceService {
-  url: string="https://server.oxyboreal.com/api/"
+  url: string="http://127.0.0.1:8080/"
  user:User []=[]
  med:Med []=[]
  patient:Patient []=[]
@@ -29,7 +29,7 @@ export class ServiceService {
 // =======
 //   baseUrl: string="https://boreal.hossem.tn/api/"
 // >>>>>>> a43bb19f5d252d97f5ad8bf5bc734389dda62211
-   baseUrl: string="https://server.oxyboreal.com/api/";
+   baseUrl: string="http://127.0.0.1:8080/";
 
    ajouterUser(user:User){
       // this.user.push(user)
@@ -369,10 +369,24 @@ rfidLookup(uid: string) {
   );
 }
 
-rfidValidateSession(cardUid: string) {
+getPatientPacks(patientId?: number) {
+  const query = patientId ? `?patient_id=${encodeURIComponent(patientId)}` : '';
+  return this.http.get<any>(this.baseUrl + 'patientPacks.php' + query);
+}
+
+renewPatientPack(patientId: number, sessions: number, amount: number, requestId: string) {
+  return this.http.post<any>(this.baseUrl + 'patientRenewPack.php', {
+    patient_id: patientId,
+    sessions,
+    amount,
+    request_id: requestId
+  });
+}
+
+rfidValidateSession(cardUid: string, requestId: string) {
   return this.http.post<any>(
     this.baseUrl + 'rfidValidateSession.php',
-    { card_uid: cardUid }
+    { card_uid: cardUid, request_id: requestId }
   );
 }
 
@@ -386,13 +400,14 @@ rfidAssociate(patientId: number, cardUid: string) {
   );
 }
 
-rfidRenewPack(cardUid: string, sessions: number, amount: number) {
+rfidRenewPack(cardUid: string, sessions: number, amount: number, requestId: string) {
   return this.http.post<any>(
     this.baseUrl + 'rfidRenewPack.php',
     {
       card_uid: cardUid,
       sessions: sessions,
-      amount: amount
+      amount: amount,
+      request_id: requestId
     }
   );
 }

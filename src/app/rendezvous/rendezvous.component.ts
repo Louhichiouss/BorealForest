@@ -159,8 +159,8 @@ selectPatient(patient: any): void {
   this.formData.text = fullName;
   this.formData.center = patient.P_region || 'Tunis';
 this.formData.phone = patient.P_tel || '';
-this.formData.seancesFaites = parseInt(String(patient.P_n ?? patient.p_n ?? 0), 10) || 0;
-this.formData.seancesPrevues = parseInt(String(patient.P_nbs ?? patient.p_nbs ?? 0), 10) || 0;
+this.formData.seancesFaites = parseInt(String(patient.P_nbs ?? patient.p_nbs ?? 0), 10) || 0;
+this.formData.seancesPrevues = parseInt(String(patient.P_n ?? patient.p_n ?? 0), 10) || 0;
 
 console.log('Selected patient:', patient);
 console.log('Sessions:', this.formData.seancesFaites, this.formData.seancesPrevues);
@@ -193,6 +193,8 @@ console.log('Sessions:', this.formData.seancesFaites, this.formData.seancesPrevu
 
  return {
   id: e.id,
+  patient_id: e.patient_id || null,
+  crm_appointment_id: e.crm_appointment_id || null,
   text,
   patient: this.extractPatient(text),
   phone: e.patient_phone || this.extractPhone(text),
@@ -416,6 +418,9 @@ extractPhone(text: string): string {
 
 const payload: any = {
   id: this.formData.id,
+  patient_id: this.selectedPatient?.P_id || this.formData.patient_id || null,
+  crm_appointment_id: this.formData.crm_appointment_id || null,
+  status: this.formData.status,
   text: `${this.formData.center}: ${this.formData.text}`,
   start: `${this.formData.date}T${this.formData.time}:00`,
   end: `${this.formData.date}T${String(endDate.getHours()).padStart(2,'0')}:${String(endDate.getMinutes()).padStart(2,'0')}:00`,
