@@ -100,4 +100,35 @@ describe('RapportsComponent', () => {
     expect(fixture.nativeElement.querySelector('.report-state.loading')).toBeNull();
     expect(fixture.nativeElement.querySelector('.retry-button')).not.toBeNull();
   });
+
+  it('cancels a superseded request and applies only the newest report response', () => {
+    fixture.componentInstance.load('duplicate request regression');
+    const requests = httpTesting.match(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
+    const active = requests.filter(request => !request.cancelled);
+    expect(active.length).toBe(1);
+    expect(requests.some(request => request.cancelled)).toBeTrue();
+
+    active[0].flush({
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres',
+      period: { from: null, to: null }, generated_at: new Date().toISOString(),
+      metrics: { patients_total: { available: true, count: 455, sum: null, by_centre: [] } },
+      charts: {}
+    });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.loading).toBeFalse();
+    expect(fixture.componentInstance.data?.metrics['patients_total'].count).toBe(455);
+  });
+
+  it('rejects oversized report responses before JSON parsing or chart rendering', () => {
+    const request = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
+    const oversizedBody = JSON.stringify({ success: 1, source: 'users', metrics: {} }) + ' '.repeat(512 * 1024);
+    request.flush(oversizedBody, { status: 200, statusText: 'OK' });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.loading).toBeFalse();
+    expect(fixture.componentInstance.data).toBeNull();
+    expect(fixture.componentInstance.error).toContain('dépasse la taille maximale');
+    expect(fixture.nativeElement.querySelector('.report-state.loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.retry-button')).not.toBeNull();
+  });
 });

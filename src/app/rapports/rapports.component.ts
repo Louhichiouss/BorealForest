@@ -48,10 +48,18 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   private requestGeneration = 0;
   private chartsRegistered = false;
   private readonly requestTimeoutMs = 15000;
+  private readonly maxReportResponseChars = 512 * 1024;
 
   constructor(private http: HttpClient, private api: ServiceService, private centreContext: AdminCenterContextService, private auth: AuthSessionStateService, private zone: NgZone, private changeDetector: ChangeDetectorRef) {}
 
   ngOnInit(): void {
+    // Resolve the initial centre before authentication emits its current user,
+    // so first paint starts one correctly scoped request instead of two.
+    this.centreSubscription = this.centreContext.selectedCentre$.pipe(distinctUntilChanged()).subscribe(centre => {
+      const changed = this.centre !== centre;
+      this.centre = centre;
+      if (changed && this.isAuthenticated) this.load('centre context');
+    });
     this.authSubscription = this.auth.user$.pipe(
       distinctUntilChanged((previous, current) => previous?.id === current?.id && previous?.role === current?.role && previous?.centre_scope === current?.centre_scope)
     ).subscribe(user => {
@@ -65,11 +73,6 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
         this.setLoading(false, 'session unavailable');
         this.error = '';
       }
-    });
-    this.centreSubscription = this.centreContext.selectedCentre$.pipe(distinctUntilChanged()).subscribe(centre => {
-      const changed = this.centre !== centre;
-      this.centre = centre;
-      if (changed && this.isAuthenticated) this.load('centre context');
     });
   }
   ngOnDestroy(): void {
@@ -140,6 +143,9 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     const raw = response.body;
     if (typeof raw !== 'string' || raw.trim() === '') {
       throw new ReportPayloadError(`L’API a répondu HTTP ${response.status} sans contenu JSON.`);
+    }
+    if (raw.length > this.maxReportResponseChars) {
+      throw new ReportPayloadError('La réponse du rapport dépasse la taille maximale autorisée. Réduisez la période ou contactez l’administrateur.');
     }
     let body: any;
     try {
@@ -309,12 +315,12 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     const charts = (this.data as any)?.charts || {};
     if (this.tab === 'packs') {
       const statuses=this.metric('packs')?.by_status||[];
-      if(statuses.length) this.mainChart=new Chart(main,{type:'doughnut',data:{labels:statuses.map(x=>String(x.label)),datasets:[{data:statuses.map(x=>Number(x.total)||0),backgroundColor:['#178a95','#65b5a7','#e8b75b']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}}}});
+      if(statuses.length) this.mainChart=new Chart(main,{type:'doughnut',data:{labels:statuses.map(x=>String(x.label)),datasets:[{data:statuses.map(x=>Number(x.total)||0),backgroundColor:['#178a95','#65b5a7','#e8b75b']}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}}}});
       return;
     }
     if (this.tab === 'transfers') {
       const types=charts.confirmed_transfers_by_type;
-      if(types?.available&&types.data?.length) this.mainChart=new Chart(main,{type:'doughnut',data:{labels:types.data.map((x:any)=>String(x.label)),datasets:[{data:types.data.map((x:any)=>Number(x.total)||0),backgroundColor:['#168b96','#e0a456','#6485a4']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}}}});
+      if(types?.available&&types.data?.length) this.mainChart=new Chart(main,{type:'doughnut',data:{labels:types.data.map((x:any)=>String(x.label)),datasets:[{data:types.data.map((x:any)=>Number(x.total)||0),backgroundColor:['#168b96','#e0a456','#6485a4']}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}}}});
       return;
     }
     if (this.tab === 'rfid') return;
@@ -327,16 +333,16 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       const datasets:any[]=[];
       if(this.tab!=='depenses' && months.recette?.available) datasets.push({label:'Recettes (DT)',data:labels.map(x=>map.get(x)!.recette),backgroundColor:'#1694a0'});
       if(this.tab!=='recettes' && months.depense?.available) datasets.push({label:'Dépenses (DT)',data:labels.map(x=>map.get(x)!.depense),backgroundColor:'#e0a456'});
-      if(labels.length&&datasets.length) this.mainChart=new Chart(main,{type:'bar',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}},scales:{y:{beginAtZero:true}}}});
+      if(labels.length&&datasets.length) this.mainChart=new Chart(main,{type:'bar',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}},scales:{y:{beginAtZero:true}}}});
     } else if (['patients','billing'].includes(this.tab)) {
       const metric=this.tab==='patients'?this.metric('patients_total'):this.metric('factures'); const rows=metric?.by_centre||[];
-      if(rows.length) this.mainChart=new Chart(main,{type:'bar',data:{labels:rows.map(x=>String(x.centre||'Centre non déterminé')),datasets:[{label:this.tab==='patients'?'Patients':'Factures',data:rows.map(x=>Number(x.row_count)||0),backgroundColor:'#168b96',borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false},tooltip:{enabled:true}},scales:{x:{beginAtZero:true}}}});
+      if(rows.length) this.mainChart=new Chart(main,{type:'bar',data:{labels:rows.map(x=>String(x.centre||'Centre non déterminé')),datasets:[{label:this.tab==='patients'?'Patients':'Factures',data:rows.map(x=>Number(x.row_count)||0),backgroundColor:'#168b96',borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,animation:false,indexAxis:'y',plugins:{legend:{display:false},tooltip:{enabled:true}},scales:{x:{beginAtZero:true}}}});
     } else if (['overview','sessions'].includes(this.tab)) {
       const series=this.tab==='sessions'?charts.validated_sessions_by_month:charts.sessions_by_month;
-      if(series?.available && series.data?.length) this.mainChart=new Chart(main,{type:'line',data:{labels:series.data.map((x:any)=>x.period),datasets:[{label:this.tab==='sessions'?'Séances OHB validées':'Rendez-vous enregistrés',data:series.data.map((x:any)=>Number(this.tab==='sessions'?x.sessions:x.appointments)||0),borderColor:'#168b96',backgroundColor:'#168b9622',tension:.3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}},scales:{y:{beginAtZero:true}}}});
+      if(series?.available && series.data?.length) this.mainChart=new Chart(main,{type:'line',data:{labels:series.data.map((x:any)=>x.period),datasets:[{label:this.tab==='sessions'?'Séances OHB validées':'Rendez-vous enregistrés',data:series.data.map((x:any)=>Number(this.tab==='sessions'?x.sessions:x.appointments)||0),borderColor:'#168b96',backgroundColor:'#168b9622',tension:.3}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}},scales:{y:{beginAtZero:true}}}});
     }
     const centres=this.tab==='billing'?(this.metric('factures')?.by_status||[]):(this.metric('patients_total')?.by_centre || this.metric('patients')?.by_centre || this.metric('recettes')?.by_centre || this.metric('depenses')?.by_centre || []);
-    if(secondary && centres.length) this.secondaryChart=new Chart(secondary,{type:'doughnut',data:{labels:centres.map((x:any)=>String(x.centre||x.label||'Centre non déterminé')),datasets:[{data:centres.map((x:any)=>Number(this.tab==='recettes'||this.tab==='depenses'?x.amount:(x.row_count??x.total))||0),backgroundColor:['#168b96','#407ca2','#e0a456','#9c83bd']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}}}});
+    if(secondary && centres.length) this.secondaryChart=new Chart(secondary,{type:'doughnut',data:{labels:centres.map((x:any)=>String(x.centre||x.label||'Centre non déterminé')),datasets:[{data:centres.map((x:any)=>Number(this.tab==='recettes'||this.tab==='depenses'?x.amount:(x.row_count??x.total))||0),backgroundColor:['#168b96','#407ca2','#e0a456','#9c83bd']}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}}}});
     if(this.tab==='overview' && charts.finance_by_month){
       const canvas=this.financeChartCanvas?.nativeElement; const finance=charts.finance_by_month; const financeMap=new Map<string,{revenue:number;expense:number}>();
       (finance.recette?.data||[]).forEach((x:any)=>financeMap.set(x.period,{...(financeMap.get(x.period)||{revenue:0,expense:0}),revenue:Number(x.amount)||0}));
@@ -344,7 +350,7 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       const financeLabels=[...financeMap.keys()].sort(); const financeSets:any[]=[];
       if(finance.recette?.available) financeSets.push({label:'Recettes (DT)',data:financeLabels.map(x=>financeMap.get(x)!.revenue),backgroundColor:'#1694a0'});
       if(finance.depense?.available) financeSets.push({label:'Dépenses (DT)',data:financeLabels.map(x=>financeMap.get(x)!.expense),backgroundColor:'#e0a456'});
-      if(canvas&&financeLabels.length&&financeSets.length) this.financeChart=new Chart(canvas,{type:'bar',data:{labels:financeLabels,datasets:financeSets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}},scales:{y:{beginAtZero:true}}}});
+      if(canvas&&financeLabels.length&&financeSets.length) this.financeChart=new Chart(canvas,{type:'bar',data:{labels:financeLabels,datasets:financeSets},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}},scales:{y:{beginAtZero:true}}}});
     }
   }
 }
