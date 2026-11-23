@@ -48,6 +48,16 @@ describe('ServiceService', () => {
     request.flush([]);
   });
 
+  it('loads the complete historical appointment list from the protected endpoint', () => {
+    service.getdate().subscribe();
+    const request = http.expectOne(req => req.url === service.baseUrl + 'api/backend_events.php');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.params.has('start')).toBeFalse();
+    expect(request.request.params.has('end')).toBeFalse();
+    expect(request.request.withCredentials).toBeTrue();
+    request.flush([{ id: 9, text: 'Synthetic appointment', start: '2026-11-23 09:00:00', end: '2026-11-23 10:00:00', barColor: '#3c78d8' }]);
+  });
+
   it('sends campaign mutations only to the guarded API with CSRF and an idempotency key', () => {
     (service as any).csrfToken = 'test-csrf-token';
     service.addMarketingCampaign({ name: 'Campaign', centre: 'Tunis' }).subscribe();

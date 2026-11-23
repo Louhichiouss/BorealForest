@@ -318,7 +318,7 @@ export class ServiceService {
         getdate(){
           let params = new HttpParams();
           if (this.centerContext.selectedCentre) params = params.set('centre', this.centerContext.selectedCentre);
-          return this.http.get<CreateEventParams[]>(this.baseUrl+'view6date.php', { params, withCredentials: true });
+          return this.http.get<CreateEventParams[]>(this.baseUrl+'api/backend_events.php', { params, withCredentials: true });
           
         }
 
