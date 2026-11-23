@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { SommeilEnergieComponent } from './sommeil-energie.component';
+import { RouterTestingModule } from '@angular/router/testing';
 
 describe('SommeilEnergieComponent', () => {
   let component: SommeilEnergieComponent;
@@ -8,6 +9,7 @@ describe('SommeilEnergieComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
+      imports: [RouterTestingModule],
       declarations: [ SommeilEnergieComponent ]
     })
     .compileComponents();

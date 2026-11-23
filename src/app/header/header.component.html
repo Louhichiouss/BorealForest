@@ -65,6 +65,7 @@
 
       <a routerLink="/espace-de-vente">Espace de ventes</a>
       <a routerLink="/blog">Blog</a>
+      <button type="button" class="bf-admin-link" (click)="openAdminAccess()" [disabled]="adminSessionChecking" [attr.aria-busy]="adminSessionChecking">{{adminSessionChecking ? 'Vérification…' : 'Admin'}}</button>
     </div>
 
 <a routerLink="/contact-nous" class="bf-header-cta">Contactez-nous</a>  </div>
@@ -117,7 +118,26 @@
     <a routerLink="/espace-de-vente" data-bs-dismiss="offcanvas">Espace de ventes</a>
     <a routerLink="/blog" data-bs-dismiss="offcanvas">Blog</a>
     <a routerLink="/contact-nous" data-bs-dismiss="offcanvas">Contactez-nous</a>
+    <button type="button" class="bf-admin-link mobile-admin-link" (click)="openAdminAccess()" [disabled]="adminSessionChecking" [attr.aria-busy]="adminSessionChecking">{{adminSessionChecking ? 'Vérification…' : 'Admin'}}</button>
   </div>
+</div>
+
+<div class="admin-access-overlay" *ngIf="adminAccessOpen" (click)="closeAdminAccess()">
+  <section class="admin-access-modal" role="dialog" aria-modal="true" aria-labelledby="admin-access-title" (click)="$event.stopPropagation()">
+    <button type="button" class="admin-access-close" aria-label="Fermer" (click)="closeAdminAccess()" [disabled]="adminAccessPending">×</button>
+    <img src="assets/img/logo.png" alt="BorealForest" />
+    <p class="admin-access-eyebrow">ESPACE SÉCURISÉ</p>
+    <h2 id="admin-access-title">Accès administration BorealForest</h2>
+    <p>Utilisez le mot de passe du compte administrateur configuré.</p>
+    <form (ngSubmit)="submitAdminAccess()">
+      <label>Mot de passe
+        <span class="admin-password-field"><input name="adminPassword" [(ngModel)]="adminPassword" [type]="adminPasswordVisible ? 'text' : 'password'" autocomplete="current-password" required autofocus /><button type="button" (click)="adminPasswordVisible = !adminPasswordVisible" [attr.aria-label]="adminPasswordVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'">{{adminPasswordVisible ? 'Masquer' : 'Afficher'}}</button></span>
+      </label>
+      <p class="admin-access-error" *ngIf="adminAccessError" role="alert">{{adminAccessError}}</p>
+      <button class="admin-access-submit" type="submit" [disabled]="adminAccessPending || !adminPassword">{{adminAccessPending ? 'Vérification…' : 'Accéder au système'}}</button>
+    </form>
+    <a class="admin-full-login" routerLink="/admin" (click)="closeAdminAccess()">Connexion avec identifiant</a>
+  </section>
 </div>
 
 

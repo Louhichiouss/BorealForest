@@ -1,16 +1,164 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 
 import { ServiceService } from './service.service';
 
 describe('ServiceService', () => {
   let service: ServiceService;
+  let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({ imports: [HttpClientTestingModule] });
     service = TestBed.inject(ServiceService);
+    http = TestBed.inject(HttpTestingController);
   });
+
+  afterEach(() => http.verify());
 
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  it('routes legacy contact and request reads through authenticated APIs with session credentials', () => {
+    service.getUsers().subscribe();
+    const users = http.expectOne(service.baseUrl + 'api/contacts.php');
+    expect(users.request.method).toBe('GET');
+    expect(users.request.withCredentials).toBeTrue();
+    users.flush({ success: 1, data: [] });
+
+    service.getpinterface().subscribe();
+    const compatibility = http.expectOne(service.baseUrl + 'api/pinterface_requests.php');
+    expect(compatibility.request.method).toBe('GET');
+    expect(compatibility.request.withCredentials).toBeTrue();
+    compatibility.flush({ success: 1, data: [] });
+
+    http.expectNone(service.baseUrl + 'view.php');
+  });
+
+  it('requests appointment windows with GET query parameters for the read-only allowlist', () => {
+    const start = { toString: () => '2026-11-01T00:00:00' } as any;
+    const end = { toString: () => '2026-12-01T00:00:00' } as any;
+    service.getEvents(start, end).subscribe();
+
+    const request = http.expectOne(req => req.url === service.baseUrl + 'api/backend_events.php');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.params.get('start')).toBe('2026-11-01T00:00:00');
+    expect(request.request.params.get('end')).toBe('2026-12-01T00:00:00');
+    expect(request.request.withCredentials).toBeTrue();
+    request.flush([]);
+  });
+
+  it('sends campaign mutations only to the guarded API with CSRF and an idempotency key', () => {
+    (service as any).csrfToken = 'test-csrf-token';
+    service.addMarketingCampaign({ name: 'Campaign', centre: 'Tunis' }).subscribe();
+
+    const request = http.expectOne(service.baseUrl + 'api/marketing_campaign_mutation.php');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.withCredentials).toBeTrue();
+    expect(request.request.headers.get('X-CSRF-Token')).toBe('test-csrf-token');
+    expect(request.request.body.action).toBe('create');
+    expect(request.request.body.request_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(request.request.headers.get('X-Request-ID')).toBe(request.request.body.request_id);
+    request.flush({ success: 1, id: 21 });
+  });
+
+  it('loads marketing reminders only from the authenticated API route', () => {
+    service.getMarketingReminders().subscribe();
+
+    const request = http.expectOne(service.baseUrl + 'api/marketing_reminders.php');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.withCredentials).toBeTrue();
+    request.flush({ success: 1, data: [] });
+    http.expectNone(service.baseUrl + 'viewMarketingReminders.php');
+  });
+
+  it('sends reminder payment confirmation with CSRF and an idempotency key', () => {
+    (service as any).csrfToken = 'test-csrf-token';
+    service.payMarketingReminder(3).subscribe();
+
+    const request = http.expectOne(service.baseUrl + 'api/marketing_reminders.php');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.withCredentials).toBeTrue();
+    expect(request.request.headers.get('X-CSRF-Token')).toBe('test-csrf-token');
+    expect(request.request.body.action).toBe('confirm_payment');
+    expect(request.request.body.id).toBe(3);
+    expect(request.request.body.request_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(request.request.headers.get('X-Request-ID')).toBe(request.request.body.request_id);
+    request.flush({ success: 1, id: 3, next_payment: '2026-12-23' });
+  });
+
+  it('routes invoice mutations through the protected invoice API with CSRF', () => {
+    (service as any).csrfToken = 'test-csrf-token';
+    service.addFacturePatient({ patient_id: 7, centre: 'Tunis' }).subscribe();
+
+    const request = http.expectOne(service.baseUrl + 'api/invoices.php');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.withCredentials).toBeTrue();
+    expect(request.request.headers.get('X-CSRF-Token')).toBe('test-csrf-token');
+    expect(request.request.body.action).toBe('create');
+    expect(request.request.headers.get('X-Request-ID')).toBe(request.request.body.request_id);
+    request.flush({ success: 1, id: 5 });
+  });
+
+  it('sends password-only admin login with CSRF and publishes auth only after `me` confirms admin', () => {
+    const mockPassword = 'unit-test-only-value';
+    let result: any;
+    service.loginAdminWithPassword(mockPassword).subscribe(value => result = value);
+
+    const csrf = http.expectOne(service.baseUrl + 'api/auth.php?action=csrf');
+    expect(csrf.request.method).toBe('GET');
+    expect(csrf.request.withCredentials).toBeTrue();
+    csrf.flush({ success: 1, csrf_token: 'a'.repeat(64) });
+
+    const login = http.expectOne(service.baseUrl + 'api/auth.php?action=admin_login');
+    expect(login.request.method).toBe('POST');
+    expect(login.request.withCredentials).toBeTrue();
+    expect(login.request.body).toEqual({ password: mockPassword });
+    expect(login.request.headers.get('X-CSRF-Token')).toBe('a'.repeat(64));
+    login.flush({
+      success: 1,
+      user: { id: 11, username: 'systeme gestion ohb', role: 'admin', centre_scope: null },
+      csrf_token: 'b'.repeat(64)
+    });
+
+    expect(result).toBeUndefined();
+    const me = http.expectOne(service.baseUrl + 'api/auth.php?action=me');
+    expect(me.request.method).toBe('GET');
+    expect(me.request.withCredentials).toBeTrue();
+    me.flush({
+      success: 1,
+      user: { id: 11, username: 'systeme gestion ohb', role: 'admin', centre_scope: null },
+      csrf_token: 'c'.repeat(64)
+    });
+
+    expect(result?.success).toBe(1);
+    expect(result?.user?.role).toBe('admin');
+    expect(service.apiUser?.username).toBe('systeme gestion ohb');
+  });
+
+  it('does not publish an admin session when the post-login `me` check is refused', () => {
+    let error: any;
+    service.loginAdminWithPassword('unit-test-only-value').subscribe({ error: value => error = value });
+    http.expectOne(service.baseUrl + 'api/auth.php?action=csrf').flush({ success: 1, csrf_token: 'a'.repeat(64) });
+    http.expectOne(service.baseUrl + 'api/auth.php?action=admin_login').flush({
+      success: 1,
+      user: { id: 11, username: 'systeme gestion ohb', role: 'admin', centre_scope: null }
+    });
+    http.expectOne(service.baseUrl + 'api/auth.php?action=me').flush(
+      { success: 0, message: 'Authentication required' },
+      { status: 401, statusText: 'Unauthorized' }
+    );
+    expect(error?.status).toBe(401);
+    expect(service.apiUser).toBeNull();
+  });
+
+  it('rejects an HTTP 200 login response that does not confirm success', () => {
+    let error: any;
+    service.loginAdminWithPassword('unit-test-only-value').subscribe({ error: value => error = value });
+    http.expectOne(service.baseUrl + 'api/auth.php?action=csrf').flush({ success: 1, csrf_token: 'a'.repeat(64) });
+    http.expectOne(service.baseUrl + 'api/auth.php?action=admin_login').flush({ success: 0, message: 'Invalid credentials' });
+    expect(error?.message).toBe('ADMIN_LOGIN_NOT_CONFIRMED');
+    http.expectNone(service.baseUrl + 'api/auth.php?action=me');
+    expect(service.apiUser).toBeNull();
   });
 });

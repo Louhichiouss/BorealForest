@@ -87,6 +87,7 @@ textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
 .camp-metric { text-align: right; color: var(--navy); }
 .icon-btn { border: 1px solid var(--grey-border); background: white; border-radius: 7px; padding: 7px; cursor: pointer; }
 .empty-state { padding: 18px; text-align: center; color: var(--muted); background: var(--grey-bg); border-radius: 10px; }
+.marketing-load-error { margin: 10px 0; padding: 10px 12px; border: 1px solid #f0c9c6; border-radius: 9px; background: #fff4f2; color: #963b35; font-size: 12px; }
 
 .bf-badge { display: inline-flex; align-items: center; justify-content: center; padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; white-space: nowrap; }
 .badge-active { background: #D1FAE5; color: #047857; }
@@ -643,3 +644,5 @@ textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
     padding:12px !important;
   }
 }
+
+.marketing-readonly-fields{display:contents;border:0;margin:0;padding:0}.marketing-readonly-fields:disabled{opacity:.72}

@@ -1,0 +1,17 @@
+:host{display:block;min-height:100vh}
+.admin-login-page{display:grid;min-height:100vh;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0,#e8f6f7 0,#f5f8fb 56%,#edf2f7 100%)}
+.admin-login-card{width:min(100%,430px);padding:38px 40px 40px;border:1px solid #e1eaf0;border-radius:22px;background:#fff;box-shadow:0 24px 70px #15324a18;color:#17344b}
+.admin-login-logo{display:block;width:76px;height:76px;margin:0 auto 20px;object-fit:contain}
+.admin-login-card h1{margin:0 0 30px;color:#102c45;text-align:center;font-size:clamp(22px,5vw,27px);font-weight:800;letter-spacing:-.03em}
+.admin-login-form{display:grid;gap:11px}
+.admin-login-form label{color:#38576e;font-size:13px;font-weight:750}
+.admin-login-form input{width:100%;min-width:0;height:49px;padding:0 14px;border:1px solid #ccdce6;border-radius:10px;outline:none;background:#fff;color:#17344b;font:inherit;font-size:16px;transition:border-color .15s,box-shadow .15s}
+.admin-login-form input:focus{border-color:#159aa5;box-shadow:0 0 0 4px #159aa51c}
+.admin-login-form button{display:flex;min-height:48px;align-items:center;justify-content:center;gap:9px;margin-top:9px;border:0;border-radius:10px;background:linear-gradient(100deg,#087f8c,#19a4aa);box-shadow:0 8px 20px #159aa52b;color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.admin-login-form button:disabled{opacity:.6;cursor:not-allowed}
+.admin-login-error{margin:4px 0 0;padding:11px 12px;border:1px solid #f0c6c6;border-radius:9px;background:#fff5f5;color:#9e343b;font-size:13px;line-height:1.45}
+.session-check{display:flex;align-items:center;justify-content:center;gap:10px;color:#60798c;font-size:13px}
+.session-spinner{width:17px;height:17px;border:2px solid #159aa544;border-top-color:#118d98;border-radius:50%;animation:spin .75s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:480px){.admin-login-page{padding:16px}.admin-login-card{padding:31px 23px 27px;border-radius:18px}.admin-login-logo{width:68px;height:68px;margin-bottom:16px}}
+@media(prefers-reduced-motion:reduce){.session-spinner{animation-duration:1.8s}}

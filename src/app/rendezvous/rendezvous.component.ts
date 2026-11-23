@@ -1,6 +1,9 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { AppComponent } from '../app.component';
 import { ServiceService } from '../model/service.service';
+import { AdminCenterContextService } from '../shared/admin-center-context.service';
+import { AuthSessionStateService } from '../shared/auth-session-state.service';
 
 type ViewMode = 'list' | 'calendar';
 
@@ -17,8 +20,11 @@ interface CalendarDay {
   templateUrl: './rendezvous.component.html',
   styleUrls: ['./rendezvous.component.css']
 })
-export class RendezvousComponent implements OnInit {
+export class RendezvousComponent implements OnInit, OnDestroy {
   am = 0;
+  apiAuthenticated = false;
+  appointmentMutationsEnabled = false;
+  eventsLoadError = '';
 
 patientSuggestions: any[] = [];
 selectedPatient: any = null;
@@ -70,19 +76,18 @@ photo = '';
 
   constructor(
     private appcomponent: AppComponent,
-    private service: ServiceService
+    private service: ServiceService,
+    private centerContext: AdminCenterContextService,
+    private authState: AuthSessionStateService
   ) {}
+
+private centerSubscription?: Subscription;
+private authSubscription?: Subscription;
 loadPatientsAndEvents(): void {
-  this.service.getpatient().subscribe({
-    next: (patientsResult: any) => {
-      this.patients = patientsResult?.data || patientsResult || [];
-      this.loadEvents();
-    },
-    error: () => {
-      this.patients = [];
-      this.loadEvents();
-    }
-  });
+  // Events and patient search are served independently with their own permissions.
+  // Do not preload a partial patient page or unnecessary medical records here.
+  this.patients = [];
+  this.loadEvents();
 }
 // getPatientTotalSeances(phone: string): number {
 //   const patient = this.patients.find((p: any) =>
@@ -112,12 +117,16 @@ getSessionProgress(ev: any): string {
   return `${done}/${total} séances`;
 }
   ngOnInit(): void {
-   this.appcomponent.hideHeaderAndFooter = true;
-
-  this.loadAdmin();
-
-  this.loadNotifications();
-  this.loadPatientsAndEvents();
+   this.authSubscription = this.authState.user$.subscribe(user => {
+     if (user) { this.onApiAuthenticated(); this.loadMutationCapabilities(); }
+     else this.onApiLoggedOut();
+   });
+   this.centerSubscription = this.centerContext.selectedCentre$.subscribe(center => {
+     const changed = this.centerFilter !== center;
+     this.centerFilter = center;
+     if (changed && this.apiAuthenticated) this.loadPatientsAndEvents();
+     else if (this.events.length) this.applyFilters();
+   });
 
   const today = new Date();
 
@@ -127,6 +136,23 @@ getSessionProgress(ev: any): string {
     month: 'short',
     year: 'numeric'
   });
+  }
+
+  ngOnDestroy(): void { this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); }
+
+  onCenterFilterChange(value: string): void {
+    this.centerFilter = this.centerContext.setSelectedCentre(value);
+  }
+
+  onApiAuthenticated(): void { this.apiAuthenticated = true; this.loadPatientsAndEvents(); }
+  onApiLoggedOut(): void { this.apiAuthenticated = false; this.appointmentMutationsEnabled = false; this.events = []; this.patients = []; this.filteredEvents = []; this.selectedPatient = null; this.patientSuggestions = []; this.showPatientSuggestions = false; this.showModal = false; }
+
+  private loadMutationCapabilities(): void {
+    this.appointmentMutationsEnabled = false;
+    this.service.getMutationCapabilities().subscribe({
+      next: (response: any) => { this.appointmentMutationsEnabled = Number(response?.success) === 1 && response?.capabilities?.appointments === true; },
+      error: () => { this.appointmentMutationsEnabled = false; }
+    });
   }
 
 onPatientSearch(): void {
@@ -175,6 +201,7 @@ console.log('Sessions:', this.formData.seancesFaites, this.formData.seancesPrevu
   }
 
   loadEvents(): void {
+    this.eventsLoadError = '';
     this.service.getdate().subscribe((result: any) => {
       const data = result?.data || result || [];
       this.events = data
@@ -182,6 +209,11 @@ console.log('Sessions:', this.formData.seancesFaites, this.formData.seancesPrevu
         .sort((a: any, b: any) => (b.date + b.time).localeCompare(a.date + a.time));
 
       this.applyFilters();
+      this.buildCalendar();
+    }, (error: any) => {
+      this.events = [];
+      this.filteredEvents = [];
+      this.eventsLoadError = error?.error?.message || 'Impossible de lire les rendez-vous historiques.';
       this.buildCalendar();
     });
   }
@@ -200,7 +232,7 @@ console.log('Sessions:', this.formData.seancesFaites, this.formData.seancesPrevu
   phone: e.patient_phone || this.extractPhone(text),
   seances_faites: e.seances_faites || 0,
   seances_prevues: e.seances_prevues || 0,
-  center: this.extractCenter(text),
+  center: e.center || e.centre || this.extractCenter(text),
   date: this.extractDate(start),
   time: this.extractTime(start),
   endTime: this.extractTime(end),
@@ -222,7 +254,7 @@ extractPatient(text: string): string {
     const t = String(text || '').toLowerCase();
     if (t.includes('sousse')) return 'Sousse';
     if (t.includes('sfax')) return 'Sfax';
-    return 'Tunis';
+    return '';
   }
 
   extractDate(value: string): string {
@@ -407,6 +439,10 @@ extractPhone(text: string): string {
   return parts.length > 1 ? parts[1].trim() : '';
 }
   saveAppointment(): void {
+    if (!this.appointmentMutationsEnabled) {
+      alert('Les écritures des rendez-vous historiques sont suspendues jusqu’à validation de leur activation.');
+      return;
+    }
     if (!this.formData.text || !this.formData.date || !this.formData.time) {
       alert('Veuillez remplir tous les champs obligatoires.');
       return;
@@ -446,6 +482,10 @@ request.subscribe({
   }
 
 deleteAppointment(ev?: any): void {
+  if (!this.appointmentMutationsEnabled) {
+    alert('L’annulation des rendez-vous est suspendue jusqu’à validation des écritures sécurisées.');
+    return;
+  }
   const id = ev?.id || this.formData.id;
 
   if (!id) {

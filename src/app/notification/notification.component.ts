@@ -38,10 +38,6 @@ selectedAction1: Med[]=[];
  
 
   ngOnInit(): void {
-    this.appcomponent.hideHeaderAndFooter = true;
-
-    
-       
     // this.pinterface_id=13;
 
 

@@ -5,7 +5,7 @@ import { CommonModule, registerLocaleData } from '@angular/common';
 import localeFr from '@angular/common/locales/fr';
 
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { HttpClientModule } from '@angular/common/http';
+import { HTTP_INTERCEPTORS, HttpClientModule } from '@angular/common/http';
 
 import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
@@ -40,6 +40,7 @@ import { BeautyComponent } from './beauty/beauty.component';
 import { CerveauComponent } from './cerveau/cerveau.component';
 import { SportiveComponent } from './sportive/sportive.component';
 import { ConnecteComponent } from './connecte/connecte.component';
+import { AuthSessionInterceptor } from './shared/auth-session.interceptor';
 
 import { BsDatepickerModule } from 'ngx-bootstrap/datepicker';
 
@@ -90,7 +91,8 @@ registerLocaleData(localeFr);
     BsDatepickerModule.forRoot()
   ],
   providers: [
-    { provide: LOCALE_ID, useValue: 'fr-TN' }
+    { provide: LOCALE_ID, useValue: 'fr-TN' },
+    { provide: HTTP_INTERCEPTORS, useClass: AuthSessionInterceptor, multi: true }
   ],
   bootstrap: [AppComponent]
 })

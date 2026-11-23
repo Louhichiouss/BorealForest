@@ -1,81 +1,27 @@
-<div class="bf-app-shell">
-  <button class="mobile-menu-btn" type="button" (click)="toggleMobileMenu()">☰</button>
-
-  <div class="mobile-overlay" *ngIf="mobileMenuOpen" (click)="closeMobileMenu()"></div>
-
-  <aside class="bf-sidebar" [class.mobile-open]="mobileMenuOpen">
-    <div class="bf-sidebar-header">
-      <div class="bf-logo-block">
-        <div class="bf-logo-icon">
-          <img *ngIf="logo" [src]="logo" alt="Logo" />
-          <span *ngIf="!logo">🌊</span>
+<app-admin-layout title="Factures patients" subtitle="Suivi de la facturation et des paiements">
+  <main class="bf-page-content">
+      <app-ohb-banner title="Factures patients" description="Suivi des factures et des règlements enregistrés." image="assets/img/ohb3.png" icon="finance"><button banner-actions type="button" (click)="openAddModal()" [disabled]="!apiAuthenticated || !invoiceMutationsEnabled" title="Ajout suspendu jusqu’à autorisation des écritures">+ Nouvelle facture</button></app-ohb-banner>
+      <p class="invoice-readonly-note" *ngIf="apiAuthenticated && !invoiceMutationsEnabled" role="status">Les factures historiques sont consultables. Ajout, modification, paiement et suppression attendent l’autorisation des écritures et la validation de la politique de correction des factures.</p>
+      <p class="invoice-readonly-note" *ngIf="invoiceMutationNotice" role="status">{{invoiceMutationNotice}}</p>
+      <section class="bf-unified-filter-row" aria-label="Recherche et filtres des factures">
+        <label class="bf-unified-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input type="search" [(ngModel)]="searchText" placeholder="Rechercher une facture, un patient ou un centre" aria-label="Rechercher les factures"></label>
+        <select [(ngModel)]="centerFilter" (ngModelChange)="onCenterFilterChange($event)" aria-label="Filtrer les factures par centre"><option value="">Tous les centres</option><option value="Tunis">Tunis</option><option value="Sousse">Sousse</option><option value="Sfax">Sfax</option></select>
+        <div class="bf-period-controls" aria-label="Période des factures">
+          <button type="button" [class.active]="selectedPeriod === 'today'" (click)="setPeriod('today')">Aujourd'hui</button><button type="button" [class.active]="selectedPeriod === 'month'" (click)="setPeriod('month')">Mois en cours</button><button type="button" [class.active]="selectedPeriod === 'year'" (click)="setPeriod('year')">Année en cours</button><button type="button" [class.active]="selectedPeriod === 'all'" (click)="setPeriod('all')">Tout</button><button type="button" [class.active]="selectedPeriod === 'custom'" (click)="setPeriod('custom')">Personnalisé</button>
         </div>
-
-        <div>
-          <div class="bf-logo-title">BorealForest</div>
-          <div class="bf-logo-sub">ADMIN OHB</div>
-        </div>
-      </div>
-    </div>
-
-    <nav class="bf-sidebar-nav">
-      <a routerLink="/admin" class="bf-nav-item" (click)="closeMobileMenu()"><span>🏠</span><span>Tableau de bord</span></a>
-      <a routerLink="/patient" class="bf-nav-item" (click)="closeMobileMenu()"><span>👥</span><span>Patients</span></a>
-      <a routerLink="/rendezvous" class="bf-nav-item" (click)="closeMobileMenu()"><span>📅</span><span>Rendez-vous</span></a>
-      <a routerLink="/facture" class="bf-nav-item active" (click)="closeMobileMenu()"><span>🧾</span><span>Factures patients</span></a>
-      <a routerLink="/depense" class="bf-nav-item" (click)="closeMobileMenu()"><span>🏢</span><span>Dépenses centres</span></a>
-      <a routerLink="/recette" class="bf-nav-item" (click)="closeMobileMenu()"><span>💳</span><span>Recettes centres</span></a>
-      <a routerLink="/marketing" class="bf-nav-item" (click)="closeMobileMenu()"><span>📢</span><span>Marketing</span></a>
-            <a routerLink="/rfid" class="bf-nav-item"><span>💳</span><span>Cartes RFID</span></a>
-<a routerLink="/packs" routerLinkActive="active" class="bf-nav-item"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4.5 7.8 12 12l7.5-4.2M12 12v8.5"/></svg></span><span>Gestion des packs</span></a>
-
-      <a routerLink="/parametre" class="bf-nav-item" (click)="closeMobileMenu()"><span>⚙️</span><span>Paramètres</span></a>
-    </nav>
-
-    <div class="bf-sidebar-footer">
-      <div class="bf-admin-mini">
-        <div class="bf-admin-avatar">
-          <img *ngIf="photo" [src]="photo" alt="Admin">
-          <span *ngIf="!photo">BF</span>
-        </div>
-        <div>
-          <div class="bf-admin-name">BorealForest</div>
-          <div class="bf-admin-role">Administrateur</div>
-        </div>
-      </div>
-      <a routerLink="/accueil" class="bf-logout">🚪 Déconnexion</a>
-    </div>
-  </aside>
-
-  <section class="bf-main">
-    <header class="bf-topbar">
-      <div class="bf-topbar-title">Factures patients</div>
-      <div class="bf-topbar-right">
-        <div class="bf-date-pill">{{formatHeaderDate()}}</div>
-        <strong>BorealForest</strong>
-      </div>
-    </header>
-
-    <main class="bf-page-content">
-      <section class="bf-page-head">
-        <h1>Factures patients</h1>
-
-        <div class="bf-header-actions">
-          <div class="bf-search-box">
-            <span>🔍</span>
-            <input type="text" [(ngModel)]="searchText" placeholder="Rechercher..." />
-          </div>
-
-          <select [(ngModel)]="statusFilter" class="bf-select">
-            <option value="">Tous les statuts</option>
-            <option value="Paid">Payé</option>
-            <option value="Unpaid">Non rémunéré</option>
-            <option value="Partial">Partielle</option>
-          </select>
-
-          <button class="bf-btn bf-btn-primary" type="button" (click)="openAddModal()">+ Nouvelle facture</button>
-        </div>
+        <ng-container *ngIf="showCustomDates"><input class="bf-unified-date" type="date" [(ngModel)]="customStart" aria-label="Date de d&#233;but"><input class="bf-unified-date" type="date" [(ngModel)]="customEnd" aria-label="Date de fin"><button class="bf-unified-apply" type="button" (click)="applyCustomPeriod()">Appliquer</button></ng-container>
+        <select [(ngModel)]="statusFilter" aria-label="Filtrer par statut"><option value="">Tous les statuts</option><option value="Paid">Pay&#233;</option><option value="Unpaid">Impay&#233;</option><option value="Partial">Partiellement pay&#233;</option></select>
       </section>
+      <p class="bf-kpi-filter-note">Les KPI reflètent toutes les factures correspondant au centre et à la période; la recherche et le statut filtrent la liste.</p>
+      <section class="facture-kpi-grid" aria-label="Indicateurs filtrés par centre et période">
+        <article class="facture-kpi blue"><app-kpi-icon name="invoice"></app-kpi-icon><span>Total factures</span><strong>{{invoicesLoading ? '…' : invoicesLoadError ? 'Indisponible' : invoiceCount}}</strong><small>Résultats filtrés par centre et période</small></article>
+        <article class="facture-kpi teal"><app-kpi-icon name="money"></app-kpi-icon><span>Montant total facturé</span><strong>{{invoicesLoading ? '…' : invoicesLoadError ? 'Indisponible' : formatMoney(totalBilledTtc) + ' DT'}}</strong><small>Calculé à partir des lignes chargées</small></article>
+        <article class="facture-kpi green"><app-kpi-icon name="check"></app-kpi-icon><span>Montant encaissé</span><strong>Indisponible</strong><small>L’API ne fournit pas les paiements reçus</small></article>
+        <article class="facture-kpi orange"><app-kpi-icon name="clock"></app-kpi-icon><span>Reste à encaisser</span><strong>Indisponible</strong><small>Montant payé non disponible</small></article>
+        <article class="facture-kpi green"><app-kpi-icon name="check"></app-kpi-icon><span>Factures payées</span><strong>{{invoicesLoading ? '…' : paidInvoiceCount === null ? 'Indisponible' : paidInvoiceCount}}</strong><small>Selon le statut fourni par l’API</small></article>
+        <article class="facture-kpi orange"><app-kpi-icon name="clock"></app-kpi-icon><span>Partielles ou impayées</span><strong>{{invoicesLoading ? '…' : partialOrUnpaidInvoiceCount === null ? 'Indisponible' : partialOrUnpaidInvoiceCount}}</strong><small>Selon les statuts disponibles</small></article>
+      </section>
+      <div class="invoice-data-error" *ngIf="invoicesLoadError" role="alert">{{invoicesLoadError}}</div>
 
       <section class="bf-table-card">
         <div class="bf-table-scroll">
@@ -107,14 +53,16 @@
                 <td><strong>{{formatMoney(totalTtc(invoice))}} DT</strong></td>
                 <td><span class="status-badge" [ngClass]="getStatusClass(invoice.status)">{{invoice.status}}</span></td>
                 <td class="bf-actions">
+                  <button type="button" *ngIf="invoicePaymentsEnabled" title="Règlements et paiement" (click)="openPaymentModal(invoice)">💳</button>
                   <button type="button" title="Voir" (click)="openDetailsModal(invoice)">👁️</button>
-                  <button type="button" title="Modifier" (click)="openEditModal(invoice)">✏️</button>
-                  <button type="button" title="Supprimer" class="danger" (click)="deleteInvoice(invoice)">🗑️</button>
+                  <button type="button" title="Modification suspendue jusqu’à autorisation" (click)="openEditModal(invoice)" [disabled]="!invoiceMutationsEnabled">✏️</button>
+                  <button type="button" title="Suppression désactivée pour l’historique" class="danger" (click)="deleteInvoice(invoice)" [disabled]="!invoiceMutationsEnabled">🗑️</button>
                   <button type="button" title="PDF" (click)="openDetailsModal(invoice)">📄</button>
                 </td>
               </tr>
 
-              <tr *ngIf="filteredInvoices.length === 0">
+              <tr *ngIf="invoicesLoading"><td colspan="10" class="empty-state">Chargement des factures…</td></tr>
+              <tr *ngIf="!invoicesLoading && !invoicesLoadError && filteredInvoices.length === 0">
                 <td colspan="10" class="empty-state">Aucune facture trouvée.</td>
               </tr>
             </tbody>
@@ -122,8 +70,7 @@
         </div>
       </section>
     </main>
-  </section>
-</div>
+
 
 <div class="bf-modal-backdrop" *ngIf="showFormModal">
   <div class="bf-modal">
@@ -134,7 +81,7 @@
 
     <form [formGroup]="invoiceForm" (ngSubmit)="saveInvoice()" class="bf-form-grid">
       <label>N° Facture
-        <input type="text" formControlName="invoiceNumber" readonly>
+        <input type="text" formControlName="invoiceNumber" placeholder="Attribué après enregistrement" readonly>
       </label>
 
       <label>Date
@@ -174,20 +121,41 @@
         <p class="total-line"><span>Total TTC</span><strong>{{formatMoney(formTotalTtc())}} DT</strong></p>
       </div>
 
-      <label class="full">État du paiement
-        <select formControlName="status">
-          <option value="Paid">Payé</option>
-          <option value="Unpaid">Impayé</option>
-          <option value="Partial">Partial</option>
-        </select>
-      </label>
+      <p class="full invoice-payment-note">La facture est créée impayée. Les règlements sont enregistrés séparément et calculent le solde.</p>
 
       <div class="bf-modal-actions full">
         <button class="bf-btn" type="button" (click)="closeFormModal()">Annuler</button>
-        <button class="bf-btn bf-btn-primary" type="submit">Enregistrer la facture</button>
+        <button class="bf-btn bf-btn-primary" type="submit" [disabled]="!invoiceMutationsEnabled">Enregistrer la facture</button>
       </div>
     </form>
   </div>
+</div>
+
+<div class="bf-modal-backdrop" *ngIf="showPaymentModal">
+  <section class="bf-modal invoice-payment-modal" role="dialog" aria-modal="true" aria-labelledby="invoice-payment-title">
+    <div class="bf-modal-head">
+      <h2 id="invoice-payment-title">Règlements de {{paymentInvoice?.invoiceNumber}}</h2>
+      <button type="button" (click)="closePaymentModal()" aria-label="Fermer">×</button>
+    </div>
+    <p *ngIf="paymentError" class="invoice-data-error" role="alert">{{paymentError}}</p>
+    <p *ngIf="paymentLoading" role="status">Chargement des règlements…</p>
+    <div *ngIf="!paymentLoading" class="invoice-payment-list">
+      <p *ngIf="invoicePayments.length === 0">Aucun règlement enregistré.</p>
+      <article *ngFor="let payment of invoicePayments" class="invoice-payment-row">
+        <span><strong>{{formatMoney(payment.amount)}} DT</strong><small>{{payment.paid_at || 'Date indisponible'}} · {{payment.payment_method || 'Moyen non renseigné'}} · {{payment.status}}</small></span>
+        <button type="button" *ngIf="payment.status === 'confirmed'" [disabled]="paymentSaving" (click)="reverseInvoicePayment(payment)">Corriger par annulation</button>
+      </article>
+    </div>
+    <form [formGroup]="invoicePaymentForm" (ngSubmit)="saveInvoicePayment()" class="bf-form-grid">
+      <label>Montant (DT)<input type="number" min="0.001" step="0.001" formControlName="amount" required></label>
+      <label>Moyen de paiement<input type="text" maxlength="40" formControlName="payment_method"></label>
+      <label class="full">Référence<input type="text" maxlength="120" formControlName="payment_reference"></label>
+      <div class="bf-modal-actions full">
+        <button type="button" class="bf-btn" (click)="closePaymentModal()">Fermer</button>
+        <button type="submit" class="bf-btn bf-btn-primary" [disabled]="invoicePaymentForm.invalid || paymentSaving">Enregistrer le règlement</button>
+      </div>
+    </form>
+  </section>
 </div>
 
 <div class="bf-modal-backdrop" *ngIf="showDetailsModal">
@@ -294,3 +262,5 @@
     </div>
   </div>
 </div>
+
+</app-admin-layout>

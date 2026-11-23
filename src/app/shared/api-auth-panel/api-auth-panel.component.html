@@ -1,0 +1,19 @@
+<section class="api-auth-panel" [class.api-auth-panel--ready]="user" aria-live="polite">
+  <div *ngIf="busy" class="api-auth-loading">V&eacute;rification de la session s&eacute;curis&eacute;e&hellip;</div>
+  <p class="api-auth-message" *ngIf="!busy &amp;&amp; !user &amp;&amp; message" role="alert">{{message}}</p>
+  <form *ngIf="!busy &amp;&amp; !user" (ngSubmit)="login()" class="api-auth-form">
+    <div class="api-auth-copy">
+      <span class="api-auth-mark" aria-hidden="true"><app-kpi-icon name="settings"></app-kpi-icon></span>
+      <div><strong>Connexion serveur requise</strong><p>Authentifiez-vous pour consulter et modifier les donn&eacute;es locales autoris&eacute;es.</p></div>
+    </div>
+    <label>Identifiant<input name="username" [(ngModel)]="username" autocomplete="username" required></label>
+    <label>Mot de passe<input name="password" [(ngModel)]="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" [disabled]="submitting || !username || !password">{{submitting ? 'Connexion&hellip;' : 'Se connecter'}}</button>
+    <p class="api-auth-message" *ngIf="message" role="alert">{{message}}</p>
+  </form>
+  <div *ngIf="!busy &amp;&amp; user" class="api-auth-user">
+    <span class="api-auth-mark" aria-hidden="true"><app-kpi-icon name="check"></app-kpi-icon></span>
+    <span><strong>Session s&eacute;curis&eacute;e active</strong><small>{{user.username}} &middot; {{user.role}}<ng-container *ngIf="user.centre_scope"> &middot; {{user.centre_scope}}</ng-container></small></span>
+    <button type="button" class="api-auth-logout" (click)="logout()">Fermer la session</button>
+  </div>
+</section>

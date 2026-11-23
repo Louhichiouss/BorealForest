@@ -1,0 +1,93 @@
+<div class="bf-app-shell" [class.sidebar-collapsed]="sidebarCollapsed">
+  <button class="mobile-overlay" *ngIf="mobileMenuOpen" type="button" aria-label="Fermer le menu" (click)="closeMobileMenu()"></button>
+
+  <aside class="bf-sidebar" [class.mobile-open]="mobileMenuOpen">
+    <a class="bf-sidebar-header" routerLink="/admin" (click)="closeMobileMenu()" aria-label="BorealForest, tableau de bord">
+      <img class="bf-logo" src="assets/img/logo.png" alt="" />
+      <span class="bf-brand-copy"><strong>BorealForest</strong><small>OHB MANAGEMENT SYSTEM</small></span>
+    </a>
+    <nav class="bf-sidebar-nav" aria-label="Navigation administrative">
+      <a routerLink="/admin/dashboard" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="medical"></app-kpi-icon><span>Tableau de bord</span></a>
+      <a routerLink="/patient" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="patients"></app-kpi-icon><span>Patients</span></a>
+      <a routerLink="/rendezvous" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="calendar"></app-kpi-icon><span>Rendez-vous</span></a>
+      <a routerLink="/facture" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="invoice"></app-kpi-icon><span>Factures patients</span></a>
+      <a routerLink="/depense" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="expense"></app-kpi-icon><span>Dépenses centres</span></a>
+      <a routerLink="/recette" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="money"></app-kpi-icon><span>Recettes centres</span></a>
+      <a routerLink="/marketing" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="campaign"></app-kpi-icon><span>Marketing</span></a>
+      <a routerLink="/rfid" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="sessions"></app-kpi-icon><span>Cartes RFID</span></a>
+      <a routerLink="/packs" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="sessions"></app-kpi-icon><span>Gestion des packs</span></a>
+      <a routerLink="/virements" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="bank"></app-kpi-icon><span>Virements bancaires</span></a>
+      <a routerLink="/rapports" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="medical"></app-kpi-icon><span>Rapports</span></a>
+      <a routerLink="/parametre" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="settings"></app-kpi-icon><span>Paramètres</span></a>
+    </nav>
+    <div class="bf-sidebar-footer">
+      <div class="bf-admin-mini" *ngIf="user; else anonymousSidebar"><span class="bf-admin-avatar" aria-hidden="true">{{initials}}</span><span><strong>{{user.username}}</strong><small>{{user.role}}</small></span></div>
+      <ng-template #anonymousSidebar><div class="bf-admin-mini"><span class="bf-admin-avatar" aria-hidden="true">BF</span><span><strong>Non connecté</strong><small>Authentification requise</small></span></div></ng-template>
+      <button *ngIf="user" class="bf-logout" type="button" (click)="logout()" [disabled]="logoutPending">{{logoutPending ? 'Fermeture…' : 'Déconnexion'}}</button>
+    </div>
+  </aside>
+
+  <section class="bf-main">
+    <header class="bf-topbar">
+      <button class="topbar-icon-button hamburger" type="button" aria-label="Réduire ou ouvrir la navigation" [attr.aria-expanded]="mobileMenuOpen || !sidebarCollapsed" (click)="toggleSidebar()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="bf-topbar-heading"><div class="bf-topbar-title">{{title}}</div><div class="bf-topbar-sub">{{subtitle}}</div></div>
+      <div class="topbar-controls">
+        <div class="centre-picker" [class.is-open]="centreMenuOpen">
+          <button class="centre-picker-trigger" type="button" (click)="centreMenuOpen = !centreMenuOpen" [disabled]="!user || !!user.centre_scope" [attr.aria-expanded]="centreMenuOpen" aria-haspopup="listbox" aria-label="Filtrer par centre" [attr.title]="user?.centre_scope ? 'Votre compte est limité à ' + user?.centre_scope : 'Choisir un centre'">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.2"/></svg>
+            <span>{{selectedCentreLabel}}</span>
+            <svg class="centre-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+          </button>
+          <div class="centre-popover" *ngIf="centreMenuOpen" role="listbox" aria-label="Centres">
+            <button *ngFor="let option of centreOptions" type="button" role="option" [attr.aria-selected]="selectedCentre === option.value" [class.selected]="selectedCentre === option.value" (click)="onCentreChange(option.value)">
+              <span>{{option.label}}</span><span class="centre-check" *ngIf="selectedCentre === option.value" aria-hidden="true">✓</span>
+            </button>
+          </div>
+        </div>
+        <time class="bf-date-pill">{{formatDate()}}</time>
+        <form class="global-search" role="search" (submit)="$event.preventDefault()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+          <input type="search" placeholder="Recherche globale indisponible" aria-label="Recherche globale indisponible" disabled title="Aucune API de recherche globale autorisée n’est configurée." />
+        </form>
+        <a class="topbar-icon-button help-button" routerLink="/parametre" aria-label="Aide et paramètres" title="Aide et paramètres">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.4 2.4 0 1 1 4.1 1.7c-1 .9-1.8 1.3-1.8 2.8M12 17h.01"/></svg>
+        </a>
+        <button *ngIf="!user" class="topbar-login" type="button" (click)="openLogin()" [disabled]="sessionChecking">Connexion</button>
+        <div class="user-menu-wrap">
+          <button *ngIf="user" class="user-menu-trigger" type="button" aria-haspopup="menu" [attr.aria-expanded]="userMenuOpen" [attr.title]="user.username + ' · ' + user.role" (click)="userMenuOpen = !userMenuOpen">
+            <span class="user-avatar">{{initials}}</span><span class="user-copy"><strong>{{user.username}}</strong><small>{{user.role || 'Session à vérifier'}}</small></span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+          </button>
+          <div class="user-menu" *ngIf="userMenuOpen && user" role="menu">
+            <div class="user-menu-identity"><strong>{{user.username}}</strong><small>{{user.role || 'Session à vérifier'}}</small></div>
+            <a routerLink="/profil" role="menuitem" (click)="userMenuOpen = false">Profil</a>
+            <a routerLink="/parametre" role="menuitem" (click)="userMenuOpen = false">Paramètres / Sécurité</a>
+            <button type="button" role="menuitem" (click)="logout()" [disabled]="logoutPending">{{logoutPending ? 'Fermeture…' : 'Déconnexion'}}</button>
+            <p *ngIf="logoutError" role="alert">{{logoutError}}</p>
+          </div>
+        </div>
+      </div>
+    </header>
+    <div class="auth-required-note" *ngIf="!user && !sessionChecking" role="status"><span>{{sessionStatusMessage || 'Connectez-vous pour consulter les données protégées.'}}</span><button type="button" (click)="openLogin()">Se connecter</button></div>
+    <div class="bf-layout-content"><ng-content></ng-content></div>
+  </section>
+</div>
+
+<div class="login-modal-overlay" *ngIf="loginOpen" (click)="closeLogin()">
+  <section class="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-modal-title" (click)="$event.stopPropagation()">
+    <button class="login-modal-close" type="button" aria-label="Fermer" (click)="closeLogin()" [disabled]="loginPending">&times;</button>
+    <img class="login-modal-logo" src="assets/img/logo.png" alt="BorealForest" />
+    <p class="login-modal-eyebrow">ESPACE PROFESSIONNEL</p>
+    <h2 id="login-modal-title">Connexion &agrave; BorealForest</h2>
+    <p class="login-modal-description">Connectez-vous pour acc&eacute;der aux donn&eacute;es et outils autoris&eacute;s.</p>
+    <form (ngSubmit)="login()" class="login-modal-form">
+      <label>Identifiant<input name="username" [(ngModel)]="loginUsername" autocomplete="username" required autofocus /></label>
+      <label>Mot de passe<span class="login-password-wrap"><input name="password" [(ngModel)]="loginPassword" [type]="loginPasswordVisible ? 'text' : 'password'" autocomplete="current-password" required /><button type="button" class="password-toggle" (click)="loginPasswordVisible = !loginPasswordVisible" [attr.aria-label]="loginPasswordVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'" [attr.title]="loginPasswordVisible ? 'Masquer' : 'Afficher'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></span></label>
+      <p class="login-modal-error" *ngIf="loginError" role="alert">{{loginError}}</p>
+      <button class="login-submit" type="submit" [disabled]="loginPending || !loginUsername.trim() || !loginPassword"><span class="login-spinner" *ngIf="loginPending" aria-hidden="true"></span>{{loginPending ? 'Connexion en cours…' : 'Se connecter'}}</button>
+    </form>
+    <p class="login-modal-security"><app-kpi-icon name="check"></app-kpi-icon> Session s&eacute;curis&eacute;e</p>
+  </section>
+</div>
+

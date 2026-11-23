@@ -31,7 +31,9 @@ import { SommeilEnergieComponent } from './sommeil-energie/sommeil-energie.compo
 import { SportiveComponent } from './sportive/sportive.component';
 
 const routes: Routes = [
-  { path: '', redirectTo: 'accueil', pathMatch: 'full' },
+  // Render the existing home page directly at `/`; avoiding an initial
+  // redirect keeps the public shell and routed content in the same pass.
+  { path: '', component: AccueilComponent, pathMatch: 'full' },
 
   { path: 'accueil', component: AccueilComponent },
   { path: 'concussion', component: ConcussionComponent },

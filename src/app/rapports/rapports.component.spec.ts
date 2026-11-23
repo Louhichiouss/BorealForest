@@ -1,0 +1,103 @@
+import { CommonModule } from '@angular/common';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { BehaviorSubject } from 'rxjs';
+import { AdminCenterContextService } from '../shared/admin-center-context.service';
+import { AuthSessionStateService } from '../shared/auth-session-state.service';
+import { ServiceService } from '../model/service.service';
+import { RapportsComponent } from './rapports.component';
+
+describe('RapportsComponent', () => {
+  let fixture: ComponentFixture<RapportsComponent>;
+  let httpTesting: HttpTestingController;
+  const authUser = { id: 11, username: 'test-admin', role: 'admin', centre_scope: null };
+  const authSubject = new BehaviorSubject<any>(authUser);
+  const centreSubject = new BehaviorSubject<string>('');
+
+  beforeEach(async () => {
+    authSubject.next(authUser);
+    centreSubject.next('');
+    await TestBed.configureTestingModule({
+      declarations: [RapportsComponent],
+      imports: [CommonModule, FormsModule, HttpClientTestingModule],
+      providers: [
+        { provide: ServiceService, useValue: { baseUrl: 'http://127.0.0.1:8080/borealforest-api/' } },
+        { provide: AuthSessionStateService, useValue: { user$: authSubject.asObservable() } },
+        { provide: AdminCenterContextService, useValue: { selectedCentre$: centreSubject.asObservable() } }
+      ],
+      schemas: [CUSTOM_ELEMENTS_SCHEMA]
+    }).compileComponents();
+    httpTesting = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(RapportsComponent);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => httpTesting.verify());
+
+  it('renders KPI data on HTTP 200 without waiting for Chart.js', async () => {
+    const request = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.withCredentials).toBeTrue();
+    expect(request.request.params.get('tab')).toBe('overview');
+    expect(request.request.params.get('from')).toMatch(/^\d{4}-\d{2}-01$/);
+    expect(request.request.params.get('to')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    request.flush({
+      success: 1,
+      source: 'borealforest_historique',
+      tab: 'overview',
+      centre: 'Tous les centres',
+      period: { from: request.request.params.get('from'), to: request.request.params.get('to') },
+      generated_at: new Date().toISOString(),
+      metrics: {
+        patients: { available: true, count: 12, sum: null, by_centre: [] },
+        patients_total: { available: true, count: 455, sum: null, by_centre: [{ centre: 'Tunis', row_count: 455, amount: null }] },
+        events: { available: true, count: 3539, sum: null, by_centre: [] },
+        factures: { available: true, count: 5, sum: 250, by_centre: [], by_status: [] },
+        recettes: { available: true, count: 398, sum: 5000, by_centre: [] },
+        depenses: { available: true, count: 76, sum: 2000, by_centre: [] }
+      },
+      charts: { sessions_by_month: { available: false, data: [] }, finance_by_month: {} },
+      notice: 'Aggregated test response'
+    });
+
+    fixture.detectChanges();
+    expect(fixture.componentInstance.loading).toBeFalse();
+    expect(fixture.componentInstance.data?.success).toBe(1);
+    expect(fixture.nativeElement.querySelector('.report-state.loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.professional-kpis')?.textContent).toContain('455');
+    expect(fixture.nativeElement.querySelector('canvas[aria-label="Graphique principal du rapport"]')).not.toBeNull();
+
+    await new Promise(resolve => setTimeout(resolve, 5));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.loading).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.professional-kpis')?.textContent).toContain('455');
+  });
+
+  it('stops loading and shows a retryable error for an empty HTTP 200 body', () => {
+    const request = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
+    expect(request.request.responseType).toBe('text');
+    request.flush('', { status: 200, statusText: 'OK' });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.loading).toBeFalse();
+    expect(fixture.componentInstance.data).toBeNull();
+    expect(fixture.componentInstance.error).toContain('sans contenu JSON');
+    expect(fixture.nativeElement.querySelector('.report-state.loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.retry-button')).not.toBeNull();
+  });
+
+  it('stops loading and reports invalid JSON for a malformed HTTP 200 body', () => {
+    const request = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
+    request.flush('{"success":1,"metrics":', { status: 200, statusText: 'OK' });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.loading).toBeFalse();
+    expect(fixture.componentInstance.data).toBeNull();
+    expect(fixture.componentInstance.error).toContain('pas un JSON valide');
+    expect(fixture.nativeElement.querySelector('.report-state.loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.retry-button')).not.toBeNull();
+  });
+});

@@ -270,3 +270,4 @@ a { text-decoration: none; }
 
 
 
+:host .rdv-write-note{margin:0 0 14px;padding:11px 14px;border:1px solid #d5e5eb;border-radius:11px;background:#fff;color:#536d80;font-size:12px;line-height:1.5}

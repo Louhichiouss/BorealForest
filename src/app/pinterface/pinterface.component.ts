@@ -65,9 +65,6 @@ currentUrl:any
   }
 
   ngOnInit(): void {
-  
-  
-    this.appComponent.hideHeaderAndFooter = true;
     this.service.getpinterface().subscribe((result: any) => {
       this.pinterface = result.data;
       console.log(this.pinterface);

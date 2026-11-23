@@ -1,0 +1,193 @@
+:host {
+  display: block;
+  min-width: 0;
+  margin: 0 0 20px;
+}
+
+.ohb-banner {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: 232px;
+  overflow: hidden;
+  border: 1px solid #cfe3ed;
+  border-radius: 24px;
+  background: #eaf7fc;
+  box-shadow: 0 12px 30px #173b5614;
+  animation: ohb-banner-enter .45s ease-out both;
+}
+
+.ohb-banner::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: "";
+  background: linear-gradient(90deg, #eaf7fc 0%, #edf8fb 38%, #edf8fbe8 50%, #edf8fb80 66%, #edf8fb00 86%);
+}
+
+.ohb-banner__copy {
+  position: relative;
+  z-index: 2;
+  width: min(68%, 760px);
+  padding: 28px 34px;
+}
+
+.ohb-banner__eyebrow {
+  display: block;
+  margin-bottom: 10px;
+  color: #0b8896;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .13em;
+}
+
+.ohb-banner__heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  animation: ohb-heading-enter .5s ease-out both;
+}
+
+.ohb-banner__icon {
+  display: grid;
+  flex: 0 0 48px;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid #b8e4e3;
+  border-radius: 15px;
+  background: #ffffffc9;
+  color: #078c99;
+  box-shadow: 0 5px 15px #157f8a12;
+}
+
+.ohb-banner__icon svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ohb-banner h1 {
+  min-width: 0;
+  margin: 0;
+  color: #12304b;
+  font-size: clamp(28px, 3vw, 36px);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+
+.ohb-banner p {
+  max-width: 650px;
+  margin: 9px 0 10px;
+  color: #50697d;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ohb-banner__crumb {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: #627b8d;
+  font-size: 12px;
+}
+
+.ohb-banner__crumb b { color: #0a9b9e; }
+.ohb-banner__actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 12px; }
+.ohb-banner__actions:empty { display: none; }
+
+.ohb-banner__actions ::ng-deep button {
+  min-height: 40px;
+  padding: 9px 15px;
+  border: 1px solid #078e98;
+  border-radius: 10px;
+  background: #0799a1;
+  color: #fff;
+  font-weight: 750;
+  box-shadow: 0 5px 14px #0b889626;
+  cursor: pointer;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.ohb-banner__actions ::ng-deep button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px #0b889634;
+}
+
+.ohb-banner__photo {
+  position: absolute;
+  z-index: 0;
+  inset: 0 0 0 38%;
+  background-image: var(--ohb-banner-image);
+  background-position: center 48%;
+  background-size: cover;
+  background-repeat: no-repeat;
+  animation: ohb-photo-enter .8s ease-out both;
+}
+
+.ohb-banner__accent {
+  position: absolute;
+  z-index: 1;
+  right: 31%;
+  bottom: -65px;
+  width: 180px;
+  height: 180px;
+  border: 1px solid #0b9e9c40;
+  border-radius: 50%;
+  box-shadow: 0 0 0 20px #0b9e9c0b, 0 0 0 42px #0b9e9c08;
+  pointer-events: none;
+}
+
+.ohb-banner__bubble {
+  position: absolute;
+  z-index: 1;
+  right: 37%;
+  bottom: 18%;
+  width: 10px;
+  height: 10px;
+  border: 1px solid #fff9;
+  border-radius: 50%;
+  background: #76d4d552;
+  box-shadow: 0 0 12px #fff8;
+  animation: oxygen-rise 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.bubble-two { right: 33%; bottom: 34%; width: 7px; height: 7px; animation-delay: -2s; }
+.bubble-three { right: 41%; bottom: 23%; width: 5px; height: 5px; animation-delay: -3.6s; }
+
+@keyframes ohb-banner-enter { from { opacity: .5; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes ohb-heading-enter { from { opacity: 0; transform: translateX(-5px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes ohb-photo-enter { from { opacity: .72; transform: scale(1.025); } to { opacity: 1; transform: scale(1); } }
+@keyframes oxygen-rise { 0%, 100% { transform: translateY(0); opacity: .45; } 50% { transform: translateY(-12px); opacity: .9; } }
+
+@media (max-width: 767px) {
+  :host { margin-bottom: 16px; }
+  .ohb-banner { min-height: 210px; border-radius: 18px; }
+  .ohb-banner::before { background: linear-gradient(90deg, #eaf7fcf5 0%, #eef8f9eb 52%, #eef8f9b8 72%, #eef8f980 100%); }
+  .ohb-banner__copy { width: 100%; padding: 22px 20px; }
+  .ohb-banner__photo { left: 24%; opacity: .82; background-position: 58% center; }
+  .ohb-banner__heading { gap: 10px; }
+  .ohb-banner__icon { flex-basis: 42px; width: 42px; height: 42px; border-radius: 13px; }
+  .ohb-banner h1 { font-size: 27px; }
+  .ohb-banner p { max-width: 80%; font-size: 13px; }
+  .ohb-banner__actions ::ng-deep button { width: min(100%, 270px); min-height: 44px; }
+}
+
+@media (max-width: 380px) {
+  .ohb-banner__copy { padding: 19px 15px; }
+  .ohb-banner h1 { font-size: 23px; }
+  .ohb-banner p { max-width: 78%; font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ohb-banner, .ohb-banner__heading, .ohb-banner__photo, .ohb-banner__bubble { animation: none; }
+  .ohb-banner__actions ::ng-deep button { transition: none; }
+}

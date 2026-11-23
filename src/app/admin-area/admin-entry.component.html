@@ -1,0 +1,31 @@
+<main class="admin-login-page">
+  <section class="admin-login-card" aria-labelledby="admin-login-title">
+    <img class="admin-login-logo" src="assets/img/logo.png" alt="Logo BorealForest">
+    <h1 id="admin-login-title">Administration BorealForest</h1>
+
+    <div *ngIf="checkingSession" class="session-check" role="status">
+      <span class="session-spinner" aria-hidden="true"></span>
+      <span>Vérification de la session…</span>
+    </div>
+
+    <form *ngIf="!checkingSession" (ngSubmit)="submit()" class="admin-login-form" autocomplete="on">
+      <label for="admin-password">Mot de passe</label>
+      <input
+        id="admin-password"
+        name="password"
+        [(ngModel)]="password"
+        type="password"
+        autocomplete="current-password"
+        required
+        autofocus
+        [disabled]="submitting">
+
+      <p *ngIf="errorMessage" class="admin-login-error" role="alert">{{ errorMessage }}</p>
+
+      <button type="submit" [disabled]="submitting || !password">
+        <span *ngIf="submitting" class="session-spinner" aria-hidden="true"></span>
+        {{ submitting ? 'Connexion…' : 'Se connecter' }}
+      </button>
+    </form>
+  </section>
+</main>

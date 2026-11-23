@@ -76,7 +76,6 @@ z:any ;
  
  
   ngOnInit(): void {
-    this.appcomponent.hideHeaderAndFooter = true;
     this.service.getmatriel().subscribe((result: any) => {
       this.Matriels = result.data;
       console.log(this.Matriels);

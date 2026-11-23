@@ -6,7 +6,8 @@
     "types": []
   },
   "files": [
-    "src/main.ts"
+    "src/main.ts",
+    "src/app/shared/api-auth-panel/api-auth-panel.component.ts"
   ],
   "include": [
     "src/**/*.d.ts"

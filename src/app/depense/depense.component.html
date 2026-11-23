@@ -1,77 +1,23 @@
-<div class="bf-app-shell">
-  <aside class="bf-sidebar">
-    <div class="bf-sidebar-header">
-      <div class="bf-logo-block">
-<div class="bf-logo-icon">
-  <img *ngIf="logo" [src]="logo" alt="Logo">
-  <span *ngIf="!logo">🌊</span>
-</div>        <div>
-          <div class="bf-logo-title">BorealForest</div>
-          <div class="bf-logo-sub">ADMIN OHB</div>
-        </div>
-      </div>
-    </div>
-
-    <nav class="bf-sidebar-nav">
-      <a routerLink="/admin" class="bf-nav-item "><span>🏠</span><span>Tableau de bord</span></a>
-      <a routerLink="/patient" class="bf-nav-item"><span>👥</span><span>Patients</span></a>
-      <a routerLink="/rendezvous" class="bf-nav-item"><span>📅</span><span>Rendez-vous</span></a>
-      <a routerLink="/facture" class="bf-nav-item"><span>🧾</span><span>Factures patients</span></a>
-      <a routerLink="/depense" class="bf-nav-item active"><span>🏢</span><span>Dépenses centres</span></a>
-      <a routerLink="/recette" class="bf-nav-item"><span>💳</span><span>Recettes centres</span></a>
-      <a routerLink="/marketing" class="bf-nav-item"><span>📢</span><span>Marketing</span></a>
-      <a routerLink="/rfid" class="bf-nav-item"><span>💳</span><span>Cartes RFID</span></a>
-<a routerLink="/packs" routerLinkActive="active" class="bf-nav-item"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4.5 7.8 12 12l7.5-4.2M12 12v8.5"/></svg></span><span>Gestion des packs</span></a>
-      <a routerLink="/parametre" class="bf-nav-item"><span>⚙️</span><span>Paramètres</span></a>
-    </nav>
-
-    <div class="bf-sidebar-footer">
-      <div class="bf-admin-mini">
-<div class="bf-admin-avatar">
-  <img *ngIf="photo" [src]="photo" alt="Admin">
-  <span *ngIf="!photo">BF</span>
-</div>        <div>
-          <div class="bf-admin-name">Admin</div>
-          <div class="bf-admin-role">Administrateur</div>
-        </div>
-      </div>
-      <a routerLink="/accueil" class="bf-logout">🚪 Déconnexion</a>
-    </div>
-  </aside>
-
-  <section class="bf-main">
-    <header class="bf-topbar">
-      <div>
-        <div class="bf-topbar-title">Dépenses des centres</div>
-        <div class="bf-topbar-sub">Gestion des dépenses BorealForest</div>
-      </div>
-
-      <div class="bf-topbar-right">
-        <div class="bf-date-pill">{{formatHeaderDate()}}</div>
-        <strong>BorealForest</strong>
-      </div>
-    </header>
-
-    <main class="bf-page-content">
-      <section class="bf-page-head">
-        <div>
-          <h1>Dépenses des centres</h1>
-        </div>
-
-        <div class="bf-header-actions">
+<app-admin-layout title="Dépenses centres" subtitle="Gestion des dépenses par centre">
+  <main class="bf-page-content">
+      <app-ohb-banner title="Dépenses des centres" description="Suivi des dépenses et des engagements par centre." image="assets/img/ohb3.png" icon="finance"><button banner-actions type="button" (click)="openAddModal()" [disabled]="!apiAuthenticated || !financeLedgerWriteEnabled || !financeLedgerAvailable" title="Nouvelle écriture dans le registre financier">+ Ajouter une dépense</button></app-ohb-banner>
+      <p class="finance-readonly-note" *ngIf="apiAuthenticated && !financeLedgerWriteEnabled" role="status">Les dépenses historiques restent consultables. Le registre des nouvelles écritures est désactivé pour cette base.</p>
+      <p class="finance-data-notice" *ngIf="financeLedgerMessage" role="status">{{financeLedgerMessage}}</p>
+      <p class="finance-data-notice" *ngIf="depensesUnavailableMessage" role="status">{{depensesUnavailableMessage}}</p>
+      <section class="finance-filter-row">
           <div class="bf-search-box">
             <span>🔍</span>
             <input type="text" [(ngModel)]="searchText" (input)="applyFilters()" placeholder="Rechercher..." />
           </div>
 
-          <select [(ngModel)]="centerFilter" (change)="applyFilters()" class="bf-select">
+          <select [(ngModel)]="centerFilter" (ngModelChange)="onCenterFilterChange($event)" class="bf-select">
             <option value="">Tous les centres</option>
             <option value="Tunis">Tunis</option>
             <option value="Sousse">Sousse</option>
             <option value="Sfax">Sfax</option>
           </select>
 
-       <select [(ngModel)]="typeFilter" (change)="applyFilters()" class="bf-select">
+       <select [(ngModel)]="typeFilter" (change)="applyFilters()" class="bf-select finance-type-filter">
     <option value="">Tous les types</option>
 
     <option value="STEG">STEG</option>
@@ -90,16 +36,11 @@
     <option value="Autre">Autre</option>
 </select>
 
-          <button class="bf-btn bf-btn-primary" type="button" (click)="openAddModal()">+ Ajouter une dépense</button>
-        </div>
-      </section>
 
-      <section class="bf-filter-wrap">
-        <div class="bf-filter-row">
-          <button [class.active]="selectedPeriod === 'all'" (click)="setPeriod('all')">Tout le temps</button>
           <button [class.active]="selectedPeriod === 'today'" (click)="setPeriod('today')">Aujourd'hui</button>
           <button [class.active]="selectedPeriod === 'month'" (click)="setPeriod('month')">Mois en cours</button>
           <button [class.active]="selectedPeriod === 'year'" (click)="setPeriod('year')">Année en cours</button>
+          <button [class.active]="selectedPeriod === 'all'" (click)="setPeriod('all')">Tout</button>
           <button [class.active]="selectedPeriod === 'custom'" (click)="toggleCustomFilter()">Personnalisé</button>
 
           <ng-container *ngIf="showCustomDates">
@@ -107,29 +48,28 @@
             <input class="bf-date-input" type="date" [(ngModel)]="customEnd">
             <button class="apply-btn" (click)="applyCustomFilter()">Appliquer</button>
           </ng-container>
-        </div>
       </section>
 
       <section class="centers-grid">
   <div class="center-card tunis-card">
-    <h3>Tunis</h3>
-    <p><span>Dépenses totales</span><b class="danger-money">{{formatMoney(totalByCenter('Tunis'))}} DT</b></p>
-    <p><span>Payé</span><b class="money">{{formatMoney(totalByCenterAndStatus('Tunis','Payé'))}} DT</b></p>
-    <p><span>Impayé</span><b class="danger-money">{{formatMoney(totalByCenterAndStatus('Tunis','Impayé'))}} DT</b></p>
+    <h3><app-kpi-icon name="expense"></app-kpi-icon>Tunis</h3>
+    <p><span>Dépenses totales</span><b class="danger-money">{{formatAvailableMoney(totalByCenter('Tunis'), depensesAvailable && depenseAmountsAvailable)}}</b></p>
+    <p><span>Payé</span><b class="money">{{formatAvailableStatusMoney(totalByCenterAndStatus('Tunis','Payé'))}}</b></p>
+    <p><span>Impayé</span><b class="danger-money">{{formatAvailableStatusMoney(totalByCenterAndStatus('Tunis','Impayé'))}}</b></p>
   </div>
 
   <div class="center-card sousse-card">
-    <h3>Sousse</h3>
-    <p><span>Dépenses totales</span><b class="danger-money">{{formatMoney(totalByCenter('Sousse'))}} DT</b></p>
-    <p><span>Payé</span><b class="money">{{formatMoney(totalByCenterAndStatus('Sousse','Payé'))}} DT</b></p>
-    <p><span>Impayé</span><b class="danger-money">{{formatMoney(totalByCenterAndStatus('Sousse','Impayé'))}} DT</b></p>
+    <h3><app-kpi-icon name="expense"></app-kpi-icon>Sousse</h3>
+    <p><span>Dépenses totales</span><b class="danger-money">{{formatAvailableMoney(totalByCenter('Sousse'), depensesAvailable && depenseAmountsAvailable)}}</b></p>
+    <p><span>Payé</span><b class="money">{{formatAvailableStatusMoney(totalByCenterAndStatus('Sousse','Payé'))}}</b></p>
+    <p><span>Impayé</span><b class="danger-money">{{formatAvailableStatusMoney(totalByCenterAndStatus('Sousse','Impayé'))}}</b></p>
   </div>
 
   <div class="center-card sfax-card">
-    <h3>Sfax</h3>
-    <p><span>Dépenses totales</span><b class="danger-money">{{formatMoney(totalByCenter('Sfax'))}} DT</b></p>
-    <p><span>Payé</span><b class="money">{{formatMoney(totalByCenterAndStatus('Sfax','Payé'))}} DT</b></p>
-    <p><span>Impayé</span><b class="danger-money">{{formatMoney(totalByCenterAndStatus('Sfax','Impayé'))}} DT</b></p>
+    <h3><app-kpi-icon name="expense"></app-kpi-icon>Sfax</h3>
+    <p><span>Dépenses totales</span><b class="danger-money">{{formatAvailableMoney(totalByCenter('Sfax'), depensesAvailable && depenseAmountsAvailable)}}</b></p>
+    <p><span>Payé</span><b class="money">{{formatAvailableStatusMoney(totalByCenterAndStatus('Sfax','Payé'))}}</b></p>
+    <p><span>Impayé</span><b class="danger-money">{{formatAvailableStatusMoney(totalByCenterAndStatus('Sfax','Impayé'))}}</b></p>
   </div>
 </section>
 
@@ -171,7 +111,7 @@
   (mouseleave)="hideChartTooltip()">
   </div>
 
-  <div 
+  <div
    class="expense-bar sfax"
   [style.height.px]="monthlyExpenseHeight('Sfax', i)"
   (mousemove)="showChartTooltip($event, month, 'Sfax', monthlyExpense('Sfax', i), '#f59e0b')"
@@ -202,7 +142,7 @@
   <div class="donut-legend">
     <span *ngFor="let t of expenseTypes">
       <i [style.background]="t.color"></i>
-      {{t.name}} ({{formatMoney(totalByType(t.name))}} DT)
+      {{t.name}} ({{formatAvailableMoney(totalByType(t.name), depensesAvailable && depenseAmountsAvailable)}})
     </span>
   </div>
 </div>
@@ -233,7 +173,7 @@
               <td>{{dep.fournisseur}}</td>
               <td><span class="bf-badge badge-type" [ngClass]="getTypeClass(dep.type)">{{dep.type}}</span></td>
               <td>{{dep.date}}</td>
-              <td><strong>{{formatMoney(dep.amount)}} DT</strong></td>
+              <td><strong>{{formatRecordMoney(dep.amountAvailable ? dep.amount : null)}}</strong></td>
               <td>
   <span class="bf-badge" [ngClass]="getStatusClass(dep.statut)">
     {{dep.statut || 'Payé'}}
@@ -247,8 +187,9 @@
               </td>
               <td class="bf-actions">
                 <button type="button" title="Voir" (click)="openDetailsModal(dep)">👁️</button>
-                <button type="button" title="Modifier" (click)="openEditModal(dep)">✏️</button>
-                <button type="button" title="Supprimer" class="danger" (click)="deleteDepense(dep)">🗑️</button>
+                <button type="button" title="Modifier cette écriture en attente" *ngIf="dep.source === 'ledger'" (click)="openEditModal(dep)" [disabled]="dep.ledgerStatus !== 'pending' || !financeLedgerWriteEnabled">Modifier</button>
+                <button type="button" title="Confirmer" *ngIf="dep.source === 'ledger' && dep.ledgerStatus === 'pending'" (click)="confirmDepense(dep)" [disabled]="!financeLedgerConfirmEnabled || financeLedgerSaving">Confirmer</button>
+                <button type="button" title="Corriger par annulation" class="danger" *ngIf="dep.source === 'ledger' && dep.ledgerStatus !== 'reversed'" (click)="deleteDepense(dep)" [disabled]="!financeLedgerWriteEnabled || financeLedgerSaving">Annuler</button>
               </td>
             </tr>
 
@@ -260,9 +201,7 @@
         </div>
       </section>
     </main>
-    
-  </section>
-</div>
+
 
 <div class="bf-modal-backdrop" *ngIf="showFormModal">
   <div class="bf-modal">
@@ -337,17 +276,13 @@
         <input type="text" formControlName="numero_facture" placeholder="Ex: STEG-06-2026" />
       </label>
 
-      <label class="full">Scan facture
-        <input type="file" accept=".pdf,.jpg,.jpeg,.png" (change)="onDepenseFileSelected($event)" />
-      </label>
-
       <label class="full">Description
         <textarea formControlName="description" placeholder="Ex: Facture STEG mois Juin..."></textarea>
       </label>
 
       <div class="bf-modal-actions full">
         <button class="bf-btn" type="button" (click)="closeFormModal()">Annuler</button>
-        <button class="bf-btn bf-btn-primary" type="submit">{{isEditMode ? 'Modifier' : 'Ajouter'}}</button>
+        <button class="bf-btn bf-btn-primary" type="submit" [disabled]="!financeLedgerWriteEnabled || !financeLedgerAvailable || financeLedgerSaving">Enregistrer</button>
       </div>
     </form>
   </div>
@@ -362,7 +297,7 @@
 
     <div class="bf-details" *ngIf="selectedDepense">
       <p><span>N° facture</span><strong>{{selectedDepense.num}}</strong></p>
-      <p><span>Montant</span><strong>{{formatMoney(selectedDepense.amount)}} DT</strong></p>
+      <p><span>Montant</span><strong>{{formatRecordMoney(selectedDepense.amountAvailable ? selectedDepense.amount : null)}}</strong></p>
       <p><span>Date</span><strong>{{selectedDepense.date}}</strong></p>
       <p><span>Jour</span><strong>{{selectedDepense.jour}}</strong></p>
       <p><span>Centre</span><strong>{{selectedDepense.region}}</strong></p>
@@ -380,3 +315,5 @@
     </div>
   </div>
 </div>
+
+</app-admin-layout>

@@ -95,7 +95,7 @@ export class Patient {
         P_id: number,
         P_nom: string,
         P_prenom: string,
-        P_tel: number,
+        P_tel: string | number,
         P_email: string,
         P_region: string,
         P_c: string,
@@ -108,7 +108,7 @@ export class Patient {
         this.P_id = P_id
         this.P_nom = P_nom
         this.P_prenom = P_prenom
-        this.P_tel = P_tel
+        this.P_tel = String(P_tel)
         this.P_email = P_email
         this.P_region = P_region
         this.P_c = P_c
@@ -120,7 +120,7 @@ export class Patient {
     P_id: number
     P_nom: string
     P_prenom: string
-    P_tel: number
+    P_tel: string
     P_email: string
     P_region: string
     P_c: string
@@ -128,12 +128,20 @@ export class Patient {
     P_nbs: number
     P_n :number
     P_pt: number
-
-
-
-
-
-
+    P_notes?: string | null
+    source_marketing?: string | null
+    pack_id?: number | null
+    pack_name?: string | null
+    pack_price?: number | string | null
+    amount_paid?: number | string | null
+    started_on?: string | null
+    first_session_planned_at?: string | null
+    first_session_completed_at?: string | null
+    valid_until?: string | null
+    remaining_sessions?: number
+    card_uid?: string | null
+    next_appointment_at?: string | null
+    status?: string
 
 }
 

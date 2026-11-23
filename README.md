@@ -4,7 +4,7 @@ This project was generated with [Angular CLI](https://github.com/angular/angular
 
 ## Development server
 
-Run `ng serve` for a dev server. Navigate to `http://localhost:4200/`. The application will automatically reload if you change any of the source files.
+Run `npm start` for the development server. It binds only to `127.0.0.1:4201` and does not open another browser window. Navigate to `http://127.0.0.1:4201/`. The application will automatically reload if you change any of the source files.
 
 ## Code scaffolding
 

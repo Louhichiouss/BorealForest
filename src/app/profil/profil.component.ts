@@ -1,105 +1,59 @@
-import { ChangeDetectorRef, Component, ViewChild } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
+import { FormBuilder } from '@angular/forms';
 import { AppComponent } from '../app.component';
-import { HttpClient } from '@angular/common/http';
-import { MoveEventParams, ServiceService } from '../model/service.service';
-import { FormBuilder, Validators } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
-import { admin } from '../model/user';
+import { ServiceService } from '../model/service.service';
+
+interface AdminProfile {
+  id?: number;
+  nom?: string;
+  prenom?: string;
+  tel?: string;
+  email?: string;
+  logo?: string;
+  img?: string;
+}
 
 @Component({
   selector: 'app-profil',
   templateUrl: './profil.component.html',
   styleUrls: ['./profil.component.css']
 })
-export class ProfilComponent {
+export class ProfilComponent implements OnInit {
+  readonly profileUpdatesAvailable = false;
+  readonly profile;
+  adminProfile: AdminProfile | null = null;
+  imageur = '';
+  logour = '';
+  loading = true;
+  profileError = '';
 
-  addForm: any;
-  admin_id: any;
-  admin: admin[] = [];
-  imageUrl: any; 
-  imageur:any;
-  patients: any;
-  am: any;
-  constructor(
-    private appcomponent: AppComponent,
-    private http: HttpClient,
-    private service: ServiceService,
-    private formbuilder: FormBuilder,
-    private cdr: ChangeDetectorRef,
-    private url: ActivatedRoute
-  ) {
-    this.addForm = this.formbuilder.group({
-      id:[],
-      nom:['',Validators.required],
-      prenom:['',Validators.required],
-      tel:['',Validators.required],
-      email:['',Validators.required],
-      password:['',Validators.required],
-    });
+  constructor(private appcomponent: AppComponent, private service: ServiceService, fb: FormBuilder) {
+    this.profile = fb.group({ nom: [''], prenom: [''], tel: [''], email: [''] });
   }
 
-
- 
-
-  
-
-
-
-  
-      
-   
-    
-    
-    
-    
-     
-
-      
-
-      
-
   ngOnInit(): void {
-
-    fetch('http://localhost/api/AngularImageUpload/viewImage.php')
-  .then(response => response.json())
-  .then((data: { image_names: string }) => {
-    const imageUrl = `http://localhost/api/AngularImageUpload/uploads/${data.image_names}`;
-   
-    this.imageur=imageUrl
-    console.log(this.imageur);
-    // Use the imageUrl variable to display the image or perform other operations
-  })
-  .catch(error => {
-    console.error('Error retrieving image URL:', error);
-  });
-    this.appcomponent.hideHeaderAndFooter = true;
-
-    this.service.getprofil().subscribe((result:any)=>{
-      this.admin = result.data;
-       
-      console.log(this.admin);
-      this.addForm.patchValue(this.admin);
- 
+    this.service.getSignladmin(1).subscribe({
+      next: (response: any) => {
+        const value = response?.data;
+        const profile = Array.isArray(value) ? value[0] : value;
+        if (!profile || typeof profile !== 'object') {
+          this.profileError = 'Le profil administrateur est indisponible.';
+          return;
+        }
+        this.adminProfile = profile as AdminProfile;
+        this.profile.patchValue({ nom: profile.nom || '', prenom: profile.prenom || '', tel: profile.tel || '', email: profile.email || '' });
+        const photoName = String(profile.img || '').split(/[\\/]/).pop() || '';
+        this.imageur = photoName ? this.service.baseUrl + 'AngularImageUpload/uploads/' + encodeURIComponent(photoName) : '';
+        const logoName = String(profile.logo || '').split(/[\\/]/).pop() || '';
+        this.logour = logoName ? this.service.baseUrl + 'AngularImageUpload/uploads/' + encodeURIComponent(logoName) : '';
+      },
+      error: (error: any) => {
+        this.loading = false;
+        this.profileError = error?.status === 401 ? 'Connectez-vous pour consulter le profil.'
+          : error?.status === 403 ? 'Votre compte ne peut pas consulter ce profil.'
+          : `Chargement du profil impossible (HTTP ${error?.status || 'réseau'}).`;
+      },
+      complete: () => { this.loading = false; }
     });
-   
-    this.admin_id = 1;
-  
-    if (this.admin_id > 0){
-      this.service.getSignladmin(this.admin_id).subscribe((data:any)=>{
-        this.addForm.patchValue(data.data);
-      });
-    }
-  
-        
-  this.service.getpinterface().subscribe((result: any) => {
-    this.patients = result.data;
-    // console.log(this.patients);
-  
-
-  this.am=this.patients.length
-  // console.log(this.am)
-
-});
-
-
-  }}
+  }
+}

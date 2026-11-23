@@ -1,10 +1,13 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { AppComponent } from '../app.component';
 import { ServiceService } from '../model/service.service';
+import { AdminCenterContextService } from '../shared/admin-center-context.service';
+import { AuthSessionStateService } from '../shared/auth-session-state.service';
 
 type PeriodFilter = 'today' | 'month' | 'year' | 'all' | 'custom';
 type CenterFilter = '' | 'Tunis' | 'Sousse' | 'Sfax';
-type RdvStatus = 'Confirmé' | 'En attente' | 'Terminé' | 'Annulé';
+type RdvStatus = string;
 
 interface TopPatient {
   rank: number;
@@ -21,13 +24,26 @@ interface TopPatient {
   templateUrl: './admin.component.html',
   styleUrls: ['./admin.component.css']
 })
-export class AdminComponent implements OnInit {
+export class AdminComponent implements OnInit, OnDestroy {
+  dashboardAvailable = false;
   patients: any[] = [];
+  patientsTotal = 0;
+  patientsByCentre: Record<string, number> = {};
+  patientSessionsDone: number | null = null;
+  patientSessionsPlanned: number | null = null;
+  validatedSessionsCount: number | null = null;
   recettes: any[] = [];
   depenses: any[] = [];
   events: any[] = [];
+  eventsAvailable = true;
+  eventStatusesAvailable = false;
+  eventMetrics: any = null;
+  todayEventMetrics: any = null;
+  financialMetrics: any = null;
+  moduleMetrics: any = null;
   factures: any[] = [];
   alerts: any[] = [];
+  financialAvailable = false;
 
   logo = '';
   photo = '';
@@ -38,6 +54,7 @@ export class AdminComponent implements OnInit {
   unpaidFacturesCount = 0;
   pendingTodayRdvCount = 0;
   newPatientsCount = 0;
+  todayAppointmentsCount: number | null = null;
 marketingAlertsCount = 0;
   selectedPeriod: PeriodFilter = 'today';
   selectedCenter: CenterFilter = '';
@@ -57,13 +74,28 @@ selectedWeekDate = this.todayISO();
 
   constructor(
     private appcomponent: AppComponent,
-    private service: ServiceService
+    private service: ServiceService,
+    private centerContext: AdminCenterContextService,
+    private authState: AuthSessionStateService
   ) {}
 
+  private centerSubscription?: Subscription;
+  private authSubscription?: Subscription;
+  private dashboardRequest?: Subscription;
+
+  onApiAuthenticated(): void { this.loadAll(); }
+  onApiLoggedOut(): void { this.useEmptyData(); }
+
   ngOnInit(): void {
-    this.appcomponent.hideHeaderAndFooter = true;
-    this.loadAdminInfo();
-    this.loadAll();
+    this.authSubscription = this.authState.user$.subscribe(user => {
+      if (user) { this.loadAdminInfo(); this.loadAll(); }
+      else this.useEmptyData();
+    });
+    this.centerSubscription = this.centerContext.selectedCentre$.subscribe(center => {
+      const changed = this.selectedCenter !== center;
+      this.selectedCenter = center;
+      if (changed && this.authState.currentUser) this.loadAll();
+    });
 for (let year = this.currentYear; year >= 2022; year--) {
   this.years.push(year);
 }
@@ -72,25 +104,49 @@ for (let year = this.currentYear; year >= 2022; year--) {
   }
 
   loadAll(): void {
-    this.service.getAdminDashboard().subscribe({
+    this.dashboardRequest?.unsubscribe();
+    this.dashboardAvailable = false;
+    this.dashboardRequest = this.service.getAdminDashboard({
+      period: this.selectedPeriod,
+      year: this.selectedYear,
+      dateFrom: this.selectedPeriod === 'custom' ? this.customStart : undefined,
+      dateTo: this.selectedPeriod === 'custom' ? this.customEnd : undefined
+    }).subscribe({
       next: (res: any) => {
-        if (!res || Number(res.success) === 0) {
+        if (!res || Number(res.success) !== 1) {
           this.useEmptyData();
           return;
         }
 
+        this.dashboardAvailable = true;
         this.patients = res.patients || [];
+        this.patientsTotal = Number(res.patients_total ?? this.patients.length);
+        this.patientsByCentre = {};
+        (res.patients_by_centre || []).forEach((row: any) => { if (row?.centre) this.patientsByCentre[String(row.centre)] = Number(row.total) || 0; });
+        this.patientSessionsDone = res.patient_session_totals?.done === null || res.patient_session_totals?.done === undefined ? null : Number(res.patient_session_totals.done);
+        this.patientSessionsPlanned = res.patient_session_totals?.planned === null || res.patient_session_totals?.planned === undefined ? null : Number(res.patient_session_totals.planned);
+        this.validatedSessionsCount = res.validated_sessions?.available === true && res.validated_sessions?.count !== null && res.validated_sessions?.count !== undefined ? Number(res.validated_sessions.count) : null;
         this.recettes = (res.recettes || []).map((r: any) => this.normalizeRecette(r));
         this.depenses = (res.depenses || []).map((d: any) => this.normalizeDepense(d));
         this.events = res.events || [];
+        this.eventMetrics = res.event_metrics || null;
+        this.todayEventMetrics = res.today_event_metrics || null;
+        this.eventsAvailable = res.event_metrics?.available === true;
+        this.eventStatusesAvailable = res.event_metrics?.status_available === true;
         this.factures = res.factures || [];
+        this.financialAvailable = res.financial_available === true;
+        this.financialMetrics = res.financial_metrics || null;
+        this.moduleMetrics = res.module_metrics || null;
         this.alerts = res.alerts || [];
 
         this.unpaidFacturesCount = Number(res.unpaid_factures_count || 0);
         this.pendingTodayRdvCount = Number(res.pending_rdv_today_count || 0);
         this.newPatientsCount = Number(res.new_patients_count || 0);
+        this.todayAppointmentsCount = res.today_event_metrics?.available === true && res.today_event_metrics?.count !== null
+          ? Number(res.today_event_metrics.count) : null;
         this.alertsCount = Number(res.alerts_count || this.alerts.length || 0);
-        this.marketingAlertsCount = Number(res.marketing_alerts_count || 0);
+        this.marketingAlertsCount = res.marketing_alerts?.available === true && res.marketing_alerts?.count != null
+          ? Number(res.marketing_alerts.count) : 0;
 
 this.am =
   this.totalAppointments +
@@ -107,21 +163,37 @@ this.am =
   }
 
   useEmptyData(): void {
+    this.dashboardAvailable = false;
     this.patients = [];
+    this.patientsTotal = 0;
+    this.patientsByCentre = {};
+    this.patientSessionsDone = null;
+    this.patientSessionsPlanned = null;
+    this.validatedSessionsCount = null;
     this.recettes = [];
     this.depenses = [];
     this.events = [];
+    this.eventMetrics = null;
+    this.todayEventMetrics = null;
+    this.financialMetrics = null;
+    this.moduleMetrics = null;
+    this.eventsAvailable = false;
+    this.eventStatusesAvailable = false;
     this.factures = [];
+    this.financialAvailable = false;
+    this.newPatientsCount = 0;
+    this.todayAppointmentsCount = null;
     this.alerts = [];
     this.am = 0;
     this.showAlertBanner = true;
   }
 
   todayISO(): string {
-    const d = new Date();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${d.getFullYear()}-${m}-${day}`;
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Tunis', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(new Date());
+    const value = (type: string) => parts.find(part => part.type === type)?.value || '';
+    return `${value('year')}-${value('month')}-${value('day')}`;
   }
 
   isToday(dateValue: any): boolean {
@@ -144,7 +216,7 @@ this.am =
       ...r,
       amount,
       date: r.date || r.Date || r.created_at || '',
-      region: r.region || r.Region || r.centre || r.center || 'Tunis'
+      region: r.region || r.Region || r.centre || r.center || 'Non renseigné'
     };
   }
 
@@ -153,7 +225,7 @@ this.am =
       ...d,
       amount: this.toNumber(d.depense ?? d.Depense ?? d.amount ?? d.montant ?? d.total ?? 0),
       date: d.date || d.Date || d.created_at || '',
-      region: d.region || d.Region || d.centre || d.center || 'Tunis'
+      region: d.region || d.Region || d.centre || d.center || 'Non renseigné'
     };
   }
 
@@ -164,11 +236,53 @@ this.am =
 
   formatMoney(value: any): string {
     const n = this.toNumber(value);
-    return Number.isInteger(n) ? String(n) : n.toFixed(3);
+    return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(n);
+  }
+
+  formatDashboardMoney(value: any): string { return this.financialAvailable ? this.formatMoney(value) : 'Indisponible'; }
+
+  moduleCount(key: string, field = 'count'): string {
+    const metric = this.moduleMetrics?.[key];
+    const value = metric?.[field];
+    return metric?.available === true && value !== null && value !== undefined
+      ? new Intl.NumberFormat('fr-FR').format(Number(value)) : 'Indisponible';
+  }
+
+  packStatusCount(status: string): string {
+    const metric = this.moduleMetrics?.packs;
+    const value = metric?.by_status?.[status];
+    return metric?.available === true && value !== null && value !== undefined
+      ? new Intl.NumberFormat('fr-FR').format(Number(value)) : 'Indisponible';
+  }
+
+  moduleMoney(key: string, field: string): string {
+    const metric = this.moduleMetrics?.[key];
+    const value = metric?.[field];
+    return metric?.available === true && value !== null && value !== undefined ? this.formatMoney(value) : 'Indisponible';
+  }
+
+  transferIncomingAmount(): string {
+    const metric = this.moduleMetrics?.transfers;
+    const amount = metric?.confirmed_amounts?.incoming;
+    return metric?.available === true && amount !== null && amount !== undefined
+      ? this.formatMoney(amount) : 'Indisponible';
+  }
+
+  ledgerFinanceAmount(kind: 'receipts_confirmed' | 'expenses_confirmed'): string {
+    const ledger = this.financialMetrics?.finance_ledger;
+    const amount = ledger?.period?.[kind];
+    return ledger?.available === true && amount !== null && amount !== undefined ? this.formatMoney(amount) : 'Indisponible';
+  }
+
+  ledgerFinancePendingCount(): string {
+    const ledger = this.financialMetrics?.finance_ledger;
+    const count = ledger?.period?.pending_count;
+    return ledger?.available === true && count !== null && count !== undefined ? new Intl.NumberFormat('fr-FR').format(Number(count)) : 'Indisponible';
   }
 
   formatHeaderDate(): string {
     return new Date().toLocaleDateString('fr-FR', {
+      timeZone: 'Africa/Tunis',
       weekday: 'short',
       day: '2-digit',
       month: 'long',
@@ -178,6 +292,7 @@ this.am =
 
   get todayAgendaLabel(): string {
     return new Date().toLocaleDateString('fr-FR', {
+      timeZone: 'Africa/Tunis',
       weekday: 'long',
       day: '2-digit',
       month: 'long',
@@ -188,6 +303,7 @@ this.am =
   setPeriod(period: PeriodFilter): void {
     this.selectedPeriod = period;
     if (period !== 'custom') this.showCustomDates = false;
+    if (period !== 'custom' && this.authState.currentUser) this.loadAll();
   }
 
   toggleCustomPeriod(): void {
@@ -196,13 +312,17 @@ this.am =
   }
 
   applyCustomPeriod(): void {
+    if (!this.customStart || !this.customEnd || this.customEnd < this.customStart) return;
     this.selectedPeriod = 'custom';
     this.showCustomDates = false;
+    if (this.authState.currentUser) this.loadAll();
   }
 
   setCenter(center: CenterFilter): void {
-    this.selectedCenter = center;
+    this.selectedCenter = this.centerContext.setSelectedCentre(center);
   }
+
+  ngOnDestroy(): void { this.dashboardRequest?.unsubscribe(); this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); }
 
   closeAlerts(): void {
     this.showAlertBanner = false;
@@ -234,23 +354,18 @@ this.am =
   }
 
   eventCenter(event: any): string {
-    const text = String(event?.text || '').trim();
-
-    if (text.includes(':')) return text.split(':')[0].trim();
-    if (text.includes('Tunis')) return 'Tunis';
-    if (text.includes('Sousse')) return 'Sousse';
-    if (text.includes('Sfax')) return 'Sfax';
-
-    const phone = String(event?.patient_phone || '').trim();
-    const p = this.patients.find((x: any) => String(x.P_tel || '').trim() === phone);
-    return p?.P_region || '';
+    const mapped = String(event?.center || event?.centre || '').trim();
+    if (['Tunis', 'Sousse', 'Sfax'].includes(mapped)) return mapped;
+    return '';
   }
 
   eventStatus(e: any): RdvStatus {
-    const color = String(e.barColor || '').toLowerCase();
-    if (color === '#6aa84f') return 'Terminé';
-    if (color === '#cc0000') return 'Annulé';
-    return 'En attente';
+    const status = String(e.status || '').toLowerCase();
+    if (status === 'confirmed') return 'Confirmé';
+    if (status === 'completed') return 'Terminé';
+    if (status === 'cancelled') return 'Annulé';
+    if (status === 'pending') return 'En attente';
+    return 'Indisponible';
   }
 
   patientNameFromEvent(e: any): string {
@@ -342,31 +457,27 @@ this.am =
   }
 
   get totalPatients(): number {
-    return this.filteredPatients.length;
+    return this.patientsTotal;
   }
 
   get totalAppointments(): number {
-    return this.todayEvents.length;
+    return this.eventMetrics?.available === true && this.eventMetrics?.count !== null ? Number(this.eventMetrics.count) : 0;
   }
 
   get totalRecettes(): number {
-    return this.filteredRecettes.reduce((s, r) => s + this.toNumber(r.amount), 0);
+    return Number(this.financialMetrics?.period?.recettes ?? 0);
   }
 
   get totalDepenses(): number {
-    return this.filteredDepenses.reduce((s, d) => s + this.toNumber(d.amount), 0);
+    return Number(this.financialMetrics?.period?.depenses ?? 0);
   }
 
   get todayRevenue(): number {
-    return this.recettes
-      .filter((r: any) => this.centerMatch(r) && this.isToday(r.date))
-      .reduce((s: number, r: any) => s + this.toNumber(r.amount), 0);
+    return Number(this.financialMetrics?.today?.recettes ?? 0);
   }
 
   get todayExpense(): number {
-    return this.depenses
-      .filter((d: any) => this.centerMatch(d) && this.isToday(d.date))
-      .reduce((s: number, d: any) => s + this.toNumber(d.amount), 0);
+    return Number(this.financialMetrics?.today?.depenses ?? 0);
   }
 
   get netProfit(): number {
@@ -374,23 +485,37 @@ this.am =
   }
 
   get totalSessions(): number {
-    return this.filteredPatients.reduce((s, p: any) => s + this.toNumber(p.P_nbs || 0), 0);
+    return this.patientSessionsDone ?? 0;
   }
 
-  get confirmedCount(): number {
-    return 0;
+  get confirmedCount(): number | null {
+    return this.eventStatusesAvailable ? Number(this.eventMetrics?.statuses?.confirmed ?? 0) : null;
   }
 
   get pendingCount(): number {
-    return this.todayEvents.filter((e: any) => this.eventStatus(e) === 'En attente').length;
+    return this.eventStatusesAvailable ? Number(this.eventMetrics?.statuses?.pending ?? 0) : 0;
   }
 
   get doneCount(): number {
-    return this.todayEvents.filter((e: any) => this.eventStatus(e) === 'Terminé').length;
+    return this.eventStatusesAvailable ? Number(this.eventMetrics?.statuses?.completed ?? 0) : 0;
   }
 
   get cancelledCount(): number {
-    return this.todayEvents.filter((e: any) => this.eventStatus(e) === 'Annulé').length;
+    return this.eventStatusesAvailable ? Number(this.eventMetrics?.statuses?.cancelled ?? 0) : 0;
+  }
+
+  get statusDonutGradient(): string {
+    const values = [this.pendingCount, Number(this.confirmedCount ?? 0), this.doneCount, this.cancelledCount];
+    const total = values.reduce((sum, value) => sum + value, 0);
+    if (!total) return 'conic-gradient(#e5eaf0 0deg 360deg)';
+    const colors = ['#E58200', 'var(--teal)', '#16A34A', '#DC2626'];
+    let edge = 0;
+    const stops = values.map((value, index) => {
+      const start = edge;
+      edge += (value / total) * 360;
+      return `${colors[index]} ${start}deg ${edge}deg`;
+    });
+    return `conic-gradient(${stops.join(', ')})`;
   }
 
   statusTooltip(type: string): string {
@@ -400,25 +525,27 @@ this.am =
     return `${this.cancelledCount} rendez-vous annulés aujourd'hui`;
   }
 
-  centerPatientCount(center: string): number {
-    return this.patients.filter((p: any) => this.rowCenter(p) === center).length;
+  centerPatientCount(center: string): number | null {
+    if (!this.dashboardAvailable || !Object.prototype.hasOwnProperty.call(this.patientsByCentre, center)) return null;
+    return this.patientsByCentre[center];
   }
 
-  centerRdvToday(center: string): number {
-    const today = this.todayISO();
-    return this.events.filter((e: any) => this.eventCenter(e) === center && String(e.start || '').startsWith(today)).length;
+  centerRdvToday(center: string): number | null {
+    if (this.todayEventMetrics?.available !== true) return null;
+    return Number(this.todayEventMetrics.by_centre?.[center] ?? 0);
   }
 
   centerRevenue(center: string): number {
-    return this.filteredRecettes.filter(r => this.rowCenter(r) === center).reduce((s, r) => s + this.toNumber(r.amount), 0);
+    return Number(this.financialMetrics?.by_centre?.[center]?.recettes ?? 0);
   }
 
   centerExpense(center: string): number {
-    return this.filteredDepenses.filter(d => this.rowCenter(d) === center).reduce((s, d) => s + this.toNumber(d.amount), 0);
+    return Number(this.financialMetrics?.by_centre?.[center]?.depenses ?? 0);
   }
 
-  fillRate(center: string): number {
+  fillRate(center: string): number | null {
     const rdv = this.centerRdvToday(center);
+    if (rdv === null) return null;
     return Math.min(100, Math.round((rdv / 10) * 100));
   }
 
@@ -427,15 +554,7 @@ this.am =
   }
 
   centerMonthlyRevenue(center: string): number {
-    return this.recettes
-      .filter((r: any) => {
-        const d = new Date(r.date);
-        return this.rowCenter(r) === center
-          && !Number.isNaN(d.getTime())
-          && d.getFullYear() === Number(this.selectedYear)
-          && d.getMonth() === Number(this.selectedMonthIndex);
-      })
-      .reduce((s, r) => s + this.toNumber(r.amount), 0);
+    return Number(this.financialMetrics?.monthly_by_centre?.[center]?.[Number(this.selectedMonthIndex) + 1]?.recettes ?? 0);
   }
 
   maxCenterMonthlyRevenue(): number {
@@ -447,27 +566,16 @@ this.am =
   }
 
   monthlyRevenue(monthIndex: number): number {
-    return this.recettes
-      .filter((r: any) => {
-        const d = new Date(r.date);
-        return (!this.selectedCenter || this.rowCenter(r) === this.selectedCenter)
-          && !Number.isNaN(d.getTime())
-          && d.getFullYear() === Number(this.selectedYear)
-          && d.getMonth() === monthIndex;
-      })
-      .reduce((s, r) => s + this.toNumber(r.amount), 0);
+    return this.monthlyFinancialValue(monthIndex, 'recettes');
   }
 
   monthlyExpense(monthIndex: number): number {
-    return this.depenses
-      .filter((d: any) => {
-        const dt = new Date(d.date);
-        return (!this.selectedCenter || this.rowCenter(d) === this.selectedCenter)
-          && !Number.isNaN(dt.getTime())
-          && dt.getFullYear() === Number(this.selectedYear)
-          && dt.getMonth() === monthIndex;
-      })
-      .reduce((s, d) => s + this.toNumber(d.amount), 0);
+    return this.monthlyFinancialValue(monthIndex, 'depenses');
+  }
+
+  private monthlyFinancialValue(monthIndex: number, kind: 'recettes' | 'depenses'): number {
+    const centers = this.selectedCenter ? [this.selectedCenter] : ['Tunis', 'Sousse', 'Sfax'];
+    return centers.reduce((sum, center) => sum + Number(this.financialMetrics?.monthly_by_centre?.[center]?.[monthIndex + 1]?.[kind] ?? 0), 0);
   }
 
   maxMonthly(): number {
@@ -582,6 +690,7 @@ onYearChange(): void {
     this.years.unshift(this.selectedYear);
     this.years.sort((a, b) => b - a);
   }
+  if (this.authState.currentUser) this.loadAll();
 }
 
 

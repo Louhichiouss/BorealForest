@@ -11,6 +11,11 @@ import { filter } from 'rxjs/operators';
 export class AppComponent implements OnInit {
   title = 'BorealForest';
   hideHeaderAndFooter = false;
+  private readonly adminRoutes = new Set([
+    'admin', 'medecin', 'patient', 'ajoutepatient', 'matriel', 'rendezvous',
+    'recette', 'parametre', 'parametres', 'pinterface', 'profil', 'notification', 'depense',
+    'marketing', 'rfid', 'packs', 'facture', 'virements', 'rapports'
+  ]);
 
   seoData: any = {
   '/': {
@@ -163,13 +168,20 @@ export class AppComponent implements OnInit {
 
 ngOnInit(): void {
   this.updateSeo(this.router.url.split('?')[0]);
+  this.updateLayout(this.router.url);
 
   this.router.events
     .pipe(filter(event => event instanceof NavigationEnd))
     .subscribe((event: any) => {
       const url = event.urlAfterRedirects.split('?')[0];
       this.updateSeo(url);
+      this.updateLayout(url);
     });
+}
+
+private updateLayout(url: string): void {
+  const firstSegment = url.split('?')[0].split('/').filter(Boolean)[0] || '';
+  this.hideHeaderAndFooter = this.adminRoutes.has(firstSegment);
 }
 
 updateSeo(url: string): void {

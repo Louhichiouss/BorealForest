@@ -1,6 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { RendezvousComponent } from './rendezvous.component';
+import { AppComponent } from '../app.component';
+import { HttpClientTestingModule } from '@angular/common/http/testing';
+import { ReactiveFormsModule } from '@angular/forms';
+import { FormsModule } from '@angular/forms';
+import { AdminLayoutStubComponent, OhbBannerStubComponent, KpiIconStubComponent } from '../testing/admin-layout-stubs';
 
 describe('RendezvousComponent', () => {
   let component: RendezvousComponent;
@@ -8,7 +13,9 @@ describe('RendezvousComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [ RendezvousComponent ]
+      imports: [HttpClientTestingModule, ReactiveFormsModule, FormsModule],
+      declarations: [ RendezvousComponent, AdminLayoutStubComponent, OhbBannerStubComponent, KpiIconStubComponent ],
+      providers: [{ provide: AppComponent, useValue: { hideHeaderAndFooter: true } }]
     })
     .compileComponents();
 

@@ -35,8 +35,6 @@ export class ConnecteComponent {
   });
 }
   ngOnInit(): void {
-    this.appcomponent.hideHeaderAndFooter = false;
-
     this.service.getprofil().subscribe(
       (result:any)=>{
         this.admin=result.data

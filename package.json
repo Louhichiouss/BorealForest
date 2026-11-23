@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
+    "start": "ng serve --host 127.0.0.1 --port 4201 --no-open",
+    "start:vps": "ng serve --host 127.0.0.1 --port 4201 --no-open --proxy-config proxy.vps.json",
+    "start:4202": "ng serve --host localhost --port 4202 --configuration local4202 --no-open",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",

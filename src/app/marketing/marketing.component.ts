@@ -1,22 +1,27 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { FormBuilder, Validators } from '@angular/forms';
 import { AppComponent } from '../app.component';
 import { ServiceService } from '../model/service.service';
+import { AdminCenterContextService } from '../shared/admin-center-context.service';
+import { AuthSessionStateService } from '../shared/auth-session-state.service';
 
-type MarketingTab = 'overview' | 'roi' | 'renewals';
+type MarketingTab = 'overview' | 'roi' | 'renewals' | 'activities';
+
+interface MarketingActivity { id: number; campaign_id: number | null; centre: string; activity_type: 'event'|'social'; title: string; description: string|null; starts_at: string|null; ends_at: string|null; status: string; }
 
 interface MarketingCampaign {
   id?: number | string | null;
   name: string;
   platform: string;
   centre: string;
-  budget: number;
-  messages_whatsapp: number;
-  messages_messenger: number;
-  messages_instagram: number;
-  patients_booked: number;
-  patients_paid: number;
-  revenue: number;
+  budget: number | null;
+  messages_whatsapp: number | null;
+  messages_messenger: number | null;
+  messages_instagram: number | null;
+  patients_booked: number | null;
+  patients_paid: number | null;
+  revenue: number | null;
   start_date: string;
   end_date: string;
   notes?: string;
@@ -36,7 +41,8 @@ interface MarketingReminder {
   templateUrl: './marketing.component.html',
   styleUrls: ['./marketing.component.css']
 })
-export class MarketingComponent implements OnInit {
+export class MarketingComponent implements OnInit, OnDestroy {
+  apiAuthenticated = false;
   activeTab: MarketingTab = 'overview';
 
   logo = '';
@@ -44,6 +50,18 @@ export class MarketingComponent implements OnInit {
 
   campaigns: MarketingCampaign[] = [];
   reminders: MarketingReminder[] = [];
+  campaignsError = '';
+  remindersError = '';
+  campaignsAvailable = false;
+  remindersAvailable = false;
+  campaignMutationsAvailable = false;
+  reminderPaymentAvailable = false;
+  activitiesAvailable = false;
+  activityMutationsAvailable = false;
+  activities: MarketingActivity[] = [];
+  activitiesError = '';
+  activityEditId: number | null = null;
+  activityForm = this.fb.group({ centre: ['', Validators.required], activity_type: ['event', Validators.required], title: ['', [Validators.required, Validators.maxLength(160)]], description: ['', Validators.maxLength(5000)], starts_at: [''], ends_at: [''], status: ['planned', Validators.required] });
   isEditMode = false;
 selectedPeriod: 'month' | 'year' | 'custom' = 'month';
 customStart = '';
@@ -68,84 +86,185 @@ customEnd = '';
   constructor(
     private appcomponent: AppComponent,
     private fb: FormBuilder,
-    private service: ServiceService
+    private service: ServiceService,
+    private centerContext: AdminCenterContextService,
+    private authState: AuthSessionStateService
   ) {}
 
-  ngOnInit(): void {
-    setTimeout(() => {
-      this.appcomponent.hideHeaderAndFooter = true;
-    });
+  selectedCentre = '';
+  private centerSubscription?: Subscription;
+  private authSubscription?: Subscription;
 
-    this.loadAdmin();
-    this.loadCampaigns();
-    this.loadReminders();
+  ngOnInit(): void {
+    this.centerSubscription = this.centerContext.selectedCentre$.subscribe(center => {
+      const changed = this.selectedCentre !== center;
+      this.selectedCentre = center;
+      if (changed && this.apiAuthenticated) { this.loadCampaigns(); this.loadActivities(); }
+    });
+    this.authSubscription = this.authState.user$.subscribe(user => {
+      this.apiAuthenticated = !!user;
+      if (user) { this.loadAdmin(); this.loadCapabilities(); this.loadCampaigns(); this.loadReminders(); this.loadActivities(); }
+      else {
+        this.campaigns = [];
+        this.reminders = [];
+        this.campaignsAvailable = false;
+        this.remindersAvailable = false;
+        this.campaignsError = '';
+        this.remindersError = '';
+        this.campaignMutationsAvailable = false;
+        this.reminderPaymentAvailable = false;
+        this.activitiesAvailable = false; this.activityMutationsAvailable = false; this.activities = []; this.activitiesError = ''; this.activityEditId = null;
+        this.isEditMode = false;
+      }
+    });
   }
+
+  ngOnDestroy(): void { this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); }
 
   setTab(tab: MarketingTab): void {
     this.activeTab = tab;
   }
 
   loadCampaigns(): void {
-    this.service.getMarketingCampaigns().subscribe({
+    this.campaignsError = '';
+    this.campaignsAvailable = false;
+    this.service.getMarketingCampaigns(this.selectedCentre).subscribe({
       next: (res: any) => {
         const data = res?.data || res || [];
-        this.campaigns = data.length ? data.map((c: any) => this.normalizeCampaign(c)) : this.demoCampaigns();
+        this.campaigns = data.map((c: any) => this.normalizeCampaign(c));
+        this.campaignsAvailable = true;
       },
-      error: () => {
-        this.campaigns = this.demoCampaigns();
+      error: (error: any) => {
+        this.campaigns = [];
+        this.campaignsAvailable = false;
+        this.campaignsError = error?.status === 401 ? 'Connectez-vous pour consulter les campagnes.'
+          : error?.status === 403 ? 'Votre compte ne peut pas consulter les campagnes de ce centre.'
+          : `Chargement des campagnes impossible (HTTP ${error?.status || 'réseau'}).`;
       }
     });
   }
 
+  private loadCapabilities(): void {
+    this.campaignMutationsAvailable = false;
+    this.reminderPaymentAvailable = false;
+    this.activityMutationsAvailable = false;
+    this.service.getMutationCapabilities().subscribe({
+      next: (response: any) => {
+        this.campaignMutationsAvailable = Number(response?.success) === 1
+          && response?.capabilities?.marketing === true;
+        this.reminderPaymentAvailable = Number(response?.success) === 1
+          && response?.capabilities?.marketingReminderPayments === true;
+        this.activityMutationsAvailable = Number(response?.success) === 1
+          && response?.capabilities?.marketingEvents === true;
+      },
+      error: () => {
+        this.campaignMutationsAvailable = false;
+        this.reminderPaymentAvailable = false;
+        this.activityMutationsAvailable = false;
+      }
+    });
+  }
+
+  loadActivities(): void {
+    this.activitiesError = ''; this.activitiesAvailable = false;
+    this.service.getMarketingEvents(this.selectedCentre).subscribe({
+      next: (res: any) => { if (Number(res?.success) !== 1 || !Array.isArray(res?.data)) { this.activities=[]; this.activitiesError='Réponse des activités Marketing invalide.'; return; } this.activities=res.data; this.activitiesAvailable=true; },
+      error: (error: any) => { this.activities=[]; this.activitiesError=error?.error?.message || `Chargement des activités impossible (HTTP ${error?.status || 'réseau'}).`; }
+    });
+  }
+
+  saveActivity(): void {
+    if (!this.apiAuthenticated || !this.activityMutationsAvailable) return;
+    if (this.activityForm.invalid) { this.activityForm.markAllAsTouched(); return; }
+    const form=this.activityForm.getRawValue();
+    const payload={...form,starts_at:this.toMysqlDateTime(form.starts_at),ends_at:this.toMysqlDateTime(form.ends_at),...(this.activityEditId?{id:this.activityEditId}:{})};
+    const request=this.activityEditId?this.service.updateMarketingEvent(payload):this.service.addMarketingEvent(payload);
+    request.subscribe({next:(res:any)=>{if(Number(res?.success)!==1){this.activitiesError=res?.message||'Activité non enregistrée.';return;}this.resetActivityForm();this.loadActivities();},error:(error:any)=>{this.activitiesError=error?.error?.message||`Enregistrement impossible (HTTP ${error?.status||'réseau'}).`;}});
+  }
+
+  editActivity(activity: MarketingActivity): void {
+    if(!this.activityMutationsAvailable)return;this.activityEditId=activity.id;
+    this.activityForm.patchValue({centre:activity.centre,activity_type:activity.activity_type,title:activity.title,description:activity.description||'',starts_at:this.toInputDateTime(activity.starts_at),ends_at:this.toInputDateTime(activity.ends_at),status:activity.status});
+  }
+
+  archiveActivity(activity: MarketingActivity): void {
+    if(!this.activityMutationsAvailable||!confirm('Archiver cette activité ?'))return;
+    this.service.deleteMarketingEvent(activity.id).subscribe({next:(res:any)=>{if(Number(res?.success)===1)this.loadActivities();else this.activitiesError=res?.message||'Archivage impossible.';},error:(error:any)=>{this.activitiesError=error?.error?.message||`Archivage impossible (HTTP ${error?.status||'réseau'}).`;}});
+  }
+
+  resetActivityForm(): void {this.activityEditId=null;this.activityForm.reset({centre:this.selectedCentre||'',activity_type:'event',title:'',description:'',starts_at:'',ends_at:'',status:'planned'});}
+  private toMysqlDateTime(value: string|null): string|null {return value?(value.length===16?value.replace('T',' ')+':00':value.replace('T',' ')):null;}
+  private toInputDateTime(value: string|null): string {return value?value.replace(' ','T').slice(0,16):'';}
+
   loadReminders(): void {
+    this.remindersError = '';
+    this.remindersAvailable = false;
     this.service.getMarketingReminders().subscribe({
       next: (res: any) => {
         const data = res?.data || res || [];
-        this.reminders = data.length ? data : this.demoReminders();
+        this.reminders = data;
+        this.remindersAvailable = true;
       },
-      error: () => {
-        this.reminders = this.demoReminders();
+      error: (error: any) => {
+        this.reminders = [];
+        this.remindersAvailable = false;
+        this.remindersError = error?.status === 401 ? 'Connectez-vous pour consulter les rappels.'
+          : error?.status === 403 ? 'Les rappels ne sont pas attribués à votre centre.'
+          : `Chargement des rappels impossible (HTTP ${error?.status || 'réseau'}).`;
       }
     });
   }
 
   saveCampaign(): void {
+    if (!this.apiAuthenticated || !this.campaignMutationsAvailable) {
+      this.campaignsError = 'Les modifications des campagnes sont indisponibles pour le moment.';
+      return;
+    }
     if (this.marketingForm.invalid) {
-      alert('Veuillez remplir les champs obligatoires.');
+      this.marketingForm.markAllAsTouched();
       return;
     }
 
-    const payload = this.normalizeCampaign(this.marketingForm.value as any);
-
+    const payload = this.normalizeCampaign(this.marketingForm.getRawValue() as any);
     const request = this.isEditMode
       ? this.service.updateMarketingCampaign(payload)
       : this.service.addMarketingCampaign(payload);
 
     request.subscribe({
-      next: () => {
-        alert(this.isEditMode ? 'Campagne modifiée.' : 'Campagne ajoutée.');
+      next: (response: any) => {
+        if (Number(response?.success) !== 1) {
+          this.campaignsError = response?.message || 'La campagne n’a pas été enregistrée.';
+          return;
+        }
         this.cancelEdit();
         this.loadCampaigns();
       },
-      error: () => alert('Erreur sauvegarde campagne.')
+      error: (error: any) => {
+        this.campaignsError = error?.error?.message || `Enregistrement impossible (HTTP ${error?.status || 'réseau'}).`;
+      }
     });
   }
-
   editCampaign(c: MarketingCampaign): void {
+    if (!this.apiAuthenticated || !this.campaignMutationsAvailable) return;
     this.isEditMode = true;
     this.marketingForm.patchValue({ ...c } as any);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   deleteCampaign(c: MarketingCampaign): void {
-    if (!confirm('Supprimer cette campagne ?')) return;
+    if (!this.apiAuthenticated || !this.campaignMutationsAvailable) return;
+    if (!confirm('Archiver cette campagne ?')) return;
 
-    this.service.deleteMarketingCampaign(c.id).subscribe({
-      next: () => this.loadCampaigns(),
-      error: () => alert('Erreur suppression campagne.')
+    this.service.deleteMarketingCampaign(c.id, c.centre).subscribe({
+      next: (response: any) => {
+        if (Number(response?.success) === 1) this.loadCampaigns();
+        else this.campaignsError = response?.message || 'La campagne n’a pas été archivée.';
+      },
+      error: (error: any) => {
+        this.campaignsError = error?.error?.message || `Archivage impossible (HTTP ${error?.status || 'réseau'}).`;
+      }
     });
   }
-
   cancelEdit(): void {
     this.isEditMode = false;
 
@@ -167,81 +286,90 @@ customEnd = '';
     });
   }
 
-  totalMessages(c: MarketingCampaign): number {
-    return (
-      Number(c.messages_whatsapp || 0) +
-      Number(c.messages_messenger || 0) +
-      Number(c.messages_instagram || 0)
-    );
+  totalMessages(c: MarketingCampaign): number | null {
+    const values = [c.messages_whatsapp, c.messages_messenger, c.messages_instagram];
+    return values.every(v => v !== null) ? values.reduce<number>((sum, v) => sum + (v as number), 0) : null;
   }
 
-campaignRevenue(c: MarketingCampaign): number {
-  return Number(c.patients_paid || 0);
+campaignRevenue(c: MarketingCampaign): number | null {
+  return c.revenue;
 }
 
-profit(c: MarketingCampaign): number {
-  return this.campaignRevenue(c) - Number(c.budget || 0);
-}
-  costPerMessage(c: MarketingCampaign): number {
-    return this.totalMessages(c)
-      ? Number(c.budget || 0) / this.totalMessages(c)
-      : 0;
-  }
-
-  costPerBooked(c: MarketingCampaign): number {
-    return Number(c.patients_booked || 0)
-      ? Number(c.budget || 0) / Number(c.patients_booked || 0)
-      : 0;
-  }
-
-  roiPercent(c: MarketingCampaign): number {
-    return Number(c.budget || 0)
-      ? (this.profit(c) / Number(c.budget || 0)) * 100
-      : 0;
-  }
-
-  get totalBudget(): number {
-    return this.filteredCampaigns.reduce((s, c) => s + Number(c.budget || 0), 0);
-  }
-
-  get totalMessagesAll(): number {
-    return this.filteredCampaigns.reduce((s, c) => s + this.totalMessages(c), 0);
-  }
-
-  get totalBooked(): number {
-    return this.filteredCampaigns.reduce((s, c) => s + Number(c.patients_booked || 0), 0);
-  }
-
-  get totalPaid(): number {
-    return this.filteredCampaigns.reduce((s, c) => s + Number(c.patients_paid || 0), 0);
-  }
-
-  get totalRevenue(): number {
-  return this.filteredCampaigns.reduce((s, c) => s + this.campaignRevenue(c), 0);
+campaignRevenueAvailable(c: MarketingCampaign): boolean {
+  return c.revenue !== null && c.revenue !== undefined && Number.isFinite(Number(c.revenue));
 }
 
-  get totalProfit(): number {
-    return this.totalRevenue - this.totalBudget;
+get revenueAvailableForFilter(): boolean {
+  return this.filteredCampaigns.every(c => this.campaignRevenueAvailable(c));
+}
+
+profit(c: MarketingCampaign): number | null {
+  return c.revenue === null || c.budget === null ? null : c.revenue - c.budget;
+}
+profitIsNonnegative(c: MarketingCampaign): boolean { const value = this.profit(c); return value !== null && value >= 0; }
+roiIsNonnegative(c: MarketingCampaign): boolean { const value = this.roiPercent(c); return value !== null && value >= 0; }
+  costPerMessage(c: MarketingCampaign): number | null {
+    const messages = this.totalMessages(c);
+    return messages === null || c.budget === null || messages === 0 ? null : c.budget / messages;
   }
 
-  get globalRoi(): number {
-    return this.totalBudget ? (this.totalProfit / this.totalBudget) * 100 : 0;
+  costPerBooked(c: MarketingCampaign): number | null {
+    return c.patients_booked === null || c.budget === null || c.patients_booked === 0
+      ? null : c.budget / c.patients_booked;
   }
 
-  get conversionRate(): number {
-    return this.totalMessagesAll
-      ? (this.totalBooked / this.totalMessagesAll) * 100
-      : 0;
+  roiPercent(c: MarketingCampaign): number | null {
+    const profit = this.profit(c);
+    return profit === null || c.budget === null || c.budget === 0 ? null : (profit / c.budget) * 100;
+  }
+
+  get totalBudget(): number | null {
+    return this.sumAvailable(this.filteredCampaigns.map(c => c.budget));
+  }
+
+  get totalMessagesAll(): number | null {
+    return this.sumAvailable(this.filteredCampaigns.map(c => this.totalMessages(c)));
+  }
+
+  get totalBooked(): number | null {
+    return this.sumAvailable(this.filteredCampaigns.map(c => c.patients_booked));
+  }
+
+  get totalPaid(): number | null {
+    return this.sumAvailable(this.filteredCampaigns.map(c => c.patients_paid));
+  }
+
+get totalRevenue(): number | null {
+  return this.sumAvailable(this.filteredCampaigns.map(c => c.revenue));
+}
+
+  get totalProfit(): number | null {
+    return this.totalRevenue === null || this.totalBudget === null ? null : this.totalRevenue - this.totalBudget;
+  }
+
+  get globalRoi(): number | null {
+    return this.totalBudget && this.totalProfit !== null ? (this.totalProfit / this.totalBudget) * 100 : null;
+  }
+
+  get conversionRate(): number | null {
+    return this.totalMessagesAll && this.totalBooked !== null ? (this.totalBooked / this.totalMessagesAll) * 100 : null;
   }
 
   
 
-  get costPerPatient(): number {
-    return this.totalBooked ? this.totalBudget / this.totalBooked : 0;
+  get costPerPatient(): number | null {
+    return this.totalBooked && this.totalBudget !== null ? this.totalBudget / this.totalBooked : null;
   }
 
-  get revenuePerPatient(): number {
-    return this.totalBooked ? this.totalRevenue / this.totalBooked : 0;
+  get revenuePerPatient(): number | null {
+    return this.totalBooked && this.totalRevenue !== null ? this.totalRevenue / this.totalBooked : null;
+  }
+
+  private sumAvailable(values: Array<number | null>): number | null {
+    if (values.length === 0) return this.campaignsAvailable ? 0 : null;
+    return values.length > 0 && values.every(value => value !== null)
+      ? values.reduce<number>((sum, value) => sum + (value as number), 0)
+      : null;
   }
 
   daysUntil(dateStr: string): number {
@@ -263,12 +391,12 @@ profit(c: MarketingCampaign): number {
     return days >= 0 && days <= Number(r.reminder_days || 14);
   }
 
-  formatMoney(v: any): string {
-    return Number(v || 0).toFixed(3);
+  formatMoney(v: number | null | undefined): string {
+    return v === null || v === undefined || !Number.isFinite(Number(v)) ? 'Indisponible' : Number(v).toFixed(3);
   }
 
-  formatPercent(v: any): string {
-    return Number(v || 0).toFixed(1);
+  formatPercent(v: number | null | undefined): string {
+    return v === null || v === undefined || !Number.isFinite(Number(v)) ? 'Indisponible' : Number(v).toFixed(1);
   }
 
   formatHeaderDate(): string {
@@ -286,59 +414,23 @@ profit(c: MarketingCampaign): number {
       name: c.name || '',
       platform: c.platform || 'Facebook + Instagram',
       centre: c.centre || c.center || 'Tous',
-      budget: Number(c.budget || 0),
-      messages_whatsapp: Number(c.messages_whatsapp || 0),
-      messages_messenger: Number(c.messages_messenger || 0),
-      messages_instagram: Number(c.messages_instagram || 0),
-      patients_booked: Number(c.patients_booked || 0),
-      patients_paid: Number(c.patients_paid || 0),
-      revenue: Number(c.revenue || 0),
+      budget: this.numericField(c.budget),
+      messages_whatsapp: this.numericField(c.messages_whatsapp),
+      messages_messenger: this.numericField(c.messages_messenger),
+      messages_instagram: this.numericField(c.messages_instagram),
+      patients_booked: this.numericField(c.patients_booked),
+      patients_paid: this.numericField(c.patients_paid),
+      revenue: this.numericField(c.revenue),
       start_date: c.start_date || '',
       end_date: c.end_date || '',
       notes: c.notes || ''
     };
   }
 
-  private demoCampaigns(): MarketingCampaign[] {
-    return [
-      {
-        id: 1,
-        name: 'OHB Juin',
-        platform: 'Facebook + Instagram',
-        centre: 'Tous',
-        budget: 177.78,
-        messages_whatsapp: 28,
-        messages_messenger: 22,
-        messages_instagram: 26,
-        patients_booked: 4,
-        patients_paid: 4,
-        revenue: 460,
-        start_date: '2026-06-06',
-        end_date: '2026-06-17',
-        notes: 'Campagne Meta Ads OHB'
-      }
-    ];
-  }
-
-  private demoReminders(): MarketingReminder[] {
-    return [
-      {
-        service_name: 'Meta Ads',
-        amount: 177.78,
-        currency: 'DT',
-        renewal_type: 'Mensuel',
-        next_payment: '2026-06-30',
-        reminder_days: 14
-      },
-      {
-        service_name: 'Domaine oxyboreal.com',
-        amount: 45,
-        currency: 'DT',
-        renewal_type: 'Annuel',
-        next_payment: '2026-07-15',
-        reminder_days: 20
-      }
-    ];
+  private numericField(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
   }
 
   loadAdmin(): void {
@@ -348,8 +440,7 @@ profit(c: MarketingCampaign): number {
         this.logo = adminData.logo || '';
         this.photo = adminData.img || adminData.photo || '';
       },
-      error: (err: any) => {
-        console.error('MARKETING ADMIN ERROR:', err);
+      error: (_err: any) => {
         this.logo = '';
         this.photo = '';
       }
@@ -392,16 +483,20 @@ isCampaignInPeriod(c: MarketingCampaign): boolean {
 }
 
 get filteredCampaigns(): MarketingCampaign[] {
-  return this.campaigns.filter(c => this.isCampaignInPeriod(c));
+  return this.campaigns.filter(c => this.isCampaignInPeriod(c) && (!this.selectedCentre || c.centre === 'Tous' || c.centre === this.selectedCentre));
 }
   
 markReminderPaid(r: any): void {
+  if (!this.apiAuthenticated || !this.reminderPaymentAvailable) {
+    this.remindersError = 'Le paiement des rappels est désactivé : aucun endpoint de paiement n’est installé.';
+    return;
+  }
   if (!confirm('Confirmer que ce rappel est payé ?')) return;
 
   this.service.payMarketingReminder(r.id).subscribe({
     next: (res: any) => {
       if (res?.success) {
-        alert('Paiement confirmé. Prochaine date : ' + res.next_payment);
+        alert('Rappel mis à jour. Prochaine échéance : ' + res.next_payment);
         this.loadReminders();
       } else {
         alert(res?.message || 'Erreur paiement.');

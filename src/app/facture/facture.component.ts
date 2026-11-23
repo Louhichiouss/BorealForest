@@ -1,7 +1,11 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Subscription, finalize } from 'rxjs';
 import { AppComponent } from '../app.component';
 import { FormBuilder, Validators } from '@angular/forms';
 import { ServiceService } from '../model/service.service';
+import { DatePeriod, filterFinanceRows } from '../shared/date-period';
+import { AdminCenterContextService } from '../shared/admin-center-context.service';
+import { AuthSessionStateService } from '../shared/auth-session-state.service';
 
 type InvoiceStatus = 'Paid' | 'Unpaid' | 'Partial';
 
@@ -12,11 +16,15 @@ interface PatientInvoice {
   patientName: string;
   center: string;
   date: string;
-  sessions: number;
-  unitPriceTtc: number;
-  total: number;
-  
-  status: InvoiceStatus;
+  sessions: number | null;
+  unitPriceTtc: number | null;
+  storedTotal: number | null;
+  amountPaid: number | null;
+  balanceDue: number | null;
+  paymentCount: number | null;
+  paymentStatus: string;
+  statusAvailable: boolean;
+  status: InvoiceStatus | 'Indisponible';
 }
 
 @Component({
@@ -24,18 +32,35 @@ interface PatientInvoice {
   templateUrl: './facture.component.html',
   styleUrls: ['./facture.component.css']
 })
-export class FactureComponent implements OnInit {
+export class FactureComponent implements OnInit, OnDestroy {
+  invoiceMutationsEnabled = false;
+  invoicePaymentsEnabled = false;
+  invoiceMutationNotice = '';
+  apiAuthenticated = false;
   searchText = '';
   statusFilter = '';
+  centerFilter = '';
+  selectedPeriod: DatePeriod = 'all';
+  customStart = '';
+  customEnd = '';
+  showCustomDates = false;
 logo = '';
 photo = '';
   showFormModal = false;
   showDetailsModal = false;
+  showPaymentModal = false;
+  paymentLoading = false;
+  paymentSaving = false;
+  paymentError = '';
+  invoicePayments: any[] = [];
+  paymentInvoice: PatientInvoice | null = null;
   isEditMode = false;
 
   selectedInvoice: PatientInvoice | null = null;
 
   invoices: PatientInvoice[] = [];
+  invoicesLoading = false;
+  invoicesLoadError = '';
 
   patientSearch = '';
   patientResults: any[] = [];
@@ -43,46 +68,102 @@ photo = '';
 
   invoiceForm = this.fb.group({
     id: [null],
-    invoiceNumber: ['', Validators.required],
+    invoiceNumber: [''],
     date: ['', Validators.required],
     patientId: [null, Validators.required],
     patientName: ['', Validators.required],
     center: ['', Validators.required],
     sessions: ['', Validators.required],
     unitPriceTtc: ['', Validators.required],
-    status: ['Paid', Validators.required]
+    status: ['Unpaid', Validators.required]
+  });
+  invoicePaymentForm = this.fb.group({
+    amount: ['', [Validators.required, Validators.min(0.001)]],
+    payment_method: [''],
+    payment_reference: ['']
   });
 
   constructor(
     private appcomponent: AppComponent,
     private fb: FormBuilder,
-    private service: ServiceService
+    private service: ServiceService,
+    private centerContext: AdminCenterContextService,
+    private authState: AuthSessionStateService
   ) {}
 
+  private centerSubscription?: Subscription;
+  private authSubscription?: Subscription;
+
   ngOnInit(): void {
-   this.appcomponent.hideHeaderAndFooter = true;
-
-  this.loadAdmin();
-
-  this.loadInvoices();
+  this.authSubscription = this.authState.user$.subscribe(user => {
+    if (user) { this.apiAuthenticated = true; this.loadAdmin(); this.loadInvoices(); this.loadInvoiceCapabilities(); }
+    else this.onApiLoggedOut();
+  });
+  this.centerSubscription = this.centerContext.selectedCentre$.subscribe(center => { this.centerFilter = center; });
   }
 
-  loadInvoices(): void {
-    this.service.getFacturePatient().subscribe((res: any) => {
-      const rows = res?.data || [];
+  ngOnDestroy(): void { this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); }
 
-      this.invoices = rows.map((f: any) => ({
-        id: Number(f.id),
-        invoiceNumber: `Facture${String(f.date_facture || '').slice(0, 4)}-${String(f.id).padStart(4, '0')}`,
-        patientId: Number(f.patient_id),
-        patientName: f.patient_nom || '—',
-        center: f.centre || 'Tunis',
-        date: f.date_facture || '',
-        sessions: Number(f.nb_seances || 0),
-        unitPriceTtc: Number(f.prix_unitaire || 0),
-        total: Number(f.total || 0),
-        status: f.statut || 'Paid'
-      }));
+  onApiAuthenticated(): void { this.loadInvoices(); }
+  onApiLoggedOut(): void { this.apiAuthenticated = false; this.invoiceMutationsEnabled = false; this.invoicePaymentsEnabled = false; this.invoices = []; this.invoicePayments = []; this.showFormModal = false; this.showDetailsModal = false; this.showPaymentModal = false; }
+
+  private loadInvoiceCapabilities(): void {
+    this.service.getMutationCapabilities().subscribe({
+      next: (result: any) => { this.invoicePaymentsEnabled = Number(result?.success) === 1 && result?.capabilities?.invoicePayments === true; this.invoiceMutationsEnabled = Number(result?.success) === 1 && result?.capabilities?.invoices === true; },
+      error: () => { this.invoicePaymentsEnabled = false; this.invoiceMutationsEnabled = false; }
+    });
+  }
+
+  onCenterFilterChange(value: string): void { this.centerFilter = this.centerContext.setSelectedCentre(value); }
+
+  loadInvoices(): void {
+    this.invoicesLoading = true;
+    this.invoicesLoadError = '';
+    this.service.getFacturePatient().subscribe({
+      next: (res: any) => {
+        const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : null;
+        if (Number(res?.success) === 0 || !rows) {
+          this.invoices = [];
+          this.invoicesLoadError = 'La réponse de l’API factures est invalide.';
+          this.invoicesLoading = false;
+          return;
+        }
+        this.invoices = rows.map((f: any) => {
+          const rawStatus = String(f.statut ?? f.status ?? '').trim().toLocaleLowerCase('fr');
+          const status: InvoiceStatus | 'Indisponible' = ['paid', 'payé', 'reçu', 'recu'].includes(rawStatus)
+            ? 'Paid'
+            : ['unpaid', 'impayé', 'impaye'].includes(rawStatus)
+              ? 'Unpaid'
+              : ['partial', 'partiel', 'partiellement payé'].includes(rawStatus)
+                ? 'Partial'
+                : 'Indisponible';
+          return {
+            id: Number(f.id),
+            invoiceNumber: `Facture${String(f.date_facture || '').slice(0, 4)}-${String(f.id).padStart(4, '0')}`,
+            patientId: Number(f.patient_id),
+            patientName: f.patient_nom || '—',
+            center: f.centre || 'Non renseigné',
+            date: f.date_facture || '',
+            sessions: this.numberOrNull(f.nb_seances),
+            unitPriceTtc: this.numberOrNull(f.prix_unitaire),
+            storedTotal: this.numberOrNull(f.total),
+            amountPaid: this.numberOrNull(f.amount_paid),
+            balanceDue: this.numberOrNull(f.balance_due),
+            paymentCount: f.payment_count === null || f.payment_count === undefined ? null : Number(f.payment_count),
+            paymentStatus: String(f.payment_status || 'legacy'),
+            statusAvailable: status !== 'Indisponible',
+            status
+          };
+        });
+        this.invoicesLoading = false;
+      },
+      error: (error: any) => {
+        this.invoices = [];
+        this.invoicesLoading = false;
+        this.invoicesLoadError = error?.status === 0
+          ? 'Impossible de joindre l’API factures locale. Les indicateurs ne sont pas calculés.'
+          : `Le chargement des factures a échoué (HTTP ${error?.status || 'inconnu'}).`;
+      }
     });
   }
 
@@ -112,19 +193,39 @@ photo = '';
   }
 
   get filteredInvoices(): PatientInvoice[] {
-    const q = this.searchText.toLowerCase().trim();
+    return filterFinanceRows(this.invoices, {
+      query: this.searchText,
+      center: this.centerFilter,
+      centerValue: invoice => invoice.center,
+      status: this.statusFilter,
+      statusValue: invoice => invoice.status,
+      period: this.selectedPeriod,
+      customStart: this.customStart,
+      customEnd: this.customEnd,
+      dateValue: invoice => invoice.date,
+      searchValues: invoice => [invoice.invoiceNumber, invoice.patientName, invoice.center, invoice.date]
+    });
+  }
 
-    return this.invoices.filter(inv => {
-      const okSearch =
-        !q ||
-        inv.invoiceNumber.toLowerCase().includes(q) ||
-        inv.patientName.toLowerCase().includes(q) ||
-        inv.center.toLowerCase().includes(q) ||
-        inv.date.includes(q);
+  setPeriod(period: DatePeriod): void {
+    this.selectedPeriod = period;
+    this.showCustomDates = period === 'custom';
+  }
 
-      const okStatus = !this.statusFilter || inv.status === this.statusFilter;
+  applyCustomPeriod(): void {
+    this.selectedPeriod = 'custom';
+    this.showCustomDates = true;
+  }
 
-      return okSearch && okStatus;
+  get kpiInvoices(): PatientInvoice[] {
+    return filterFinanceRows(this.invoices, {
+      center: this.centerFilter,
+      centerValue: invoice => invoice.center,
+      period: this.selectedPeriod,
+      customStart: this.customStart,
+      customEnd: this.customEnd,
+      dateValue: invoice => invoice.date,
+      searchValues: () => []
     });
   }
 
@@ -137,14 +238,14 @@ photo = '';
 
     this.invoiceForm.reset({
       id: null,
-      invoiceNumber: this.nextInvoiceNumber(),
+      invoiceNumber: '',
       date: new Date().toISOString().split('T')[0],
       patientId: null,
       patientName: '',
       center: '',
       sessions: '',
-      unitPriceTtc: 115 as any,
-      status: 'Paid'
+      unitPriceTtc: '',
+      status: 'Unpaid'
     });
 
     this.showFormModal = true;
@@ -172,6 +273,10 @@ photo = '';
   }
 
   saveInvoice(): void {
+    if (!this.invoiceMutationsEnabled) {
+      this.invoiceMutationNotice = 'Les factures historiques sont consultables. Ajout, modification et suppression attendent l’autorisation des écritures et la politique de correction des factures.';
+      return;
+    }
     if (this.invoiceForm.invalid) {
       alert('Veuillez choisir un patient et remplir tous les champs.');
       return;
@@ -197,7 +302,11 @@ photo = '';
       : this.service.addFacturePatient(payload);
 
     request.subscribe({
-      next: () => {
+      next: (result: any) => {
+        if (Number(result?.success) !== 1) {
+          this.invoiceMutationNotice = result?.message || 'Le serveur n’a pas confirmé l’enregistrement de la facture.';
+          return;
+        }
         alert(this.isEditMode ? 'Facture modifiée avec succès.' : 'Facture ajoutée avec succès.');
         this.closeFormModal();
         this.loadInvoices();
@@ -207,19 +316,89 @@ photo = '';
   }
 
   deleteInvoice(invoice: PatientInvoice): void {
-    if (!confirm('Voulez-vous vraiment supprimer cette facture ?')) return;
+    if (!this.invoiceMutationsEnabled) return;
+    if (!confirm('Archiver cette facture ? Elle restera conservée dans l’historique.')) return;
 
     this.service.deleteFacturePatient(invoice.id).subscribe({
-      next: () => {
-        this.invoices = this.invoices.filter(i => i.id !== invoice.id);
+      next: (result: any) => {
+        if (Number(result?.success) !== 1) { this.invoiceMutationNotice = result?.message || 'Archivage non confirmé.'; return; }
+        this.loadInvoices();
       },
-      error: () => alert('Erreur suppression facture.')
+      error: (error: any) => { this.invoiceMutationNotice = error?.error?.message || `Archivage impossible (HTTP ${error?.status || 'réseau'}).`; }
     });
   }
 
   openDetailsModal(invoice: PatientInvoice): void {
     this.selectedInvoice = invoice;
     this.showDetailsModal = true;
+  }
+
+  openPaymentModal(invoice: PatientInvoice): void {
+    if (!this.invoicePaymentsEnabled || !this.apiAuthenticated) return;
+    this.paymentInvoice = invoice;
+    this.invoicePayments = [];
+    this.paymentError = '';
+    this.paymentLoading = true;
+    this.invoicePaymentForm.reset({ amount: '', payment_method: '', payment_reference: '' });
+    this.showPaymentModal = true;
+    this.service.getInvoicePayments(invoice.id).pipe(finalize(() => { this.paymentLoading = false; })).subscribe({
+      next: (response: any) => {
+        const row = Array.isArray(response?.data) ? response.data[0] : null;
+        if (Number(response?.success) !== 1 || !row) {
+          this.paymentError = response?.message || 'Les règlements de cette facture sont indisponibles.';
+          return;
+        }
+        this.invoicePayments = Array.isArray(row.payments) ? row.payments : [];
+      },
+      error: (error: any) => { this.paymentError = `Chargement des règlements impossible (HTTP ${error?.status || 'inconnu'}).`; },
+    });
+  }
+
+  saveInvoicePayment(): void {
+    if (!this.invoicePaymentsEnabled || !this.paymentInvoice || this.invoicePaymentForm.invalid || this.paymentSaving) return;
+    this.paymentSaving = true;
+    this.paymentError = '';
+    const value: any = this.invoicePaymentForm.value;
+    this.service.recordInvoicePayment({
+      action: 'record', invoice_id: this.paymentInvoice.id, amount: value.amount,
+      payment_method: value.payment_method, payment_reference: value.payment_reference,
+      request_id: this.newRequestId()
+    }).pipe(finalize(() => { this.paymentSaving = false; })).subscribe({
+      next: (response: any) => {
+        if (Number(response?.success) !== 1) {
+          this.paymentError = response?.message || 'Le serveur n’a pas confirmé le paiement.';
+          return;
+        }
+        this.closePaymentModal();
+        this.loadInvoices();
+      },
+      error: (error: any) => { this.paymentError = error?.error?.message || `Enregistrement refusé (HTTP ${error?.status || 'inconnu'}).`; },
+    });
+  }
+
+  reverseInvoicePayment(payment: any): void {
+    if (!this.invoicePaymentsEnabled || payment?.status !== 'confirmed' || !confirm('Corriger ce règlement par une opération d’annulation auditée ?')) return;
+    this.paymentSaving = true;
+    this.paymentError = '';
+    this.service.reverseInvoicePayment(Number(payment.id), this.newRequestId()).pipe(finalize(() => { this.paymentSaving = false; })).subscribe({
+      next: (response: any) => {
+        if (Number(response?.success) !== 1) {
+          this.paymentError = response?.message || 'La correction du règlement a échoué.';
+          return;
+        }
+        if (this.paymentInvoice) this.openPaymentModal(this.paymentInvoice);
+        this.loadInvoices();
+      },
+      error: (error: any) => { this.paymentError = error?.error?.message || `Correction refusée (HTTP ${error?.status || 'inconnu'}).`; },
+    });
+  }
+
+  closePaymentModal(): void { this.showPaymentModal = false; this.paymentInvoice = null; this.invoicePayments = []; }
+
+  private newRequestId(): string {
+    return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 18)}`;
   }
 
   closeFormModal(): void {
@@ -230,49 +409,91 @@ photo = '';
     this.showDetailsModal = false;
   }
 
-  nextInvoiceNumber(): string {
-    const year = new Date().getFullYear();
-    return `Facture${year}-${String(this.invoices.length + 1).padStart(4, '0')}`;
+  htFromTtc(ttc: number | null): number | null {
+    return ttc === null ? null : ttc / 1.19;
   }
 
-  htFromTtc(ttc: number): number {
-    return Number(ttc || 0) / 1.19;
+  tvaFromTtc(ttc: number | null): number | null {
+    const ht = this.htFromTtc(ttc);
+    return ttc === null || ht === null ? null : ttc - ht;
   }
 
-  tvaFromTtc(ttc: number): number {
-    return Number(ttc || 0) - this.htFromTtc(ttc);
+  totalTtc(invoice: PatientInvoice): number | null {
+    if (invoice.storedTotal !== null) return invoice.storedTotal;
+    return invoice.sessions !== null && invoice.unitPriceTtc !== null
+      ? invoice.sessions * invoice.unitPriceTtc
+      : null;
   }
 
-  totalTtc(invoice: PatientInvoice): number {
-    return Number(invoice.sessions || 0) * Number(invoice.unitPriceTtc || 0);
+  get invoiceCount(): number { return this.kpiInvoices.length; }
+
+  get totalBilledTtc(): number | null {
+    const amounts = this.kpiInvoices.map(invoice => this.totalTtc(invoice));
+    return amounts.some(amount => amount === null)
+      ? null
+      : (amounts as number[]).reduce((sum, amount) => sum + amount, 0);
   }
 
-  totalHt(invoice: PatientInvoice): number {
+  get totalCollectedTtc(): number | null {
+    const amounts = this.kpiInvoices.map(invoice => invoice.amountPaid);
+    return amounts.some(amount => amount === null) ? null : (amounts as number[]).reduce((sum, amount) => sum + amount, 0);
+  }
+
+  get totalBalanceDue(): number | null {
+    const amounts = this.kpiInvoices.map(invoice => invoice.balanceDue);
+    return amounts.some(amount => amount === null) ? null : (amounts as number[]).reduce((sum, amount) => sum + amount, 0);
+  }
+
+  get paidInvoiceCount(): number | null {
+    return !this.invoicesLoadError && this.kpiInvoices.every(invoice => invoice.statusAvailable)
+      ? this.kpiInvoices.filter(invoice => invoice.status === 'Paid').length
+      : null;
+  }
+
+  get partialOrUnpaidInvoiceCount(): number | null {
+    return !this.invoicesLoadError && this.kpiInvoices.every(invoice => invoice.statusAvailable)
+      ? this.kpiInvoices.filter(invoice => invoice.status === 'Partial' || invoice.status === 'Unpaid').length
+      : null;
+  }
+
+  totalHt(invoice: PatientInvoice): number | null {
     return this.htFromTtc(this.totalTtc(invoice));
   }
 
-  totalTva(invoice: PatientInvoice): number {
+  totalTva(invoice: PatientInvoice): number | null {
     return this.tvaFromTtc(this.totalTtc(invoice));
   }
 
-  unitPriceHt(invoice: PatientInvoice): number {
+  unitPriceHt(invoice: PatientInvoice): number | null {
     return this.htFromTtc(invoice.unitPriceTtc);
   }
 
-  formTotalTtc(): number {
-    return Number(this.invoiceForm.value.sessions || 0) * Number(this.invoiceForm.value.unitPriceTtc || 0);
+  formTotalTtc(): number | null {
+    const sessions = this.numberOrNull(this.invoiceForm.value.sessions);
+    const unitPrice = this.numberOrNull(this.invoiceForm.value.unitPriceTtc);
+    return sessions !== null && unitPrice !== null ? sessions * unitPrice : null;
   }
 
-  formTotalHt(): number {
+  formTotalHt(): number | null {
     return this.htFromTtc(this.formTotalTtc());
   }
 
-  formTotalTva(): number {
+  formTotalTva(): number | null {
     return this.tvaFromTtc(this.formTotalTtc());
   }
 
   formatMoney(value: any): string {
-    return Number(value || 0).toFixed(2);
+    if (value === null || value === undefined || value === '') return 'Indisponible';
+    const amount = Number(value);
+    return Number.isFinite(amount)
+      ? new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(amount)
+      : 'Indisponible';
+  }
+
+  private numberOrNull(value: unknown): number | null {
+    if (value === null || value === undefined || String(value).trim() === '') return null;
+    const parsed = Number(String(value).replace(',', '.'));
+    return Number.isFinite(parsed) ? parsed : null;
   }
 
   getPatientName(patientId: number): string {
@@ -281,7 +502,7 @@ photo = '';
   }
 
   getPatientPhone(patientId: number): string {
-    return this.selectedPatient?.P_tel || '+216 56 811 602';
+    return this.selectedPatient?.P_tel || 'Non renseigné';
   }
 
   getCenterAddress(center: string): string {

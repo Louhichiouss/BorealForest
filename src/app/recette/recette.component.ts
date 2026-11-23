@@ -1,7 +1,10 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { AppComponent } from '../app.component';
 import { ServiceService } from '../model/service.service';
 import { FormBuilder, Validators } from '@angular/forms';
+import { AdminCenterContextService } from '../shared/admin-center-context.service';
+import { AuthSessionStateService } from '../shared/auth-session-state.service';
 
 type PeriodFilter = 'today' | 'month' | 'year' | 'all' | 'custom';
 
@@ -10,12 +13,27 @@ type PeriodFilter = 'today' | 'month' | 'year' | 'all' | 'custom';
   templateUrl: './recette.component.html',
   styleUrls: ['./recette.component.css']
 })
-export class RecetteComponent implements OnInit {
+export class RecetteComponent implements OnInit, OnDestroy {
+  readonly historicalFinanceReadOnly = true;
+  financeLedgerAvailable = false;
+  financeLedgerWriteEnabled = false;
+  financeLedgerConfirmEnabled = false;
+  financeLedgerLoading = false;
+  financeLedgerSaving = false;
+  financeLedgerMessage = '';
+  recettesUnavailableMessage = '';
+  depensesUnavailableMessage = '';
+  recettesAvailable = false;
+  depensesAvailable = false;
+  recetteStatusAvailable = false;
+  depenseStatusAvailable = false;
+  recetteAmountsAvailable = false;
+  depenseAmountsAvailable = false;
+  apiAuthenticated = false;
   recettes: any[] = [];
   depenses: any[] = [];
   filteredRecettes: any[] = [];
 
-  am = 0;
 logo = '';
 photo = '';
   searchText = '';
@@ -49,20 +67,30 @@ photo = '';
   constructor(
     private appcomponent: AppComponent,
     private service: ServiceService,
-    private fb: FormBuilder
+    private fb: FormBuilder,
+    private centerContext: AdminCenterContextService,
+    private authState: AuthSessionStateService
   ) {}
 
+  private centerSubscription?: Subscription;
+  private authSubscription?: Subscription;
+
+  onApiAuthenticated(): void { this.loadMutationCapabilities(); this.loadRecettes(); this.loadDepenses(); }
+  onApiLoggedOut(): void { this.apiAuthenticated = false; this.financeLedgerAvailable = false; this.financeLedgerWriteEnabled = false; this.financeLedgerConfirmEnabled = false; this.financeLedgerLoading = false; this.financeLedgerSaving = false; this.recettesAvailable = false; this.depensesAvailable = false; this.recetteStatusAvailable = false; this.depenseStatusAvailable = false; this.recetteAmountsAvailable = false; this.depenseAmountsAvailable = false; this.recettes = []; this.depenses = []; this.filteredRecettes = []; this.showFormModal = false; this.showDetailsModal = false; }
+
   ngOnInit(): void {
-    this.appcomponent.hideHeaderAndFooter = true;
-
-  this.loadAdmin();
-
-  this.loadRecettes();
-  this.loadDepenses();
-  this.loadNotifications();
+  this.centerSubscription = this.centerContext.selectedCentre$.subscribe(center => { this.centerFilter = center; this.applyFilters(); });
+  this.authSubscription = this.authState.user$.subscribe(user => {
+    if (user) { this.apiAuthenticated = true; this.loadAdmin(); this.loadMutationCapabilities(); this.loadRecettes(); this.loadDepenses(); }
+    else this.onApiLoggedOut();
+  });
 
   this.selectedPeriod = 'month';
   }
+
+  ngOnDestroy(): void { this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); }
+
+  onCenterFilterChange(value: string): void { this.centerFilter = this.centerContext.setSelectedCentre(value); this.applyFilters(); }
 
   formatHeaderDate(): string {
     return new Date().toLocaleDateString('fr-FR', {
@@ -73,16 +101,13 @@ photo = '';
     });
   }
 
-  loadNotifications(): void {
-    this.service.getpinterface().subscribe((result: any) => {
-      const rows = result?.data || result || [];
-      this.am = rows.length || 0;
-    });
-  }
-
   loadRecettes(): void {
-    this.service.getrecette().subscribe((result: any) => {
+    this.service.getrecette().subscribe({ next: (result: any) => {
       const rows = result?.data || result || [];
+      this.recettesAvailable = Number(result?.success) === 1 && Array.isArray(rows);
+      this.recetteAmountsAvailable = Number(result?.success) === 1 && Array.isArray(rows) && rows.every((r: any) => this.hasAmount(r.recette ?? r.Recette ?? r.amount ?? r.montant));
+      this.recetteStatusAvailable = Array.isArray(result?.columns) && result.columns.includes('statut');
+      this.recettesUnavailableMessage = this.recettesAvailable ? '' : String(result?.message || 'Données historiques indisponibles.');
       this.recettes = rows
         .map((r: any) => this.normalizeRecette(r))
         .sort((a: any, b: any) => {
@@ -90,39 +115,104 @@ photo = '';
         });
 
       this.applyFilters();
-    });
+      this.loadFinanceLedger('receipt');
+    }, error: (error: any) => { this.recettesAvailable = false; this.recetteAmountsAvailable = false; this.recetteStatusAvailable = false; this.recettes = []; this.recettesUnavailableMessage = `Lecture des recettes impossible (HTTP ${error?.status || 'inconnu'}).`; this.applyFilters(); } });
   }
 
   loadDepenses(): void {
-    this.service.getdepense().subscribe((result: any) => {
+    this.service.getdepense().subscribe({ next: (result: any) => {
       const rows = result?.data || result || [];
+      this.depensesAvailable = Number(result?.success) === 1 && Array.isArray(rows);
+      this.depenseAmountsAvailable = Number(result?.success) === 1 && Array.isArray(rows) && rows.every((d: any) => this.hasAmount(d.depense ?? d.Depense ?? d.amount ?? d.montant));
+      this.depenseStatusAvailable = Array.isArray(result?.columns) && result.columns.includes('statut');
+      this.depensesUnavailableMessage = this.depensesAvailable ? '' : String(result?.message || 'Données historiques indisponibles.');
       this.depenses = rows.map((d: any) => this.normalizeDepense(d));
+      this.applyFilters();
+      this.loadFinanceLedger('expense');
+    }, error: (error: any) => { this.depensesAvailable = false; this.depenseAmountsAvailable = false; this.depenseStatusAvailable = false; this.depenses = []; this.depensesUnavailableMessage = `Lecture des dépenses impossible (HTTP ${error?.status || 'inconnu'}).`; } });
+  }
+
+  private loadMutationCapabilities(): void {
+    this.service.getMutationCapabilities().subscribe({
+      next: (response: any) => {
+        this.financeLedgerWriteEnabled = response?.success === 1 && response?.capabilities?.financeLedger === true;
+        this.financeLedgerConfirmEnabled = response?.success === 1 && response?.capabilities?.financeLedgerConfirm === true;
+      },
+      error: () => { this.financeLedgerWriteEnabled = false; this.financeLedgerConfirmEnabled = false; }
     });
   }
 
+  private loadFinanceLedger(type: 'receipt' | 'expense'): void {
+    if (!this.apiAuthenticated) return;
+    this.financeLedgerLoading = true;
+    this.service.getFinanceLedger(type).subscribe({
+      next: (response: any) => {
+        if (response?.success !== 1) throw new Error('Finance ledger response invalid');
+        this.financeLedgerAvailable = response?.available === true;
+        const rows = Array.isArray(response?.data) ? response.data : [];
+        const mapped = rows.map((entry: any) => this.normalizeLedgerEntry(entry, type));
+        if (type === 'receipt') this.recettes = [...this.recettes.filter((row: any) => row.source !== 'ledger'), ...mapped];
+        else this.depenses = [...this.depenses.filter((row: any) => row.source !== 'ledger'), ...mapped];
+        this.financeLedgerMessage = this.financeLedgerAvailable ? '' : 'Le registre des nouvelles écritures n’est pas disponible.';
+        this.applyFilters();
+      },
+      error: (error: any) => { this.financeLedgerAvailable = false; this.financeLedgerLoading = false; this.financeLedgerMessage = `Registre financier indisponible (HTTP ${error?.status || 'inconnu'}).`; },
+      complete: () => { this.financeLedgerLoading = false; }
+    });
+  }
+
+  private normalizeLedgerEntry(entry: any, type: 'receipt' | 'expense'): any {
+    const status = String(entry?.status || 'pending');
+    const date = String(entry?.effective_at || '').slice(0, 10);
+    return type === 'receipt' ? {
+      ...entry, source: 'ledger', ledgerId: Number(entry.id), id: `ledger-${entry.id}`, num: entry.reference || `REG-${entry.id}`,
+      amount: this.toNumber(entry.amount), recette: this.toNumber(entry.amount), amountAvailable: true, date, jour: this.getFrenchDay(date),
+      region: entry.centre, moyen: entry.payment_method || 'Non renseigné', statut: status === 'confirmed' ? 'Reçu' : status === 'reversed' ? 'Annulé' : 'En attente',
+      ledgerStatus: status, notes: entry.description || entry.category || '—'
+    } : {
+      ...entry, source: 'ledger', ledgerId: Number(entry.id), id: `ledger-${entry.id}`, num: entry.reference || `REG-DEP-${entry.id}`,
+      amount: this.toNumber(entry.amount), depense: this.toNumber(entry.amount), amountAvailable: true, date, jour: this.getFrenchDay(date),
+      region: entry.centre, type: entry.category || 'Autre', fournisseur: entry.reference || entry.category || 'Non renseigné',
+      statut: status === 'confirmed' ? 'Payé' : status === 'reversed' ? 'Annulé' : 'En attente', ledgerStatus: status,
+      description: entry.description || entry.category || '—', scan: '—'
+    };
+  }
+
+  private isCountable(row: any): boolean { return row?.source !== 'ledger' || row?.ledgerStatus === 'confirmed'; }
+
+  private requestId(): string { return `ui-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`; }
+
   normalizeRecette(r: any): any {
-    const amount = this.toNumber(r.recette ?? r.Recette ?? r.amount ?? r.montant ?? 0);
+    const rawAmount = r.recette ?? r.Recette ?? r.amount ?? r.montant;
+    const amountAvailable = this.hasAmount(rawAmount);
+    const amount = amountAvailable ? this.toNumber(rawAmount) : 0;
     return {
       ...r,
       id: r.id,
+      amountAvailable,
       num: r.num || r.numero || `REC-${String(r.id || '').padStart(3, '0')}`,
       amount,
       recette: amount,
       date: r.date || r.Date || '',
       jour: r.jour || r.Jour || '',
-      region: r.region || r.Region || r.centre || r.center || 'Tunis',
-      moyen: r.moyen || r.mode || r.payment || 'Espèces',
-      statut: r.statut || r.status || 'Reçu',
+      region: r.region || r.Region || r.centre || r.center || 'Non renseigné',
+      moyen: r.moyen || r.mode || r.payment || 'Non renseigné',
+      statut: r.statut || r.status || 'Non renseigné',
       notes: r.notes || '—'
     };
   }
 
   normalizeDepense(d: any): any {
+    const rawAmount = d.depense ?? d.Depense ?? d.amount ?? d.montant;
+    const amountAvailable = this.hasAmount(rawAmount);
     return {
       ...d,
-      amount: this.toNumber(d.depense ?? d.Depense ?? d.amount ?? d.montant ?? 0),
+      amount: amountAvailable ? this.toNumber(rawAmount) : 0,
+      amountAvailable,
       date: d.date || d.Date || '',
-      region: d.region || d.Region || d.centre || d.center || 'Tunis'
+      region: d.region || d.Region || d.centre || d.center || 'Non renseigné',
+      statut: d.statut || d.status || 'Non renseigné',
+      type: d.type_depense || d.type || 'Non renseigné'
     };
   }
 
@@ -132,9 +222,22 @@ photo = '';
     return Number.isFinite(n) ? n : 0;
   }
 
-  formatMoney(value: any): string {
-    return this.toNumber(value).toFixed(3);
+  hasAmount(value: any): boolean {
+    if (value === null || value === undefined || String(value).trim() === '') return false;
+    const normalized = String(value).replace(',', '.').replace(/[^\d.-]/g, '');
+    return normalized !== '' && Number.isFinite(Number(normalized));
   }
+
+  formatRecordMoney(value: any): string {
+    return this.hasAmount(value) ? `${this.formatMoney(value)} DT` : 'Indisponible';
+  }
+
+  formatMoney(value: any): string {
+    return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(this.toNumber(value));
+  }
+
+  formatAvailableMoney(value: any, available: boolean): string { return available ? `${this.formatMoney(value)} DT` : 'Indisponible'; }
+  formatAvailableStatusMoney(value: any, available: boolean): string { return !this.recettesAvailable ? 'Indisponible' : available ? this.formatAvailableMoney(value, true) : 'Non renseigné'; }
 
   setPeriod(period: PeriodFilter): void {
     this.selectedPeriod = period;
@@ -240,6 +343,7 @@ photo = '';
   }
 
   openEditModal(recette: any): void {
+    if (recette?.source !== 'ledger' || recette?.ledgerStatus !== 'pending' || !this.financeLedgerWriteEnabled) return;
     this.isEditMode = true;
     this.selectedRecette = recette;
 
@@ -280,55 +384,43 @@ openDetailsModal(recette: any): void {
   }
 
   saveRecette(): void {
-    if (this.recetteForm.invalid) {
-      alert('Veuillez remplir tous les champs obligatoires.');
-      return;
-    }
-
-   const payload: any = {
-  id: this.recetteForm.value.id,
-  recette: this.recetteForm.value.recette,
-  date: this.recetteForm.value.date,
-  jour: this.recetteForm.value.jour,
-  region: this.recetteForm.value.region,
-  moyen: this.recetteForm.value.moyen,
-  statut: this.recetteForm.value.statut,
-  notes: this.recetteForm.value.notes
-};
-    if (this.isEditMode) {
-      this.service.editrecette(payload).subscribe({
-        next: () => {
-          alert('Recette modifiée avec succès.');
-          this.closeFormModal();
-          this.loadRecettes();
-        },
-        error: () => alert('Erreur modification recette.')
-      });
-      return;
-    }
-
-    this.service.ajouterrecette(payload).subscribe({
-      next: () => {
-        alert('Recette ajoutée avec succès.');
-        this.closeFormModal();
-        this.loadRecettes();
+    if (!this.apiAuthenticated || !this.financeLedgerWriteEnabled || !this.financeLedgerAvailable || this.financeLedgerSaving) return;
+    if (this.recetteForm.invalid) { alert('Veuillez remplir tous les champs obligatoires.'); return; }
+    const payload: any = { amount: this.recetteForm.value.recette, date: this.recetteForm.value.date, centre: this.recetteForm.value.region, payment_method: this.recetteForm.value.moyen, category: 'Recette centre', description: this.recetteForm.value.notes || '', reference: '' };
+    this.financeLedgerSaving = true;
+    const request = this.isEditMode && this.selectedRecette?.source === 'ledger'
+      ? this.service.updateFinanceLedgerEntry(Number(this.selectedRecette.ledgerId), payload, this.requestId())
+      : this.service.createFinanceLedgerEntry({ ...payload, entry_type: 'receipt', request_id: this.requestId() });
+    request.subscribe({
+      next: (response: any) => {
+        if (response?.success !== 1) { alert('La recette n’a pas été enregistrée.'); return; }
+        alert(this.isEditMode ? 'Écriture modifiée.' : 'Recette enregistrée en attente de confirmation.');
+        this.closeFormModal(); this.loadFinanceLedger('receipt');
       },
-      error: () => alert('Erreur ajout recette.')
+      error: () => { this.financeLedgerSaving = false; alert('La recette n’a pas pu être enregistrée.'); },
+      complete: () => { this.financeLedgerSaving = false; }
     });
   }
 
   deleteRecette(recette: any): void {
-    if (!confirm('Voulez-vous vraiment supprimer cette recette ?')) return;
-
-    this.service.Deleterecette(recette.id).subscribe({
-      next: () => {
-        this.recettes = this.recettes.filter((r: any) => r.id !== recette.id);
-        this.applyFilters();
-      },
-      error: () => alert('Suppression échouée.')
+    if (recette?.source !== 'ledger' || !this.financeLedgerWriteEnabled || !confirm('Corriger cette écriture par une annulation ?')) return;
+    this.financeLedgerSaving = true;
+    this.service.reverseFinanceLedgerEntry(Number(recette.ledgerId), this.requestId()).subscribe({
+      next: (response: any) => { if (response?.success !== 1) { alert('La correction a échoué.'); return; } this.loadFinanceLedger('receipt'); },
+      error: () => { this.financeLedgerSaving = false; alert('La correction de cette écriture a échoué.'); },
+      complete: () => { this.financeLedgerSaving = false; }
     });
   }
 
+  confirmRecette(recette: any): void {
+    if (recette?.source !== 'ledger' || recette.ledgerStatus !== 'pending' || !this.financeLedgerConfirmEnabled) return;
+    this.financeLedgerSaving = true;
+    this.service.confirmFinanceLedgerEntry(Number(recette.ledgerId), this.requestId()).subscribe({
+      next: (response: any) => { if (response?.success !== 1) { alert('La confirmation a échoué.'); return; } this.loadFinanceLedger('receipt'); },
+      error: () => { this.financeLedgerSaving = false; alert('La confirmation de cette recette a échoué.'); },
+      complete: () => { this.financeLedgerSaving = false; }
+    });
+  }
   getFrenchDay(dateValue: string): string {
     const days = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
     const d = new Date(dateValue);
@@ -338,23 +430,23 @@ openDetailsModal(recette: any): void {
 
   totalByCenter(center: string): number {
     return this.filteredRecettes
-      .filter((r: any) => r.region === center)
+      .filter((r: any) => r.region === center && this.isCountable(r))
       .reduce((sum: number, r: any) => sum + this.toNumber(r.amount), 0);
   }
 
   totalDepenseByCenter(center: string): number {
     return this.depenses
-      .filter((d: any) => d.region === center && this.isInPeriod(d.date))
+      .filter((d: any) => d.region === center && this.isInPeriod(d.date) && this.isCountable(d))
       .reduce((sum: number, d: any) => sum + this.toNumber(d.amount), 0);
   }
 
   get totalRecettes(): number {
-    return this.filteredRecettes.reduce((sum: number, r: any) => sum + this.toNumber(r.amount), 0);
+    return this.filteredRecettes.filter((r: any) => this.isCountable(r)).reduce((sum: number, r: any) => sum + this.toNumber(r.amount), 0);
   }
 
   get totalDepenses(): number {
     return this.depenses
-      .filter((d: any) => this.isInPeriod(d.date))
+      .filter((d: any) => this.isInPeriod(d.date) && this.isCountable(d))
       .reduce((sum: number, d: any) => sum + this.toNumber(d.amount), 0);
   }
 
@@ -365,6 +457,7 @@ openDetailsModal(recette: any): void {
   monthlyRevenue(monthIndex: number): number {
     return this.recettes
       .filter((r: any) => {
+        if (!this.isCountable(r)) return false;
         const d = new Date(r.date);
         return !Number.isNaN(d.getTime()) &&
           d.getFullYear() === Number(this.selectedYear) &&
@@ -413,16 +506,10 @@ openDetailsModal(recette: any): void {
 
 
 
-patientCountByCenter(center: string): number {
-  if (center === 'Tunis') return 318;
-  if (center === 'Sousse') return 42;
-  if (center === 'Sfax') return 26;
-  return 0;
-}
-
 monthlyCenterHeight(center: string, monthIndex: number): number {
   const total = this.recettes
     .filter((r: any) => {
+      if (!this.isCountable(r)) return false;
       const d = new Date(r.date);
       return !Number.isNaN(d.getTime()) &&
         d.getFullYear() === Number(this.selectedYear) &&
@@ -454,6 +541,7 @@ monthlyCenterHeight(center: string, monthIndex: number): number {
 monthlyCenterTotal(center: string, monthIndex: number): number {
   return this.recettes
     .filter((r: any) => {
+      if (!this.isCountable(r)) return false;
       const d = new Date(r.date);
 
       return (
@@ -526,13 +614,13 @@ hideChartTooltip(): void {
 
 paymentTotal(moyen: string): number {
   return this.filteredRecettes
-    .filter((r: any) => r.moyen === moyen)
+    .filter((r: any) => r.moyen === moyen && this.isCountable(r))
     .reduce((sum: number, r: any) => sum + this.toNumber(r.amount), 0);
 }
 totalByCenterStatus(center: string, statut: string): number {
   return this.filteredRecettes
     .filter((r: any) =>
-      r.region === center &&
+      r.region === center && this.isCountable(r) &&
       String(r.statut || '').trim() === statut
     )
     .reduce((sum: number, r: any) => sum + this.toNumber(r.amount), 0);
@@ -574,10 +662,8 @@ loadAdmin(): void {
       this.logo = admin.logo || '';
       this.photo = admin.img || '';
 
-      console.log('RECETTE LOGO:', this.logo);
-      console.log('RECETTE PHOTO:', this.photo);
     },
-    error: (err) => console.log(err)
+    error: () => { this.logo = ''; this.photo = ''; }
   });
 }
 }

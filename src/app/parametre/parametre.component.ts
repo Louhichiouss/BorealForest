@@ -1,15 +1,21 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { AppComponent } from '../app.component';
 import { ServiceService } from '../model/service.service';
 import { FormBuilder, Validators, FormGroup } from '@angular/forms';
 import { admin } from '../model/user';
+import { AuthSessionStateService } from '../shared/auth-session-state.service';
 
 @Component({
   selector: 'app-parametre',
   templateUrl: './parametre.component.html',
   styleUrls: ['./parametre.component.css']
 })
-export class ParametreComponent implements OnInit {
+export class ParametreComponent implements OnInit, OnDestroy {
+  apiAuthenticated = false;
+  profileEnabled = false;
+  profileAssetsEnabled = false;
+  profilePasswordEnabled = false;
   addForm: FormGroup;
   passwordForm: FormGroup;
 
@@ -33,7 +39,8 @@ export class ParametreComponent implements OnInit {
     private appcomponent: AppComponent,
     private service: ServiceService,
     private formbuilder: FormBuilder,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private authState: AuthSessionStateService
   ) {
     this.addForm = this.formbuilder.group({
       id: [],
@@ -54,10 +61,34 @@ export class ParametreComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.appcomponent.hideHeaderAndFooter = true;
     this.setCurrentDate();
-    this.loadAdmin();
-    this.loadNotifications();
+    this.authSubscription = this.authState.user$.subscribe(user => {
+      this.apiAuthenticated = !!user;
+      if (user) { this.loadAdmin(); this.loadNotifications(); this.loadCapabilities(); }
+      else {
+        this.admin = [];
+        this.profileEnabled = this.profileAssetsEnabled = this.profilePasswordEnabled = false;
+        this.am = 0;
+        this.previewPhoto = '';
+        this.previewLogo = '';
+        this.addForm.reset();
+        this.passwordForm.reset();
+      }
+    });
+  }
+
+  private authSubscription?: Subscription;
+  ngOnDestroy(): void { this.authSubscription?.unsubscribe(); }
+
+  private loadCapabilities(): void {
+    this.service.getMutationCapabilities().subscribe({
+      next: (r: any) => {
+        this.profileEnabled = Number(r?.success) === 1 && r?.capabilities?.profile === true;
+        this.profileAssetsEnabled = Number(r?.success) === 1 && r?.capabilities?.profileAssets === true;
+        this.profilePasswordEnabled = Number(r?.success) === 1 && r?.capabilities?.profilePassword === true;
+      },
+      error: () => { this.profileEnabled = this.profileAssetsEnabled = this.profilePasswordEnabled = false; }
+    });
   }
 
   setCurrentDate(): void {
@@ -102,6 +133,7 @@ export class ParametreComponent implements OnInit {
   }
 
   uploadPhoto(event: any): void {
+    if (!this.apiAuthenticated || !this.profileAssetsEnabled) return;
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -118,6 +150,7 @@ export class ParametreComponent implements OnInit {
   }
 
   uploadLogo(event: any): void {
+    if (!this.apiAuthenticated || !this.profileAssetsEnabled) return;
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -137,62 +170,31 @@ export class ParametreComponent implements OnInit {
   }
 
   saveProfile(): void {
-    const data = {
-      id: this.addForm.value.id,
-      nom: this.addForm.value.nom,
-      prenom: this.addForm.value.prenom,
-      tel: this.addForm.value.tel,
-      email: this.addForm.value.email,
-      password: this.addForm.value.password
-    };
-
-    this.service.editadmin(data as any).subscribe({
+    if (!this.apiAuthenticated || !this.profileEnabled) return;
+    const data = { nom: this.addForm.value.nom, prenom: this.addForm.value.prenom, tel: this.addForm.value.tel, email: this.addForm.value.email };
+    this.service.editadmin(data).subscribe({
       next: () => {
-        if (this.selectedPhoto) {
-          this.service.adminPhotoUpload(this.selectedPhoto).subscribe({
-            next: () => this.loadAdmin(),
-            error: () => alert('Erreur upload photo.')
-          });
-        }
-
-        alert('Profil mis à jour avec succès.');
-        this.cdr.detectChanges();
+        if (!this.selectedPhoto) { alert('Profil enregistré.'); this.loadAdmin(); return; }
+        if (!this.profileAssetsEnabled) { alert('Profil enregistré, photo non envoyée : capacité indisponible.'); return; }
+        this.service.adminPhotoUpload(this.selectedPhoto).subscribe({
+          next: () => { this.selectedPhoto = null; alert('Profil et photo enregistrés.'); this.loadAdmin(); },
+          error: () => { alert('Profil enregistré, mais l’envoi de la photo a échoué.'); this.loadAdmin(); }
+        });
       },
-      error: () => alert('Erreur modification profil.')
+      error: (error: any) => alert(error?.error?.message || 'Échec de l’enregistrement du profil.')
     });
   }
-
   updatePassword(): void {
-    if (this.passwordForm.invalid) {
-      alert('Veuillez remplir tous les champs du mot de passe.');
-      return;
-    }
-
-    if (this.passwordForm.value.newPassword !== this.passwordForm.value.confirmPassword) {
-      alert('Le nouveau mot de passe et la confirmation ne correspondent pas.');
-      return;
-    }
-
-    const data = {
-      id: this.addForm.value.id,
-      nom: this.addForm.value.nom,
-      prenom: this.addForm.value.prenom,
-      tel: this.addForm.value.tel,
-      email: this.addForm.value.email,
-      password: this.passwordForm.value.newPassword
-    };
-
-    this.service.editadmin(data as any).subscribe({
-      next: () => {
-        alert('Mot de passe mis à jour avec succès.');
-        this.passwordForm.reset();
-        this.loadAdmin();
-      },
-      error: () => alert('Erreur modification mot de passe.')
+    if (!this.apiAuthenticated || !this.profilePasswordEnabled) return;
+    if (this.passwordForm.invalid) { alert('Veuillez remplir tous les champs du mot de passe.'); return; }
+    if (this.passwordForm.value.newPassword !== this.passwordForm.value.confirmPassword) { alert('Le nouveau mot de passe et la confirmation ne correspondent pas.'); return; }
+    this.service.changeAdminPassword(this.passwordForm.value.currentPassword, this.passwordForm.value.newPassword).subscribe({
+      next: () => { this.passwordForm.reset(); alert('Mot de passe modifié. Reconnectez-vous.'); },
+      error: (error: any) => alert(error?.error?.message || 'Échec du changement de mot de passe.')
     });
   }
-
   removeLogo(): void {
+    if (!this.apiAuthenticated || !this.profileAssetsEnabled) return;
     this.service.deleteLogo().subscribe({
       next: () => {
         this.previewLogo = '';

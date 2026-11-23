@@ -1,0 +1,36 @@
+<app-admin-layout title="Rapports" subtitle="Analyse des données autorisées">
+  <main class="report-page">
+    <app-ohb-banner eyebrow="ANALYSE & PILOTAGE" title="Rapports" description="Explorez les indicateurs autorisés par centre et période, avec une source clairement identifiée." image="assets/img/ohb3.png" icon="medical"></app-ohb-banner>
+    <header class="print-report-heading"><img src="assets/img/logo.png" alt="BorealForest"><div><h1>Rapport BorealForest</h1><p>{{tab}} · {{centre || 'Tous les centres'}} · {{dateRange().from || 'Toutes dates'}} – {{dateRange().to || 'aujourd’hui'}}</p></div></header>
+    <section class="report-toolbar" aria-label="Filtres et exports">
+      <label>Centre<select [(ngModel)]="centre" (ngModelChange)="applyFilters()"><option value="">Tous les centres</option><option>Tunis</option><option>Sousse</option><option>Sfax</option></select></label>
+      <label>Période<select [(ngModel)]="period" (ngModelChange)="applyFilters()"><option value="today">Aujourd’hui</option><option value="month">Mois en cours</option><option value="year">Année en cours</option><option value="all">Tout</option><option value="custom">Personnalisée</option></select></label>
+      <ng-container *ngIf="period === 'custom'"><label>Du<input type="date" [(ngModel)]="from"></label><label>Au<input type="date" [(ngModel)]="to"></label><button type="button" class="primary" (click)="applyFilters()">Appliquer</button></ng-container>
+      <span class="source-chip">{{sourceLabel}}</span>
+      <button type="button" class="primary" (click)="load()" [disabled]="loading">Générer le rapport</button>
+      <button type="button" (click)="exportCsv()" [disabled]="!data">Exporter CSV</button><button type="button" (click)="printPdf()" [disabled]="!data">PDF / Imprimer</button>
+    </section>
+    <nav class="report-tabs" aria-label="Types de rapport">
+      <button *ngFor="let item of tabs" type="button" [class.active]="tab === item.id" (click)="selectTab(item.id)">{{item.label}}</button>
+    </nav>
+    <p class="report-state" *ngIf="!isAuthenticated">Connectez-vous pour consulter les données protégées.</p>
+    <p class="report-state loading" *ngIf="loading && !data" role="status">Chargement du rapport…</p>
+    <div class="report-state error" *ngIf="error" role="alert">
+      <span>{{error}}</span>
+      <button type="button" class="retry-button" *ngIf="isAuthenticated" (click)="load()" [disabled]="loading">Réessayer</button>
+    </div>
+    <p class="report-state" *ngIf="chartError" role="status">{{chartError}}</p>
+    <ng-container *ngIf="data">
+      <p class="report-source">Source : {{data.source}} · {{data.centre}} · {{data.period.from || 'toutes dates'}} – {{data.period.to || 'aujourd’hui'}} · généré le {{data.generated_at | date:'dd/MM/yyyy HH:mm'}}</p>
+      <section class="metric-grid professional-kpis">
+        <article class="metric-card" *ngFor="let kpi of kpis"><span class="metric-label">{{kpi.label}}</span><strong>{{kpi.value}}</strong><small>{{kpi.note}}</small></article>
+      </section>
+      <section class="charts-grid">
+        <article class="report-card chart-card"><div class="chart-title"><div><span>ANALYSE VISUELLE</span><h2>{{tab === 'recettes' || tab === 'depenses' ? 'Évolution financière par mois' : tab === 'packs' ? 'Statut des packs' : tab === 'transfers' ? 'Types de virements' : 'Évolution des séances OHB'}}</h2></div></div><div class="chart-shell"><canvas #mainChart aria-label="Graphique principal du rapport"></canvas><p class="chart-empty" *ngIf="!data.charts">Aucune série disponible pour ces filtres.</p></div><p class="chart-note" *ngIf="tab === 'sessions' || tab === 'overview'">Séances validées : <b>{{data.metrics['validated_sessions']?.available ? 'disponibles' : 'Indisponibles dans la source historique'}}</b>. Les rendez-vous ne sont pas comptés comme séances réalisées.</p></article>
+        <article class="report-card chart-card"><div class="chart-title"><div><span>RÉPARTITION</span><h2>{{tab === 'billing' ? 'Factures par statut' : tab === 'recettes' ? 'Recettes par centre' : tab === 'depenses' ? 'Dépenses par centre' : 'Patients par centre'}}</h2></div></div><div class="chart-shell"><canvas #secondaryChart aria-label="Graphique de répartition"></canvas><p class="chart-empty" *ngIf="!data.metrics?.['patients_total']?.by_centre?.length && !data.metrics?.['factures']?.by_status?.length && !data.metrics?.['recettes']?.by_centre?.length && !data.metrics?.['depenses']?.by_centre?.length">Répartition indisponible.</p></div><p class="chart-note" *ngIf="tab === 'overview' || tab === 'patients'">Le total patients est calculé sans limite de pagination.</p></article>
+      </section>
+      <article class="report-card chart-card finance-overview-chart" *ngIf="tab === 'overview'"><div class="chart-title"><div><span>FINANCES HISTORIQUES</span><h2>Recettes et dépenses par mois</h2></div></div><div class="chart-shell"><canvas #financeChart aria-label="Recettes et dépenses mensuelles"></canvas><p class="chart-empty" *ngIf="!data.charts?.['finance_by_month']?.recette?.available && !data.charts?.['finance_by_month']?.depense?.available">Évolution financière indisponible.</p></div></article>
+      <section class="report-card recent-reports"><div class="chart-title"><div><span>EXPORT DU RAPPORT</span><h2>Rapport détaillé</h2></div><div class="report-actions"><button type="button" class="primary" (click)="load()">Générer le rapport</button><button type="button" (click)="exportCsv()">Exporter CSV</button><button type="button" (click)="printPdf()">PDF / Imprimer</button><button type="button" disabled title="La dépendance XLSX n’est pas installée dans ce workspace">XLSX indisponible</button></div></div><p>{{data.notice}}</p><p class="report-footnote">L’historique persistant des rapports n’est pas configuré ; les rapports ne sont pas présentés comme enregistrés.</p></section>
+    </ng-container>
+  </main>
+</app-admin-layout>

@@ -1,4 +1,4 @@
-:host {
+﻿:host {
   --navy: #1a3a8f;
   --blue: #1e48c5;
   --teal: #00b4d8;
@@ -131,7 +131,7 @@ a {
   isolation: isolate;
   background:
     linear-gradient(180deg, rgba(15, 48, 143, 0.36), rgba(7, 21, 53, 0.46)),
-    url("/assets/img/hero-bg.webp") center / cover no-repeat,
+    url("/assets/img/cover.jpg") center / cover no-repeat,
     var(--navy);
 }
 

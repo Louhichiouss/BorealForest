@@ -1,28 +1,74 @@
-<div class="packs-page">
-  <header class="packs-header">
-    <div><small>BOREALFOREST · SUIVI OHB</small><h1>Gestion des packs</h1><p>Suivi des séances attribuées, consommées et restantes par patient.</p></div>
-    <a routerLink="/patient">Patients</a>
-  </header>
-  <div class="packs-filters">
-    <input [(ngModel)]="search" (input)="applyFilters()" placeholder="Rechercher un patient, un pack ou une carte RFID" aria-label="Rechercher les packs">
-    <select [(ngModel)]="centre" (change)="applyFilters()" aria-label="Filtrer par centre">
-      <option value="">Tous les centres</option><option value="Tunis">Tunis</option><option value="Sousse">Sousse</option><option value="Sfax">Sfax</option>
-    </select>
-  </div>
-  <p class="packs-message" *ngIf="message">{{message}}</p>
-  <p class="packs-message" *ngIf="loading">Chargement…</p>
-  <div class="packs-table-wrap">
-    <table>
-      <thead><tr><th>Patient</th><th>Centre</th><th>Pack</th><th>Séances ajoutées</th><th>Effectuées</th><th>Restantes</th><th>Prix</th><th>Payé</th><th>Date de début</th><th>Statut</th><th>Action</th></tr></thead>
-      <tbody>
-        <tr *ngFor="let row of filtered">
-          <td>{{row.patient_name}}</td><td>{{row.centre || '—'}}</td><td>{{row.pack_name || (row.metadata_available ? 'Pack OHB' : 'Historique non détaillé')}}</td>
-          <td>{{row.sessions_added ?? '—'}}</td><td>{{row.done_sessions ?? '—'}}</td><td>{{row.remaining_sessions ?? '—'}}</td>
-          <td>{{row.pack_price ?? '—'}}</td><td>{{row.amount_paid ?? '—'}}</td><td>{{row.started_on || '—'}}</td><td>{{row.status}}</td>
-          <td><button type="button" (click)="renew(row)">Renouveler</button></td>
-        </tr>
-        <tr *ngIf="!loading && filtered.length === 0"><td colspan="11">Aucun pack correspondant.</td></tr>
-      </tbody>
-    </table>
-  </div>
-</div>
+<app-admin-layout title="Gestion des packs" subtitle="Suivi des forfaits et séances OHB">
+  <main class="bf-page-content packs-page">
+      <app-ohb-banner title="Gestion des packs" description="Suivi des séances attribuées, consommées et restantes par patient." image="assets/img/ohb3.png" icon="medical"><button banner-actions type="button" (click)="openAssignPack()" [disabled]="!apiAuthenticated || !packMutationsEnabled || !['admin','manager','medical'].includes(apiRole)">+ Attribuer un pack</button></app-ohb-banner>
+      <p class="packs-message" *ngIf="apiAuthenticated && !packMutationsEnabled" role="status">Les modifications des packs sont indisponibles pour le moment.</p>
+
+      <section class="bf-unified-filter-row" aria-label="Recherche et filtres des packs">
+        <label class="bf-unified-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input type="search" [(ngModel)]="search" (input)="applyFilters()" placeholder="Rechercher un patient, un pack ou une carte RFID" aria-label="Rechercher les packs"></label>
+        <select [(ngModel)]="centre" (ngModelChange)="onCenterFilterChange($event)" aria-label="Filtrer par centre"><option value="">Tous les centres</option><option value="Tunis">Tunis</option><option value="Sousse">Sousse</option><option value="Sfax">Sfax</option></select>
+        <div class="bf-period-controls" aria-label="Période des packs">
+          <button type="button" [class.active]="selectedPeriod === 'today'" (click)="setPeriod('today')">Aujourd'hui</button><button type="button" [class.active]="selectedPeriod === 'month'" (click)="setPeriod('month')">Mois en cours</button><button type="button" [class.active]="selectedPeriod === 'year'" (click)="setPeriod('year')">Année en cours</button><button type="button" [class.active]="selectedPeriod === 'all'" (click)="setPeriod('all')">Tout</button><button type="button" [class.active]="selectedPeriod === 'custom'" (click)="setPeriod('custom')">Personnalisé</button>
+        </div>
+        <ng-container *ngIf="showCustomDates"><input class="bf-unified-date" type="date" [(ngModel)]="customStart" aria-label="Date de d&#233;but"><input class="bf-unified-date" type="date" [(ngModel)]="customEnd" aria-label="Date de fin"><button class="bf-unified-apply" type="button" (click)="applyCustomPeriod()">Appliquer</button></ng-container>
+        <select [(ngModel)]="statusFilter" aria-label="Filtrer par statut" (ngModelChange)="applyFilters()"><option value="">Tous les statuts</option><option value="En cours">En cours</option><option value="Épuisé">Épuisé</option><option value="Expiré">Expiré</option><option value="Indisponible">Indisponible</option><option value="Historique">Historique</option></select>
+      </section>
+      <p class="packs-kpi-note">KPI filtr&#233;s par centre et p&#233;riode. Date de r&#233;f&#233;rence : d&#233;but du pack, puis premi&#232;re s&#233;ance pr&#233;vue en repli.</p>
+      <section class="packs-kpi-grid" aria-label="Indicateurs des packs">
+        <article class="packs-kpi blue"><app-kpi-icon name="patients"></app-kpi-icon><span>Patients avec packs documentés</span><strong>{{loading ? '…' : loadError ? '—' : patientsWithPacks}}</strong></article>
+        <article class="packs-kpi teal"><app-kpi-icon name="sessions"></app-kpi-icon><span>Packs actifs</span><strong>{{loading ? '…' : loadError ? '—' : activePacks}}</strong></article>
+        <article class="packs-kpi orange"><app-kpi-icon name="clock"></app-kpi-icon><span>Packs épuisés</span><strong>{{loading ? '…' : loadError ? '—' : exhaustedPacks}}</strong></article>
+        <article class="packs-kpi red"><app-kpi-icon name="clock"></app-kpi-icon><span>Packs expirés</span><strong>{{loading ? '…' : loadError ? '—' : expiredPacks}}</strong></article>
+        <article class="packs-kpi green"><app-kpi-icon name="check"></app-kpi-icon><span>Séances effectuées</span><strong>{{loading ? '…' : loadError ? '—' : sessionsDone === null ? 'Indisponible' : sessionsDone}}</strong></article>
+        <article class="packs-kpi blue"><app-kpi-icon name="sessions"></app-kpi-icon><span>Séances restantes</span><strong>{{loading ? '…' : loadError ? '—' : sessionsRemaining === null ? 'Indisponible' : sessionsRemaining}}</strong></article>
+      </section>
+
+      <p class="packs-message" *ngIf="!loading && !loadError && !packMetadataAvailable">Les compteurs historiques de séances ne permettent pas d'identifier un pack attribué. Aucun pack n'est comptabilisé sans historique documenté.</p>
+      <p class="packs-message error" *ngIf="loadError" role="alert">{{loadError}}</p>
+      <p class="packs-message" *ngIf="message" role="status">{{message}}</p>
+      <p class="packs-message" *ngIf="loading" role="status">Chargement des packs…</p>
+      <div class="packs-table-wrap">
+        <table><thead><tr><th>Patient</th><th>Centre</th><th>Pack</th><th>Séances ajoutées</th><th>Effectuées</th><th>Restantes</th><th>Prix</th><th>Payé</th><th>Date de début</th><th>Statut</th><th>Actions</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let row of filtered"><td>{{row.patient_name}}</td><td>{{row.centre || '—'}}</td><td>{{row.pack_name || (row.metadata_available ? 'Pack OHB' : 'Historique non détaillé')}}</td><td>{{row.sessions_added ?? 'Indisponible'}}</td><td>{{row.done_sessions ?? 'Indisponible'}}</td><td>{{row.remaining_sessions ?? 'Indisponible'}}</td><td>{{formatMoney(row.pack_price)}}</td><td>{{formatMoney(row.amount_paid)}}</td><td>{{row.started_on || 'Non renseigné'}}</td><td>{{row.status || 'Indisponible'}}</td><td class="packs-row-actions"><button type="button" (click)="openPayment(row)" [disabled]="!packPaymentMutationsEnabled || !['admin','finance'].includes(apiRole) || !row.pack_id || !row.metadata_available || row.pack_price === null || row.pack_price === undefined" title="Paiement partiel suspendu jusqu’à l’activation des écritures">Paiement</button><button type="button" (click)="renew(row)" [disabled]="!canRenew(row) || !packMutationsEnabled" title="Renouvellement suspendu jusqu’à l’activation des écritures">Renouveler</button></td></tr>
+            <tr *ngIf="!loading && !loadError && filtered.length === 0"><td colspan="11">Aucun pack correspondant.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="packs-modal-backdrop" *ngIf="showPaymentForm" (click)="closePayment()">
+        <section class="packs-modal payment-modal" role="dialog" aria-modal="true" aria-labelledby="payment-form-title" (click)="$event.stopPropagation()">
+          <header><div><h2 id="payment-form-title">Enregistrer un paiement de pack</h2><p>{{paymentPack?.patient_name}} · {{paymentPack?.pack_name || 'Pack OHB'}} · {{paymentPack?.centre}}</p></div><button type="button" aria-label="Fermer" (click)="closePayment()">×</button></header>
+          <form (ngSubmit)="savePayment()">
+            <p class="packs-message">Le serveur vérifie le solde, le centre, l’idempotence et écrit l’audit dans la même transaction.</p>
+            <div class="packs-form-grid"><label>Prix documenté<strong>{{formatMoney(paymentPack?.pack_price)}}</strong></label><label>Déjà payé confirmé<strong>{{formatMoney(paymentPack?.amount_paid)}}</strong></label><label>Montant reçu (TND)<input name="paymentAmount" type="number" min="0.001" step="0.001" [(ngModel)]="paymentDraft.amount" required></label><label>Moyen de paiement<input name="paymentMethod" type="text" maxlength="40" [(ngModel)]="paymentDraft.payment_method" placeholder="Optionnel"></label></div>
+            <p class="packs-message error" *ngIf="paymentError" role="alert">{{paymentError}}</p>
+            <footer><button type="button" (click)="closePayment()" [disabled]="paymentSubmitting">Annuler</button><button type="submit" [disabled]="paymentSubmitting || !packPaymentMutationsEnabled">{{paymentSubmitting ? 'Enregistrement…' : packPaymentMutationsEnabled ? 'Enregistrer le paiement' : 'Enregistrement indisponible'}}</button></footer>
+          </form>
+        </section>
+      </div>
+
+      <div class="packs-modal-backdrop" *ngIf="showPackForm" (click)="closePackForm()">
+        <section class="packs-modal" role="dialog" aria-modal="true" aria-labelledby="pack-form-title" (click)="$event.stopPropagation()">
+          <header><div><h2 id="pack-form-title">{{packMode === 'assign' ? 'Attribuer un pack OHB' : 'Renouveler le pack'}}</h2><p>Les compteurs historiques sont conservés et le nouveau pack est ajouté à l’historique.</p></div><button type="button" aria-label="Fermer" (click)="closePackForm()">×</button></header>
+          <form #packForm="ngForm" (ngSubmit)="submitPack()">
+            <p class="packs-message" role="status">Les informations du pack sont vérifiées avant leur enregistrement.</p>
+            <div class="packs-form-grid">
+              <label class="wide">Patient<select name="patient_id" [(ngModel)]="packDraft.patient_id" [disabled]="packMode === 'renew'" required><option value="">Sélectionner un patient</option><option *ngFor="let p of patients" [value]="p.P_id">{{p.P_prenom}} {{p.P_nom}} · {{p.P_region}}</option></select></label>
+              <div class="wide selected-pack-patient" *ngIf="selectedDraftPatient"><strong>{{selectedDraftPatient.P_prenom}} {{selectedDraftPatient.P_nom}}</strong><span>{{selectedDraftPatient.P_region}} · dossier #{{selectedDraftPatient.P_id}}</span></div>
+              <label>Nom du pack<input name="pack_name" [(ngModel)]="packDraft.pack_name" maxlength="120" placeholder="Optionnel"></label>
+              <label>Séances à ajouter<input name="sessions" type="number" min="1" max="1000" step="1" [(ngModel)]="packDraft.sessions" required></label>
+              <label>Prix du pack (TND)<input name="pack_price" type="number" min="0" step="0.001" [(ngModel)]="packDraft.pack_price"></label>
+              <label>Montant payé (TND)<input name="amount" type="number" min="0" step="0.001" [(ngModel)]="packDraft.amount"></label>
+              <label>Date de début<input name="started_on" type="date" [(ngModel)]="packDraft.started_on" required></label>
+              <label>Première séance prévue<input name="first_session_planned_at" type="datetime-local" [(ngModel)]="packDraft.first_session_planned_at"></label>
+              <label>Date de fin / validité<input name="valid_until" type="date" [(ngModel)]="packDraft.valid_until"></label>
+            </div>
+            <p class="packs-message error" *ngIf="packFormError" role="alert">{{packFormError}}</p>
+            <footer><button type="button" (click)="closePackForm()" [disabled]="packSubmitting">Fermer</button><button type="submit" [disabled]="packSubmitting || packForm.invalid || !packMutationsEnabled || (packPaymentRequiredForDraft && !packPaymentMutationsEnabled)">{{packSubmitting ? 'Enregistrement…' : packMutationsEnabled ? 'Enregistrer le pack' : 'Enregistrement indisponible'}}</button></footer>
+          </form>
+        </section>
+      </div>
+    </main>
+
+
+</app-admin-layout>

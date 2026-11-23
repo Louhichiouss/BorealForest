@@ -5,6 +5,9 @@ import { FormBuilder, Validators } from '@angular/forms';
 import { Chart, registerables } from 'chart.js';
 import { Router } from '@angular/router';
 import { OnDestroy } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { AdminCenterContextService } from '../shared/admin-center-context.service';
+import { AuthSessionStateService } from '../shared/auth-session-state.service';
 type PeriodFilter = 'today' | 'month' | 'year' | 'all' | 'custom';
 Chart.register(...registerables);
 @Component({
@@ -13,13 +16,25 @@ Chart.register(...registerables);
   styleUrls: ['./depense.component.css']
 })
 export class DepenseComponent implements OnInit, OnDestroy {
+  readonly historicalFinanceReadOnly = true;
+  financeLedgerAvailable = false;
+  financeLedgerWriteEnabled = false;
+  financeLedgerConfirmEnabled = false;
+  financeAttachmentsEnabled = false;
+  financeLedgerLoading = false;
+  financeLedgerSaving = false;
+  financeLedgerMessage = '';
+  depensesUnavailableMessage = '';
+  depensesAvailable = false;
+  depenseStatusAvailable = false;
+  depenseAmountsAvailable = false;
+  apiAuthenticated = false;
     depenses: any[] = [];
   filteredDepenses: any[] = [];
 typeChart: any;
   logo = '';
 photo = '';
 
-  am = 0;
   searchText = '';
   centerFilter = '';
   typeFilter = '';
@@ -54,38 +69,83 @@ constructor(
   private appcomponent: AppComponent,
   private service: ServiceService,
   private fb: FormBuilder,
-  private router: Router
+  private router: Router,
+  private centerContext: AdminCenterContextService,
+  private authState: AuthSessionStateService
 ) {}
+  private centerSubscription?: Subscription;
+  private authSubscription?: Subscription;
+  onApiAuthenticated(): void { this.loadDepenses(); }
+  onApiLoggedOut(): void { this.apiAuthenticated = false; this.financeLedgerAvailable = false; this.financeLedgerWriteEnabled = false; this.financeLedgerConfirmEnabled = false; this.financeAttachmentsEnabled = false; this.financeLedgerLoading = false; this.financeLedgerSaving = false; this.depensesAvailable = false; this.depenseStatusAvailable = false; this.depenseAmountsAvailable = false; this.depenses = []; this.filteredDepenses = []; this.showFormModal = false; this.showDetailsModal = false; }
   ngOnInit(): void {
-  this.appcomponent.hideHeaderAndFooter = true;
-
-  this.loadAdmin();
-  this.loadNotifications();
-  this.loadDepenses();
+  this.centerSubscription = this.centerContext.selectedCentre$.subscribe(center => { this.centerFilter = center; this.applyFilters(); });
+  this.authSubscription = this.authState.user$.subscribe(user => {
+    if (user) { this.apiAuthenticated = true; this.loadAdmin(); this.loadMutationCapabilities(); this.loadDepenses(); }
+    else this.onApiLoggedOut();
+  });
 
   this.selectedPeriod = 'month';
 }
 
-  loadNotifications(): void {
-    this.service.getpinterface().subscribe((result: any) => {
-      const rows = result?.data || result || [];
-      this.am = rows.length || 0;
-    });
-  }
-
 loadDepenses(): void {
-  this.service.getdepense().subscribe((result: any) => {
+  this.service.getdepense().subscribe({ next: (result: any) => {
     const rows = result?.data || result || [];
+    this.depensesAvailable = Number(result?.success) === 1 && Array.isArray(rows);
+    this.depenseAmountsAvailable = Number(result?.success) === 1 && Array.isArray(rows) && rows.every((d: any) => this.hasAmount(d.depense ?? d.Depense ?? d.amount ?? d.montant));
+    this.depenseStatusAvailable = Array.isArray(result?.columns) && result.columns.includes('statut');
+    this.depensesUnavailableMessage = this.depensesAvailable ? '' : String(result?.message || 'Données historiques indisponibles.');
 
     this.depenses = rows.map((d: any) => this.normalizeDepense(d));
+    this.applyFilters();
+    this.loadFinanceLedger();
 
     this.applyFilters();
 
     setTimeout(() => {
       this.renderTypeChart();
     }, 100);
+  }, error: (error: any) => { this.depensesAvailable = false; this.depenseAmountsAvailable = false; this.depenseStatusAvailable = false; this.depenses = []; this.filteredDepenses = []; this.depensesUnavailableMessage = `Lecture des dépenses impossible (HTTP ${error?.status || 'inconnu'}).`; } });
+}
+
+private loadMutationCapabilities(): void {
+  this.service.getMutationCapabilities().subscribe({
+    next: (response: any) => {
+      this.financeLedgerWriteEnabled = response?.success === 1 && response?.capabilities?.financeLedger === true;
+      this.financeLedgerConfirmEnabled = response?.success === 1 && response?.capabilities?.financeLedgerConfirm === true;
+      this.financeAttachmentsEnabled = response?.success === 1 && response?.capabilities?.financeAttachments === true;
+    },
+    error: () => { this.financeLedgerWriteEnabled = false; this.financeLedgerConfirmEnabled = false; this.financeAttachmentsEnabled = false; }
   });
 }
+
+private loadFinanceLedger(): void {
+  if (!this.apiAuthenticated) return;
+  this.financeLedgerLoading = true;
+  this.service.getFinanceLedger('expense').subscribe({
+    next: (response: any) => {
+      this.financeLedgerAvailable = response?.success === 1 && response?.available === true;
+      const rows = Array.isArray(response?.data) ? response.data.map((entry: any) => this.normalizeLedgerExpense(entry)) : [];
+      this.depenses = [...this.depenses.filter((row: any) => row.source !== 'ledger'), ...rows];
+      this.financeLedgerMessage = this.financeLedgerAvailable ? '' : 'Le registre des nouvelles écritures n’est pas disponible.';
+      this.applyFilters();
+    },
+    error: (error: any) => { this.financeLedgerAvailable = false; this.financeLedgerLoading = false; this.financeLedgerMessage = `Registre financier indisponible (HTTP ${error?.status || 'inconnu'}).`; },
+    complete: () => { this.financeLedgerLoading = false; }
+  });
+}
+
+private normalizeLedgerExpense(entry: any): any {
+  const status = String(entry?.status || 'pending');
+  const date = String(entry?.effective_at || '').slice(0, 10);
+  return { ...entry, source: 'ledger', ledgerId: Number(entry.id), id: `ledger-${entry.id}`, num: entry.reference || `REG-DEP-${entry.id}`,
+    amount: this.toNumber(entry.amount), depense: this.toNumber(entry.amount), amountAvailable: true, date, jour: this.getFrenchDay(date),
+    region: entry.centre, type: entry.category || 'Autre', fournisseur: entry.reference || entry.category || 'Non renseigné',
+    statut: status === 'confirmed' ? 'Payé' : status === 'reversed' ? 'Annulé' : 'En attente', ledgerStatus: status,
+    description: entry.description || entry.category || '—', scan: entry.attachment_name || '—', attachmentId: entry.attachment_id ? Number(entry.attachment_id) : null };
+}
+
+private isCountable(row: any): boolean { return row?.source !== 'ledger' || row?.ledgerStatus === 'confirmed'; }
+private requestId(): string { return `ui-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`; }
 centers = ['Tunis', 'Sousse', 'Sfax'];
 
 expenseTypes = [
@@ -121,12 +181,15 @@ donutGradient(): string {
   return `conic-gradient(${parts.join(', ')})`;
 }
   normalizeDepense(d: any): any {
-    const amount = this.toNumber(d.depense ?? d.amount ?? 0);
+    const rawAmount = d.depense ?? d.Depense ?? d.amount ?? d.montant;
+    const amountAvailable = this.hasAmount(rawAmount);
+    const amount = amountAvailable ? this.toNumber(rawAmount) : 0;
     const description = d.description || '—';
 
     return {
       ...d,
       id: d.id,
+      amountAvailable,
       num: d.numero_facture || `EXP-${d.date ? String(d.date).slice(0, 4) : new Date().getFullYear()}-${String(d.id || '').padStart(3, '0')}`,
       amount,
       depense: amount,
@@ -134,9 +197,9 @@ donutGradient(): string {
       fournisseur: d.fournisseur || description,
       date: d.date || '',
       jour: d.jour || '',
-      region: d.region || 'Tunis',
-      type: d.type_depense || this.guessType(description),
-      statut: d.statut || 'Payé',
+      region: d.region || 'Non renseigné',
+      type: d.type_depense || 'Non renseigné',
+      statut: d.statut || 'Non renseigné',
       scan: d.fichier || '—'
     };
   }
@@ -147,49 +210,31 @@ donutGradient(): string {
   }
 
   saveDepense(): void {
-    if (this.depenseForm.invalid) {
-      alert('Veuillez remplir tous les champs obligatoires.');
-      return;
-    }
-
-    const saveData = (filePath: string | null = null) => {
-      const payload: any = {
-        id: this.depenseForm.value.id,
-        depense: this.depenseForm.value.depense,
-        description: this.depenseForm.value.description,
-        date: this.depenseForm.value.date,
-        jour: this.depenseForm.value.jour,
-        region: this.depenseForm.value.region,
-        fournisseur: this.depenseForm.value.fournisseur,
-        numero_facture: this.depenseForm.value.numero_facture,
-        type_depense: this.depenseForm.value.type,
-        statut: this.depenseForm.value.statut,
-        fichier: filePath || this.depenseForm.value.scan
-      };
-
-      const request = this.isEditMode
-        ? this.service.editdepense(payload)
-        : this.service.ajouterdepense(payload);
-
-      request.subscribe({
-        next: () => {
-          alert(this.isEditMode ? 'Dépense modifiée avec succès.' : 'Dépense ajoutée avec succès.');
-          this.selectedDepenseFile = null;
-          this.closeFormModal();
-          this.loadDepenses();
-        },
-        error: () => alert('Erreur sauvegarde dépense.')
-      });
-    };
-
-    if (this.selectedDepenseFile) {
-      this.service.uploadDepenseFile(this.selectedDepenseFile).subscribe((res: any) => {
-        if (res.success) saveData(res.path);
-        else alert(res.message || 'Upload failed');
-      });
-    } else {
-      saveData();
-    }
+    if (!this.apiAuthenticated || !this.financeLedgerWriteEnabled || !this.financeLedgerAvailable || this.financeLedgerSaving) return;
+    if (this.depenseForm.invalid) { alert('Veuillez remplir tous les champs obligatoires.'); return; }
+    if (this.selectedDepenseFile && !this.financeAttachmentsEnabled) { alert('Le registre des justificatifs n’est pas disponible.'); return; }
+    const value = this.depenseForm.getRawValue();
+    const payload: any = { amount: value.depense, date: value.date, centre: value.region, category: value.type, payment_method: 'Non renseigné', reference: value.numero_facture || value.fournisseur || '', description: value.description || '' };
+    this.financeLedgerSaving = true;
+    const reqId = this.requestId();
+    const request = this.isEditMode && this.selectedDepense?.source === 'ledger'
+      ? this.service.updateFinanceLedgerEntry(Number(this.selectedDepense.ledgerId), payload, reqId)
+      : this.service.createFinanceLedgerEntry({ ...payload, entry_type: 'expense', request_id: reqId });
+    request.subscribe({
+      next: (response: any) => {
+        if (response?.success !== 1) { alert('Dépense non enregistrée.'); return; }
+        const ledgerId = Number(response.id || (this.isEditMode ? this.selectedDepense?.ledgerId : 0));
+        if (this.selectedDepenseFile && ledgerId > 0) {
+          this.service.uploadDepenseFile(ledgerId, this.selectedDepenseFile).subscribe({
+            next: (upload: any) => { if (upload?.success !== 1) { alert('Écriture enregistrée, mais le justificatif n’a pas été confirmé.'); return; } this.financeLedgerSaving = false; alert('Dépense et justificatif enregistrés.'); this.closeFormModal(); this.loadFinanceLedger(); },
+            error: () => { this.financeLedgerSaving = false; alert('Écriture enregistrée, mais le justificatif a échoué.'); this.loadFinanceLedger(); }
+          });
+          return;
+        }
+        this.financeLedgerSaving = false; alert(this.isEditMode ? 'Écriture modifiée.' : 'Dépense en attente de confirmation.'); this.closeFormModal(); this.loadFinanceLedger();
+      },
+      error: () => { this.financeLedgerSaving = false; alert('Échec de l’enregistrement de la dépense.'); }
+    });
   }
 
   openAddModal(): void {
@@ -217,43 +262,40 @@ donutGradient(): string {
   }
 
   openEditModal(depense: any): void {
+    if (depense?.source !== 'ledger' || depense?.ledgerStatus !== 'pending' || !this.financeLedgerWriteEnabled) return;
     this.isEditMode = true;
     this.selectedDepense = depense;
     this.selectedDepenseFile = null;
-
-    this.depenseForm.patchValue({
-      id: depense.id,
-      depense: depense.amount,
-      description: depense.description,
-      date: depense.date,
-      jour: depense.jour,
-      region: depense.region,
-      type: depense.type,
-      statut: depense.statut,
-      scan: depense.scan,
-      fournisseur: depense.fournisseur,
-      numero_facture: depense.num
-    });
-
+    this.depenseForm.patchValue({ id: depense.id, depense: depense.amount, description: depense.description, date: depense.date, jour: depense.jour, region: depense.region, type: depense.type, statut: depense.statut, scan: '', fournisseur: depense.fournisseur, numero_facture: depense.num });
     this.showFormModal = true;
   }
 
   deleteDepense(depense: any): void {
-    if (!confirm('Voulez-vous vraiment supprimer cette dépense ?')) return;
-
-    this.service.Deletedepense(depense.id).subscribe({
-      next: () => {
-        this.depenses = this.depenses.filter((d: any) => d.id !== depense.id);
-        this.applyFilters();
-      },
-      error: () => alert('Suppression échouée.')
+    if (depense?.source !== 'ledger' || !this.financeLedgerWriteEnabled || !confirm('Corriger cette ecriture par annulation ?')) return;
+    this.financeLedgerSaving = true;
+    this.service.reverseFinanceLedgerEntry(Number(depense.ledgerId), this.requestId()).subscribe({
+      next: (response: any) => { if (response?.success !== 1) { alert('Echec de la correction.'); return; } this.loadFinanceLedger(); },
+      error: () => { this.financeLedgerSaving = false; alert('Echec de la correction de cette ecriture.'); },
+      complete: () => { this.financeLedgerSaving = false; }
     });
   }
 
+  confirmDepense(depense: any): void {
+    if (depense?.source !== 'ledger' || depense.ledgerStatus !== 'pending' || !this.financeLedgerConfirmEnabled) return;
+    this.financeLedgerSaving = true;
+    this.service.confirmFinanceLedgerEntry(Number(depense.ledgerId), this.requestId()).subscribe({
+      next: (response: any) => { if (response?.success !== 1) { alert('Echec de la confirmation.'); return; } this.loadFinanceLedger(); },
+      error: () => { this.financeLedgerSaving = false; alert('Echec de la confirmation de cette depense.'); },
+      complete: () => { this.financeLedgerSaving = false; }
+    });
+  }
   downloadScan(dep: any): void {
+    if (dep?.source === 'ledger' && dep?.attachmentId) { this.service.downloadFinanceAttachment(Number(dep.attachmentId)).subscribe({ next: blob => { const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download=String(dep.scan || 'justificatif'); link.click(); URL.revokeObjectURL(url); }, error: () => alert('Téléchargement du justificatif impossible.') }); return; }
+    if (dep?.source !== 'ledger') return;
     if (!dep.scan || dep.scan === '—') return;
     const filename = String(dep.scan).split('/').pop();
-    window.open('https://server.oxyboreal.com/api/downloadDepenseFile.php?file=' + filename, '_blank');
+    if (!filename) return;
+    window.open(this.service.baseUrl + 'api/downloadDepenseFile.php?file=' + encodeURIComponent(filename), '_blank', 'noopener');
   }
 
   openDetailsModal(depense: any): void {
@@ -347,9 +389,22 @@ donutGradient(): string {
     return Number.isFinite(n) ? n : 0;
   }
 
-  formatMoney(value: any): string {
-    return this.toNumber(value).toFixed(3);
+  hasAmount(value: any): boolean {
+    if (value === null || value === undefined || String(value).trim() === '') return false;
+    const normalized = String(value).replace(',', '.').replace(/[^\d.-]/g, '');
+    return normalized !== '' && Number.isFinite(Number(normalized));
   }
+
+  formatRecordMoney(value: any): string {
+    return this.hasAmount(value) ? `${this.formatMoney(value)} DT` : 'Indisponible';
+  }
+
+  formatMoney(value: any): string {
+    return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(this.toNumber(value));
+  }
+
+  formatAvailableMoney(value: any, available: boolean = this.depensesAvailable): string { return available ? `${this.formatMoney(value)} DT` : 'Indisponible'; }
+  formatAvailableStatusMoney(value: any): string { return !this.depensesAvailable ? 'Indisponible' : this.depenseStatusAvailable ? this.formatAvailableMoney(value) : 'Non renseigné'; }
 
   formatHeaderDate(): string {
     return new Date().toLocaleDateString('fr-FR', {
@@ -367,15 +422,15 @@ donutGradient(): string {
   }
 
   totalByCenter(center: string): number {
-    return this.filteredDepenses.filter((d: any) => d.region === center).reduce((sum, d) => sum + this.toNumber(d.amount), 0);
+    return this.filteredDepenses.filter((d: any) => d.region === center && this.isCountable(d)).reduce((sum, d) => sum + this.toNumber(d.amount), 0);
   }
 
   get totalDepenses(): number {
-    return this.filteredDepenses.reduce((sum, d) => sum + this.toNumber(d.amount), 0);
+    return this.filteredDepenses.filter((d: any) => this.isCountable(d)).reduce((sum, d) => sum + this.toNumber(d.amount), 0);
   }
 
   totalByType(type: string): number {
-    return this.filteredDepenses.filter((d: any) => d.type === type).reduce((sum, d) => sum + this.toNumber(d.amount), 0);
+    return this.filteredDepenses.filter((d: any) => d.type === type && this.isCountable(d)).reduce((sum, d) => sum + this.toNumber(d.amount), 0);
   }
 
 centerBarHeight(center: string): number {
@@ -415,7 +470,7 @@ centerBarHeight(center: string): number {
 totalByCenterAndStatus(center: string, statut: string): number {
   return this.filteredDepenses
     .filter((d: any) =>
-      d.region === center &&
+      d.region === center && this.isCountable(d) &&
       String(d.statut || '').trim() === statut
     )
     .reduce((sum, d) => sum + this.toNumber(d.amount), 0);
@@ -449,6 +504,7 @@ hideChartTooltip(): void {
 monthlyExpense(center: string, monthIndex: number): number {
   return this.filteredDepenses
     .filter((d: any) => {
+      if (!this.isCountable(d)) return false;
       const date = new Date(d.date);
       return d.region === center && date.getMonth() === monthIndex;
     })
@@ -480,10 +536,8 @@ loadAdmin(): void {
       this.logo = admin.logo || '';
       this.photo = admin.img || '';
 
-      console.log('FACTURE LOGO:', this.logo);
-      console.log('FACTURE PHOTO:', this.photo);
     },
-    error: (err) => console.log(err)
+    error: () => { this.logo = ''; this.photo = ''; }
   });
 }
 
@@ -544,8 +598,10 @@ ngOnDestroy(): void {
 
   this.showFormModal = false;
   this.showDetailsModal = false;
-
-  this.appcomponent.hideHeaderAndFooter = false;
+  this.centerSubscription?.unsubscribe();
+  this.authSubscription?.unsubscribe();
 }
+
+onCenterFilterChange(value: string): void { this.centerFilter = this.centerContext.setSelectedCentre(value); this.applyFilters(); }
 }
 

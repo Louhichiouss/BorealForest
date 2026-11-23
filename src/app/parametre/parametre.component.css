@@ -113,3 +113,6 @@ a { text-decoration: none; }
   max-height: 76px;
   object-fit: contain;
 }
+
+.settings-secure-fields{min-width:0;margin:0;padding:0;border:0}.settings-secure-fields:disabled{opacity:.72}
+

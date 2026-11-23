@@ -2,19 +2,22 @@ import {
   Component,
   ElementRef,
   OnInit,
+  OnDestroy,
   ViewChild,
   AfterViewInit
 } from '@angular/core';
+import { Subscription } from 'rxjs';
 
 import { AppComponent } from '../app.component';
 import { ServiceService } from '../model/service.service';
+import { AuthSessionStateService } from '../shared/auth-session-state.service';
 
 @Component({
   selector: 'app-rfid',
   templateUrl: './rfid.component.html',
   styleUrls: ['./rfid.component.css']
 })
-export class RfidComponent implements OnInit, AfterViewInit {
+export class RfidComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private activeValidationRequestId: string | null = null;
   private activeRenewRequestId: string | null = null;
@@ -64,16 +67,36 @@ export class RfidComponent implements OnInit, AfterViewInit {
   logo = '';
   photo = '';
   mobileMenuOpen = false;
+  apiAuthenticated = false;
+  rfidMutationsEnabled = false;
   todayDate = new Date();
 
   constructor(
     private appComponent: AppComponent,
-    private service: ServiceService
+    private service: ServiceService,
+    private authState: AuthSessionStateService
   ) {}
 
+  private authSubscription?: Subscription;
+
   ngOnInit(): void {
-    this.appComponent.hideHeaderAndFooter = true;
-    this.loadAdmin();
+    this.authSubscription = this.authState.user$.subscribe(user => {
+      if (user) { this.onApiAuthenticated(); this.loadMutationCapabilities(); }
+      else this.onApiLoggedOut();
+    });
+  }
+
+  ngOnDestroy(): void { this.authSubscription?.unsubscribe(); }
+
+  onApiAuthenticated(): void { this.apiAuthenticated = true; }
+  onApiLoggedOut(): void { this.apiAuthenticated = false; this.rfidMutationsEnabled = false; this.patient = null; this.history = []; this.patientResults = []; this.selectedPatient = null; this.patientPopupOpen = false; this.renewPopupOpen = false; this.replacePopupOpen = false; this.associationPopupOpen = false; }
+
+  private loadMutationCapabilities(): void {
+    this.rfidMutationsEnabled = false;
+    this.service.getMutationCapabilities().subscribe({
+      next: (response: any) => { this.rfidMutationsEnabled = Number(response?.success) === 1 && response?.capabilities?.rfid === true; },
+      error: () => { this.rfidMutationsEnabled = false; }
+    });
   }
 
   ngAfterViewInit(): void {
@@ -167,6 +190,8 @@ export class RfidComponent implements OnInit, AfterViewInit {
   }
 
   scanCard(): void {
+
+    if (!this.apiAuthenticated) { this.errorMessage = 'Connectez-vous au service local avant de consulter ou valider une carte.'; return; }
 
     const cardUid = this.normalizeRfidUid(this.uid);
 
@@ -271,6 +296,11 @@ export class RfidComponent implements OnInit, AfterViewInit {
 
   openAssociationForUnknownCard(cardUid: string): void {
 
+    if (!this.rfidMutationsEnabled) {
+      this.errorMessage = 'Les écritures RFID sont suspendues jusqu’à validation de leur activation.';
+      return;
+    }
+
     this.unknownCardUid =
       this.normalizeRfidUid(cardUid);
 
@@ -357,6 +387,11 @@ export class RfidComponent implements OnInit, AfterViewInit {
   }
 
   associateCard(): void {
+
+    if (!this.rfidMutationsEnabled) {
+      this.errorMessage = 'Les écritures RFID sont suspendues jusqu’à validation de leur activation.';
+      return;
+    }
 
     if (
       !this.selectedPatient?.P_id ||
@@ -467,6 +502,11 @@ export class RfidComponent implements OnInit, AfterViewInit {
 
   validateSession(): void {
 
+    if (!this.rfidMutationsEnabled) {
+      this.errorMessage = 'La validation RFID est suspendue jusqu’à validation de son activation.';
+      return;
+    }
+
     if (!this.patient?.card_uid) {
       return;
     }
@@ -549,6 +589,11 @@ export class RfidComponent implements OnInit, AfterViewInit {
 
   openRenew(): void {
 
+    if (!this.rfidMutationsEnabled) {
+      this.errorMessage = 'Le renouvellement des packs est suspendu jusqu’à validation des écritures.';
+      return;
+    }
+
     this.renewSessions = 5;
     this.renewAmount = 0;
 
@@ -562,6 +607,11 @@ export class RfidComponent implements OnInit, AfterViewInit {
   }
 
   renewPack(): void {
+
+    if (!this.rfidMutationsEnabled) {
+      this.errorMessage = 'Le renouvellement des packs est suspendu jusqu’à validation des écritures.';
+      return;
+    }
 
     if (!this.patient?.card_uid) {
       return;
@@ -668,6 +718,11 @@ export class RfidComponent implements OnInit, AfterViewInit {
 
   openReplace(): void {
 
+    if (!this.rfidMutationsEnabled) {
+      this.errorMessage = 'La modification des cartes RFID est suspendue jusqu’à validation des écritures.';
+      return;
+    }
+
     if (!this.patient) {
       return;
     }
@@ -700,6 +755,11 @@ export class RfidComponent implements OnInit, AfterViewInit {
   }
 
   replaceCard(): void {
+
+    if (!this.rfidMutationsEnabled) {
+      this.errorMessage = 'La modification des cartes RFID est suspendue jusqu’à validation des écritures.';
+      return;
+    }
 
     if (!this.patient?.P_id) {
       return;
@@ -788,6 +848,11 @@ export class RfidComponent implements OnInit, AfterViewInit {
   // =========================================================
 
   disableCard(): void {
+
+    if (!this.rfidMutationsEnabled) {
+      this.errorMessage = 'La désactivation des cartes RFID est suspendue jusqu’à validation des écritures.';
+      return;
+    }
 
     if (!this.patient?.card_uid) {
       return;
