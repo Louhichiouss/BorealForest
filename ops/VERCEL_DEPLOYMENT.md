@@ -7,6 +7,10 @@ to Angular's `index.html`. API responses are explicitly marked private and
 non-cacheable. The Angular production API base remains the relative
 `/borealforest-api/`.
 
+For local sandbox CRUD, `npm run start:sandbox` proxies that same API prefix to
+the local guarded PHP router; see the PHP repo's `deploy/SANDBOX_CRUD.md` for
+the separate pinned database mode and synthetic-write gates.
+
 ## Vercel project settings
 
 - Root directory: repository root.
