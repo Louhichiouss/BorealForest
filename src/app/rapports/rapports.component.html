@@ -23,7 +23,7 @@
     <ng-container *ngIf="data">
       <p class="report-source">Source : {{data.source}} · {{data.centre}} · {{data.period.from || 'toutes dates'}} – {{data.period.to || 'aujourd’hui'}} · généré le {{data.generated_at | date:'dd/MM/yyyy HH:mm'}}</p>
       <section class="metric-grid professional-kpis">
-        <article class="metric-card" *ngFor="let kpi of kpis"><span class="metric-label">{{kpi.label}}</span><strong>{{kpi.value}}</strong><small>{{kpi.note}}</small></article>
+        <article class="metric-card" *ngFor="let kpi of kpis; trackBy: trackKpi"><span class="metric-label">{{kpi.label}}</span><strong>{{kpi.value}}</strong><small>{{kpi.note}}</small></article>
       </section>
       <section class="charts-grid">
         <article class="report-card chart-card"><div class="chart-title"><div><span>ANALYSE VISUELLE</span><h2>{{tab === 'recettes' || tab === 'depenses' ? 'Évolution financière par mois' : tab === 'packs' ? 'Statut des packs' : tab === 'transfers' ? 'Types de virements' : 'Évolution des séances OHB'}}</h2></div></div><div class="chart-shell"><canvas #mainChart aria-label="Graphique principal du rapport"></canvas><p class="chart-empty" *ngIf="!data.charts">Aucune série disponible pour ces filtres.</p></div><p class="chart-note" *ngIf="tab === 'sessions' || tab === 'overview'">Séances validées : <b>{{data.metrics['validated_sessions']?.available ? 'disponibles' : 'Indisponibles dans la source historique'}}</b>. Les rendez-vous ne sont pas comptés comme séances réalisées.</p></article>

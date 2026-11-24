@@ -76,6 +76,48 @@ describe('RapportsComponent', () => {
     expect(fixture.nativeElement.querySelector('.professional-kpis')?.textContent).toContain('455');
   });
 
+  it('renders a real-shaped successful report response without remaining frozen in loading', async () => {
+    const request = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
+    const payload = {
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres',
+      period: { from: '2026-11-01', to: '2026-11-24' }, generated_at: '2026-11-24T10:15:00+01:00',
+      metrics: {
+        patients: { available: true, count: 14, sum: null, by_centre: [{ centre: 'Tunis', row_count: 14, amount: null }] },
+        patients_total: { available: true, count: 455, sum: null, by_centre: [{ centre: 'Tunis', row_count: 300, amount: null }, { centre: 'Sousse', row_count: 155, amount: null }] },
+        events: { available: true, count: 3539, sum: null, by_centre: [], centre_attribution_available: true },
+        factures: { available: true, count: 5, sum: 250, by_centre: [{ centre: 'Tunis', row_count: 5, amount: 250 }], by_status: [{ label: 'payée', total: 5 }] },
+        recettes: { available: true, count: 398, sum: 5000, by_centre: [{ centre: 'Tunis', row_count: 398, amount: 5000 }] },
+        depenses: { available: true, count: 76, sum: 2000, by_centre: [{ centre: 'Tunis', row_count: 76, amount: 2000 }] },
+        finance_ledger: { available: true, receipts_confirmed: 250, expenses_confirmed: 80, pending_count: 2, reversed_count: 0, by_centre: [] },
+        validated_sessions: { available: false, count: null, sum: null, by_centre: [], reason: 'Registre indisponible.' }
+      },
+      charts: {
+        sessions_by_month: { available: true, validated_available: false, data: [{ period: '2026-11', appointments: 3539 }] },
+        validated_sessions_by_month: { available: false, data: [] },
+        finance_by_month: {
+          recette: { available: true, data: [{ period: '2026-11', amount: 5000 }] },
+          depense: { available: true, data: [{ period: '2026-11', amount: 2000 }] }
+        }
+      },
+      notice: null
+    };
+    request.flush(JSON.stringify(payload), { status: 200, statusText: 'OK' });
+
+    fixture.detectChanges();
+    expect(fixture.componentInstance.loading).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.report-state.loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.professional-kpis')?.textContent).toContain('455');
+    expect(fixture.nativeElement.querySelector('.recent-reports')?.textContent).toContain('Rapport détaillé');
+    const firstKpiCard = fixture.nativeElement.querySelector('.professional-kpis .metric-card');
+
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.loading).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.report-state.loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.professional-kpis')?.textContent).toContain('5 000,000 DT');
+    expect(fixture.nativeElement.querySelector('.professional-kpis .metric-card')).toBe(firstKpiCard);
+  });
+
   it('stops loading and shows a retryable error for an empty HTTP 200 body', () => {
     const request = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
     expect(request.request.responseType).toBe('text');

@@ -41,7 +41,7 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   private secondaryChart?: Chart<any, any, any>;
   private financeChart?: Chart<any, any, any>;
   private chartsNeedRender = false;
-  private chartRenderTimer?: ReturnType<typeof setTimeout>;
+  private chartRenderFrame?: number;
   private authSubscription?: Subscription;
   private centreSubscription?: Subscription;
   private requestSubscription?: Subscription;
@@ -49,6 +49,8 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   private chartsRegistered = false;
   private readonly requestTimeoutMs = 15000;
   private readonly maxReportResponseChars = 512 * 1024;
+  private readonly numberFormatter = new Intl.NumberFormat('fr-FR');
+  private readonly moneyFormatter = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
   constructor(private http: HttpClient, private api: ServiceService, private centreContext: AdminCenterContextService, private auth: AuthSessionStateService, private zone: NgZone, private changeDetector: ChangeDetectorRef) {}
 
@@ -82,19 +84,28 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.destroyCharts();
   }
   ngAfterViewChecked(): void {
-    if (!this.chartsNeedRender || this.chartRenderTimer !== undefined) return;
-    // Let Angular paint the KPI cards before Chart.js performs synchronous
-    // canvas work on the main thread.
+    if (!this.chartsNeedRender || this.chartRenderFrame !== undefined) return;
+    // Charts are optional during server rendering, where requestAnimationFrame
+    // is unavailable.
+    if (typeof requestAnimationFrame !== 'function') {
+      this.chartsNeedRender = false;
+      return;
+    }
     this.chartsNeedRender = false;
-    this.chartRenderTimer = setTimeout(() => {
-      this.chartRenderTimer = undefined;
-      if (!this.data) return;
-      try {
-        this.renderCharts();
-      } catch {
-        this.chartError = 'Les indicateurs sont chargés, mais un graphique n’a pas pu être affiché.';
-      }
-    }, 0);
+    // Two animation frames let the browser paint the completed report before
+    // Chart.js does synchronous canvas work on the main thread.
+    this.chartRenderFrame = requestAnimationFrame(() => {
+      this.chartRenderFrame = requestAnimationFrame(() => {
+        this.chartRenderFrame = undefined;
+        if (!this.data) return;
+        try {
+          this.renderCharts();
+        } catch {
+          this.chartError = 'Les indicateurs sont chargés, mais un graphique n’a pas pu être affiché.';
+          this.changeDetector.markForCheck();
+        }
+      });
+    });
   }
 
   selectTab(tab: ReportTab): void { if (tab === this.tab) return; this.tab = tab; this.load('tab selection'); }
@@ -245,9 +256,9 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   metric(name: string): ReportMetric | null { const value = this.data?.metrics?.[name]; return value && typeof value === 'object' ? value as ReportMetric : null; }
-  formatNumber(value: number | null | undefined): string { return value === null || value === undefined ? 'Indisponible' : new Intl.NumberFormat('fr-FR').format(value); }
+  formatNumber(value: number | null | undefined): string { return value === null || value === undefined ? 'Indisponible' : this.numberFormatter.format(value); }
   dateRange(): { from: string; to: string } { return this.periodRange(); }
-  formatMoney(value: number | null | undefined): string { return value === null || value === undefined ? 'Indisponible' : `${new Intl.NumberFormat('fr-FR',{minimumFractionDigits:3,maximumFractionDigits:3}).format(value)} DT`; }
+  formatMoney(value: number | null | undefined): string { return value === null || value === undefined ? 'Indisponible' : `${this.moneyFormatter.format(value)} DT`; }
   barWidth(value: number | null, metric: ReportMetric): number { const max = Math.max(...(metric.by_centre || []).map(x => Number(x.row_count) || 0), 1); return Math.max(2, Math.round((Number(value) || 0) / max * 100)); }
   exportCsv(): void {
     if (!this.data) return;
@@ -294,11 +305,12 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       {label:'Écritures financières en attente', value:ledger?.available ? this.formatNumber(ledger.pending_count) : 'Indisponible', note:'Non incluses dans les montants confirmés'}
     ];
   }
+  trackKpi(_index: number, kpi: { label: string }): string { return kpi.label; }
 
   private destroyCharts(): void {
-    if (this.chartRenderTimer !== undefined) {
-      clearTimeout(this.chartRenderTimer);
-      this.chartRenderTimer = undefined;
+    if (this.chartRenderFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.chartRenderFrame);
+      this.chartRenderFrame = undefined;
     }
     this.mainChart?.destroy(); this.secondaryChart?.destroy(); this.financeChart?.destroy();
     this.mainChart = undefined; this.secondaryChart = undefined; this.financeChart = undefined; this.chartsNeedRender = false;
