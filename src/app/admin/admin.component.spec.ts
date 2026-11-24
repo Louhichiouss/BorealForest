@@ -45,4 +45,31 @@ describe('AdminComponent', () => {
     component.moduleMetrics = { transfers: { available: true, confirmed_amounts: { incoming: 0 } } };
     expect(component.transferIncomingAmount()).toBe(component.formatMoney(0));
   });
+
+  it('keeps period appointment totals distinct from lifetime totals', () => {
+    component.eventMetrics = { available: true, count: 0, lifetime_available: true, lifetime_count: 3540 };
+    expect(component.totalAppointments).toBe(0);
+    expect(component.lifetimeAppointmentsLabel).toBe('3 540');
+
+    component.eventMetrics = { available: true, count: 0, lifetime_available: false, lifetime_count: null };
+    expect(component.lifetimeAppointmentsLabel).toBe('Indisponible');
+    component.eventMetrics = { available: false, count: null };
+    expect(component.totalAppointments).toBeNull();
+  });
+
+  it('shows historical legacy finance separately from selected-period and ledger amounts', () => {
+    component.financialMetrics = {
+      period: { recettes: 0, depenses: 0 },
+      historical: { available: true, recettes: 5590, depenses: 3735, recette_count: 399, depense_count: 76 },
+      finance_ledger: { available: true, period: { receipts_confirmed: 0, expenses_confirmed: 0 } }
+    };
+    expect(component.totalRecettes).toBe(0);
+    expect(component.historicalFinanceLabel('recettes')).toContain('5 590');
+    expect(component.historicalFinanceLabel('recettes')).toContain('399');
+    expect(component.historicalFinanceLabel('depenses')).toContain('3 735');
+    expect(component.historicalFinanceLabel('depenses')).toContain('76');
+
+    component.financialMetrics.historical.available = false;
+    expect(component.historicalFinanceLabel('recettes')).toBe('Indisponible');
+  });
 });

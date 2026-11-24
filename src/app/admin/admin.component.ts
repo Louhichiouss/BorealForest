@@ -35,7 +35,7 @@ export class AdminComponent implements OnInit, OnDestroy {
   recettes: any[] = [];
   depenses: any[] = [];
   events: any[] = [];
-  eventsAvailable = true;
+  eventsAvailable = false;
   eventStatusesAvailable = false;
   eventMetrics: any = null;
   todayEventMetrics: any = null;
@@ -149,7 +149,7 @@ for (let year = this.currentYear; year >= 2022; year--) {
           ? Number(res.marketing_alerts.count) : 0;
 
 this.am =
-  this.totalAppointments +
+  (this.totalAppointments ?? 0) +
   this.newPatientsCount +
   this.marketingAlertsCount +
   this.unpaidFacturesCount;
@@ -460,8 +460,15 @@ this.am =
     return this.patientsTotal;
   }
 
-  get totalAppointments(): number {
-    return this.eventMetrics?.available === true && this.eventMetrics?.count !== null ? Number(this.eventMetrics.count) : 0;
+  get totalAppointments(): number | null {
+    return this.eventMetrics?.available === true && this.eventMetrics?.count !== null && this.eventMetrics?.count !== undefined
+      ? Number(this.eventMetrics.count) : null;
+  }
+
+  get lifetimeAppointmentsLabel(): string {
+    return this.eventMetrics?.lifetime_available === true && this.eventMetrics?.lifetime_count != null
+      ? new Intl.NumberFormat('fr-FR').format(Number(this.eventMetrics.lifetime_count))
+      : 'Indisponible';
   }
 
   get totalRecettes(): number {
@@ -470,6 +477,14 @@ this.am =
 
   get totalDepenses(): number {
     return Number(this.financialMetrics?.period?.depenses ?? 0);
+  }
+
+  historicalFinanceLabel(kind: 'recettes' | 'depenses'): string {
+    const historical = this.financialMetrics?.historical;
+    if (historical?.available !== true) return 'Indisponible';
+    const amount = this.formatMoney(historical[kind]);
+    const count = Number(historical[kind === 'recettes' ? 'recette_count' : 'depense_count']);
+    return `${amount} DT · ${new Intl.NumberFormat('fr-FR').format(count)} lignes`;
   }
 
   get todayRevenue(): number {

@@ -62,31 +62,31 @@
 
         <a routerLink="/rendezvous" class="bf-kpi-card rdv">
           <app-kpi-icon class="bf-kpi-icon" name="calendar"></app-kpi-icon>
-          <div class="bf-kpi-label">RENDEZ-VOUS</div>
+          <div class="bf-kpi-label">RENDEZ-VOUS · PÉRIODE</div>
           <div class="bf-trend up">Events</div>
-          <div class="bf-kpi-value">{{ eventsAvailable ? totalAppointments : '—' }}</div>
+          <div class="bf-kpi-value">{{ eventsAvailable && totalAppointments !== null ? totalAppointments : 'Indisponible' }}</div>
           <div class="bf-kpi-sub">
-            <ng-container *ngIf="eventStatusesAvailable; else appointmentsUnavailable">{{ doneCount }} terminés · {{ cancelledCount }} annulés · {{ pendingCount }} en attente</ng-container>
-            <ng-template #appointmentsUnavailable>Attribution par centre indisponible</ng-template>
+            <ng-container *ngIf="eventStatusesAvailable; else appointmentsUnavailable">Tous statuts · cumul historique {{ lifetimeAppointmentsLabel }} · {{ doneCount }} terminés · {{ cancelledCount }} annulés · {{ pendingCount }} en attente</ng-container>
+            <ng-template #appointmentsUnavailable>Tous statuts · cumul historique {{ lifetimeAppointmentsLabel }} · statuts ou attribution par centre indisponibles</ng-template>
           </div>
           <div class="bf-kpi-link">→ Voir le calendrier</div>
         </a>
 
         <a routerLink="/recette" class="bf-kpi-card recettes">
           <app-kpi-icon class="bf-kpi-icon" name="money"></app-kpi-icon>
-          <div class="bf-kpi-label">RECETTES TOTALES</div>
+          <div class="bf-kpi-label">RECETTES · PÉRIODE</div>
           <div class="bf-trend up">Réel</div>
           <div class="bf-kpi-value">{{ formatDashboardMoney(totalRecettes) }}</div>
-          <div class="bf-kpi-sub">DT · selon filtre</div>
+          <div class="bf-kpi-sub">DT période sélectionnée · historique : {{ historicalFinanceLabel('recettes') }}</div>
           <div class="bf-kpi-link">→ Voir les recettes</div>
         </a>
 
         <a routerLink="/depense" class="bf-kpi-card depenses">
           <app-kpi-icon class="bf-kpi-icon" name="expense"></app-kpi-icon>
-          <div class="bf-kpi-label">DÉPENSES TOTALES</div>
+          <div class="bf-kpi-label">DÉPENSES · PÉRIODE</div>
           <div class="bf-trend down">Réel</div>
           <div class="bf-kpi-value">{{ formatDashboardMoney(totalDepenses) }}</div>
-          <div class="bf-kpi-sub">DT · selon filtre</div>
+          <div class="bf-kpi-sub">DT période sélectionnée · historique : {{ historicalFinanceLabel('depenses') }}</div>
           <div class="bf-kpi-link">→ Voir les dépenses</div>
         </a>
 
@@ -118,7 +118,7 @@
         </a>
         <a routerLink="/rfid" class="bf-kpi-card patients">
           <app-kpi-icon class="bf-kpi-icon" name="patients"></app-kpi-icon>
-          <div class="bf-kpi-label">CARTES RFID</div>
+          <div class="bf-kpi-label">CARTES RFID · INVENTAIRE ACTUEL</div>
           <div class="bf-kpi-value">{{ moduleCount('rfid_cards') }}</div>
           <div class="bf-kpi-sub">Actives {{ moduleCount('rfid_cards', 'active_count') }}</div>
         </a>
