@@ -8,7 +8,7 @@ import { AdminCenterContextService } from '../shared/admin-center-context.servic
 import { AuthSessionStateService } from '../shared/auth-session-state.service';
 
 type ReportTab = 'overview' | 'patients' | 'sessions' | 'billing' | 'recettes' | 'depenses' | 'packs' | 'rfid' | 'transfers' | 'custom';
-interface ReportMetric { available: boolean; count: number | null; sum: number | null; by_centre: Array<{ centre: string; row_count: number; amount: number | null }>; by_status?: Array<{label:string;total:number}>; reason?: string; notice?: string; }
+interface ReportMetric { available: boolean; count: number | null; sum: number | null; by_centre: Array<{ centre: string; row_count: number; amount: number | null }>; by_status?: Array<{label:string;total:number}>; status_available?: boolean; reason?: string; notice?: string; }
 interface ReportResponse { success: number; source: string; tab: string; centre: string; period: { from: string | null; to: string | null }; generated_at: string; metrics: Record<string, any>; charts?: Record<string, any>; notice?: string; }
 
 class ReportPayloadError extends Error {
@@ -259,6 +259,11 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   formatNumber(value: number | null | undefined): string { return value === null || value === undefined ? 'Indisponible' : this.numberFormatter.format(value); }
   dateRange(): { from: string; to: string } { return this.periodRange(); }
   formatMoney(value: number | null | undefined): string { return value === null || value === undefined ? 'Indisponible' : `${this.moneyFormatter.format(value)} DT`; }
+  appointmentStatusNote(metric: ReportMetric | null): string {
+    if (metric?.notice) return metric.notice;
+    if (!metric?.available || metric.status_available !== true) return 'Statuts indisponibles pour ce périmètre';
+    return metric.by_status?.length ? metric.by_status.map(item => `${item.label}: ${this.formatNumber(item.total)}`).join(' · ') : 'Aucun rendez-vous sur cette période';
+  }
   barWidth(value: number | null, metric: ReportMetric): number { const max = Math.max(...(metric.by_centre || []).map(x => Number(x.row_count) || 0), 1); return Math.max(2, Math.round((Number(value) || 0) / max * 100)); }
   exportCsv(): void {
     if (!this.data) return;
@@ -281,11 +286,13 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       return [{label:'Virements',value:m?.available?this.formatNumber(m.count):'Indisponible',note:m?.reason||'borealforest_historique · périmètre autorisé'}];
     }
     if (this.tab === 'rfid') {
-      const cards=this.metric('rfid_cards'); const history=this.metric('rfid_history');
+      const cards=this.metric('rfid_cards'); const periodCards=this.metric('rfid_cards_period'); const history=this.metric('rfid_history'); const periodHistory=this.metric('rfid_history_period');
       return [
-        {label:'Cartes RFID',value:cards?.available?this.formatNumber(cards.count):'Indisponible',note:'Sans identifiant de carte'},
-        {label:'Cartes actives',value:cards?.available?this.formatNumber((cards as any).active_count):'Indisponible',note:'État enregistré'},
-        {label:'Événements RFID',value:history?.available?this.formatNumber(history.count):'Indisponible',note:'Historique filtré'}
+        {label:'Cartes RFID enregistrées',value:cards?.available?this.formatNumber(cards.count):'Indisponible',note:'Stock actuel · tous historiques'},
+        {label:'Cartes actives',value:cards?.available?this.formatNumber((cards as any).active_count):'Indisponible',note:'État enregistré · tous historiques'},
+        {label:'Cartes attribuées sur la période',value:periodCards?.available?this.formatNumber(periodCards.count):'Indisponible',note:periodCards?.reason||'Date d’attribution · période sélectionnée'},
+        {label:'Événements RFID historiques',value:history?.available?this.formatNumber(history.count):'Indisponible',note:'Journal complet · tous historiques'},
+        {label:'Événements RFID sur la période',value:periodHistory?.available?this.formatNumber(periodHistory.count):'Indisponible',note:periodHistory?.reason||'created_at · période sélectionnée'}
       ];
     }
     if (this.tab === 'sessions') {
@@ -320,7 +327,7 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       const patients=this.metric('patients'); const events=this.metric('events');
       return [
         {label:'Nouveaux patients',value:patients?.available?this.formatNumber(patients.count):'Indisponible',note:'Période sélectionnée'},
-        {label:'Rendez-vous',value:events?.available?this.formatNumber(events.count):'Indisponible',note:events?.notice||'Historique'}
+        {label:'Rendez-vous',value:events?.available?this.formatNumber(events.count):'Indisponible',note:this.appointmentStatusNote(events)}
       ];
     }
     if (this.tab !== 'overview' && this.tab !== 'patients') return [];
@@ -328,7 +335,7 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     return [
       {label:'Patients au total', value:total?.available ? this.formatNumber(total.count) : 'Indisponible', note:'Tous les dossiers autorisés'},
       {label:'Nouveaux patients', value:patients?.available ? this.formatNumber(patients.count) : 'Indisponible', note:'Période sélectionnée'},
-      {label:'Rendez-vous', value:events?.available ? this.formatNumber(events.count) : 'Indisponible', note:events?.notice || 'Historique'},
+      {label:'Rendez-vous', value:events?.available ? this.formatNumber(events.count) : 'Indisponible', note:this.appointmentStatusNote(events)},
       {label:'Factures', value:invoices?.available ? this.formatNumber(invoices.count) : 'Indisponible', note:invoices?.sum === null ? 'Montant indisponible' : this.formatMoney(invoices?.sum)},
       {label:'Recettes', value:revenue?.available ? this.formatMoney(revenue.sum) : 'Indisponible', note:'Historique · lecture seule'},
       {label:'Dépenses', value:expenses?.available ? this.formatMoney(expenses.sum) : 'Indisponible', note:'Historique · lecture seule'},

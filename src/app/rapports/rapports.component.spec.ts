@@ -161,6 +161,19 @@ describe('RapportsComponent', () => {
     expect(fixture.componentInstance.data?.metrics['patients_total'].count).toBe(455);
   });
 
+  it('makes one request for a changed tab and no request when reselecting the active tab', () => {
+    const initial = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
+    initial.flush({ success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres', period: { from: null, to: null }, generated_at: new Date().toISOString(), metrics: {} });
+    fixture.componentInstance.selectTab('overview');
+    expect(httpTesting.match(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').length).toBe(0);
+
+    fixture.componentInstance.selectTab('billing');
+    const changedTab = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
+    expect(changedTab.request.params.get('tab')).toBe('billing');
+    expect(httpTesting.match(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').length).toBe(0);
+    changedTab.flush({ success: 1, source: 'users', tab: 'billing', centre: 'Tous les centres', period: { from: null, to: null }, generated_at: new Date().toISOString(), metrics: {} });
+  });
+
   it('maps billing, revenue and expense tabs only to their own response metrics', () => {
     const component = fixture.componentInstance;
     httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').flush({
@@ -232,6 +245,40 @@ describe('RapportsComponent', () => {
     } as any;
     component.tab = 'recettes';
     expect(component.hasActiveBreakdown).toBeFalse();
+  });
+
+  it('shows all-time RFID stock separately from period assignments', () => {
+    const component = fixture.componentInstance;
+    httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').flush({
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres', period: { from: null, to: null },
+      generated_at: new Date().toISOString(), metrics: {}
+    });
+    component.data = {
+      success: 1, source: 'users', tab: 'rfid', centre: 'Tous les centres',
+      period: { from: '2026-11-01', to: '2026-11-24' }, generated_at: new Date().toISOString(),
+      metrics: {
+        rfid_cards: { available: true, count: 9, active_count: 8, sum: null, by_centre: [] },
+        rfid_cards_period: { available: true, count: 5, sum: null, by_centre: [] },
+        rfid_history: { available: true, count: 56, sum: null, by_centre: [] },
+        rfid_history_period: { available: true, count: 14, sum: null, by_centre: [] }
+      }
+    } as any;
+    component.tab = 'rfid';
+    expect(component.kpis.map(kpi => kpi.value)).toEqual([
+      component.formatNumber(9), component.formatNumber(8), component.formatNumber(5), component.formatNumber(56), component.formatNumber(14)
+    ]);
+    expect(component.kpis[0].label).toContain('enregistrées');
+    expect(component.kpis[2].label).toContain('période');
+  });
+
+  it('shows appointment status counts only when the API confirms status availability', () => {
+    const component = fixture.componentInstance;
+    httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').flush({
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres', period: { from: null, to: null },
+      generated_at: new Date().toISOString(), metrics: {}
+    });
+    expect(component.appointmentStatusNote({ available: true, count: 4, sum: null, by_centre: [], status_available: true, by_status: [{ label: 'Completed', total: 2 }, { label: 'Confirmed', total: 2 }] })).toBe('Completed: 2 · Confirmed: 2');
+    expect(component.appointmentStatusNote({ available: true, count: 4, sum: null, by_centre: [], status_available: false })).toBe('Statuts indisponibles pour ce périmètre');
   });
 
   it('rejects oversized report responses before JSON parsing or chart rendering', () => {
