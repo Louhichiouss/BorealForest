@@ -161,6 +161,79 @@ describe('RapportsComponent', () => {
     expect(fixture.componentInstance.data?.metrics['patients_total'].count).toBe(455);
   });
 
+  it('maps billing, revenue and expense tabs only to their own response metrics', () => {
+    const component = fixture.componentInstance;
+    httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').flush({
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres', period: { from: null, to: null },
+      generated_at: new Date().toISOString(), metrics: {}
+    });
+    component.data = {
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres',
+      period: { from: null, to: null }, generated_at: new Date().toISOString(),
+      metrics: {
+        patients: { available: true, count: 455, sum: null, by_centre: [] },
+        patients_total: { available: true, count: 455, sum: null, by_centre: [] },
+        factures: { available: true, count: 1, sum: 1280, by_centre: [], by_status: [] },
+        invoice_payments: { available: true, count: 1, sum: 1280, by_centre: [] },
+        recettes: { available: true, count: 4, sum: 5590, by_centre: [] },
+        depenses: { available: true, count: 3, sum: 3735, by_centre: [] },
+        finance_ledger: { available: true, receipts_confirmed: 2400, expenses_confirmed: 1200, pending_count: 0, reversed_count: 0, by_centre: [] }
+      }
+    } as any;
+
+    component.tab = 'billing';
+    expect(component.kpis.map(kpi => kpi.label)).toEqual(['Factures', 'Paiements confirmés']);
+    expect(component.kpis[0].value).toContain('1');
+    expect(component.kpis[1].value).toContain('1');
+
+    component.tab = 'recettes';
+    expect(component.kpis.map(kpi => kpi.label)).toEqual(['Recettes historiques', 'Recettes confirmées']);
+    expect(component.kpis[0].value).toContain('5');
+    expect(component.kpis[1].value).toContain('2');
+
+    component.tab = 'depenses';
+    expect(component.kpis.map(kpi => kpi.label)).toEqual(['Dépenses historiques', 'Dépenses confirmées']);
+    expect(component.kpis[0].value).toContain('3');
+    expect(component.kpis[1].value).toContain('1');
+  });
+
+  it('keeps unavailable distinct from a real zero on tab KPIs', () => {
+    const component = fixture.componentInstance;
+    httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').flush({
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres', period: { from: null, to: null },
+      generated_at: new Date().toISOString(), metrics: {}
+    });
+    component.data = {
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres',
+      period: { from: null, to: null }, generated_at: new Date().toISOString(),
+      metrics: {
+        recettes: { available: false, count: null, sum: null, by_centre: [], reason: 'source missing' },
+        finance_ledger: { available: true, receipts_confirmed: 0, expenses_confirmed: 0, pending_count: 0, reversed_count: 0 }
+      }
+    } as any;
+    component.tab = 'recettes';
+    expect(component.kpis[0].value).toBe('Indisponible');
+    expect(component.kpis[1].value).toContain('0');
+  });
+
+  it('does not report a patient breakdown on a financial tab when the finance source is empty', () => {
+    const component = fixture.componentInstance;
+    httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').flush({
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres', period: { from: null, to: null },
+      generated_at: new Date().toISOString(), metrics: {}
+    });
+    component.data = {
+      success: 1, source: 'users', tab: 'recettes', centre: 'Tous les centres',
+      period: { from: null, to: null }, generated_at: new Date().toISOString(),
+      metrics: {
+        patients_total: { available: true, count: 455, sum: null, by_centre: [{ centre: 'Tunis', row_count: 455, amount: null }] },
+        recettes: { available: true, count: 0, sum: 0, by_centre: [] }
+      }
+    } as any;
+    component.tab = 'recettes';
+    expect(component.hasActiveBreakdown).toBeFalse();
+  });
+
   it('rejects oversized report responses before JSON parsing or chart rendering', () => {
     const request = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
     const oversizedBody = JSON.stringify({ success: 1, source: 'users', metrics: {} }) + ' '.repeat(512 * 1024);

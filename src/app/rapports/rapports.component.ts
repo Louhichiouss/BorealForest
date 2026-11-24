@@ -292,6 +292,38 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       const m=this.metric('validated_sessions');
       return [{label:'Séances OHB validées',value:m?.available?this.formatNumber(m.count):'Indisponible',note:m?.reason||'Registre de validation OHB'}];
     }
+    if (this.tab === 'billing') {
+      const invoices=this.metric('factures');
+      const payments=this.metric('invoice_payments');
+      return [
+        {label:'Factures',value:invoices?.available?this.formatNumber(invoices.count):'Indisponible',note:invoices?.sum===null?'Montant historique indisponible':this.formatMoney(invoices?.sum)},
+        {label:'Paiements confirmés',value:payments?.available?this.formatNumber(payments.count):'Indisponible',note:payments?.available?this.formatMoney(payments.sum):payments?.reason||'Registre des paiements de factures'}
+      ];
+    }
+    if (this.tab === 'recettes') {
+      const revenue=this.metric('recettes');
+      const ledger=this.metric('finance_ledger') as any;
+      return [
+        {label:'Recettes historiques',value:revenue?.available?this.formatMoney(revenue.sum):'Indisponible',note:revenue?.available?`${this.formatNumber(revenue.count)} enregistrements · lecture seule`:revenue?.reason||'Source recette indisponible'},
+        {label:'Recettes confirmées',value:ledger?.available?this.formatMoney(ledger.receipts_confirmed):'Indisponible',note:ledger?.available?'Registre financier confirmé · distinct de l’historique':'Registre financier indisponible'}
+      ];
+    }
+    if (this.tab === 'depenses') {
+      const expenses=this.metric('depenses');
+      const ledger=this.metric('finance_ledger') as any;
+      return [
+        {label:'Dépenses historiques',value:expenses?.available?this.formatMoney(expenses.sum):'Indisponible',note:expenses?.available?`${this.formatNumber(expenses.count)} enregistrements · lecture seule`:expenses?.reason||'Source depense indisponible'},
+        {label:'Dépenses confirmées',value:ledger?.available?this.formatMoney(ledger.expenses_confirmed):'Indisponible',note:ledger?.available?'Registre financier confirmé · distinct de l’historique':'Registre financier indisponible'}
+      ];
+    }
+    if (this.tab === 'custom') {
+      const patients=this.metric('patients'); const events=this.metric('events');
+      return [
+        {label:'Nouveaux patients',value:patients?.available?this.formatNumber(patients.count):'Indisponible',note:'Période sélectionnée'},
+        {label:'Rendez-vous',value:events?.available?this.formatNumber(events.count):'Indisponible',note:events?.notice||'Historique'}
+      ];
+    }
+    if (this.tab !== 'overview' && this.tab !== 'patients') return [];
     const patients = this.metric('patients'); const total = this.metric('patients_total'); const events = this.metric('events'); const invoices = this.metric('factures'); const revenue = this.metric('recettes'); const expenses = this.metric('depenses'); const ledger = this.metric('finance_ledger') as any;
     return [
       {label:'Patients au total', value:total?.available ? this.formatNumber(total.count) : 'Indisponible', note:'Tous les dossiers autorisés'},
@@ -306,6 +338,14 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     ];
   }
   trackKpi(_index: number, kpi: { label: string }): string { return kpi.label; }
+
+  get hasActiveBreakdown(): boolean {
+    const metric = this.tab === 'overview' || this.tab === 'patients' ? this.metric('patients_total')
+      : this.tab === 'billing' ? this.metric('factures')
+      : this.tab === 'recettes' ? this.metric('recettes')
+      : this.tab === 'depenses' ? this.metric('depenses') : null;
+    return !!(this.tab === 'billing' ? metric?.by_status?.length : metric?.by_centre?.length);
+  }
 
   private destroyCharts(): void {
     if (this.chartRenderFrame !== undefined && typeof cancelAnimationFrame === 'function') {
@@ -353,8 +393,13 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       const series=this.tab==='sessions'?charts.validated_sessions_by_month:charts.sessions_by_month;
       if(series?.available && series.data?.length) this.mainChart=new Chart(main,{type:'line',data:{labels:series.data.map((x:any)=>x.period),datasets:[{label:this.tab==='sessions'?'Séances OHB validées':'Rendez-vous enregistrés',data:series.data.map((x:any)=>Number(this.tab==='sessions'?x.sessions:x.appointments)||0),borderColor:'#168b96',backgroundColor:'#168b9622',tension:.3}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}},scales:{y:{beginAtZero:true}}}});
     }
-    const centres=this.tab==='billing'?(this.metric('factures')?.by_status||[]):(this.metric('patients_total')?.by_centre || this.metric('patients')?.by_centre || this.metric('recettes')?.by_centre || this.metric('depenses')?.by_centre || []);
-    if(secondary && centres.length) this.secondaryChart=new Chart(secondary,{type:'doughnut',data:{labels:centres.map((x:any)=>String(x.centre||x.label||'Centre non déterminé')),datasets:[{data:centres.map((x:any)=>Number(this.tab==='recettes'||this.tab==='depenses'?x.amount:(x.row_count??x.total))||0),backgroundColor:['#168b96','#407ca2','#e0a456','#9c83bd']}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}}}});
+    const centreMetric = this.tab==='overview' || this.tab==='patients' ? this.metric('patients_total')
+      : this.tab==='billing' ? this.metric('factures')
+      : this.tab==='recettes' ? this.metric('recettes')
+      : this.tab==='depenses' ? this.metric('depenses') : null;
+    const centres = this.tab==='billing' ? (centreMetric?.by_status || []) : (centreMetric?.by_centre || []);
+    const centreValuesAreAmounts = this.tab==='recettes' || this.tab==='depenses';
+    if(secondary && centres.length) this.secondaryChart=new Chart(secondary,{type:'doughnut',data:{labels:centres.map((x:any)=>String(x.centre||x.label||'Centre non déterminé')),datasets:[{data:centres.map((x:any)=>Number(centreValuesAreAmounts?x.amount:(x.row_count??x.total))||0),backgroundColor:['#168b96','#407ca2','#e0a456','#9c83bd']}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}}}});
     if(this.tab==='overview' && charts.finance_by_month){
       const canvas=this.financeChartCanvas?.nativeElement; const finance=charts.finance_by_month; const financeMap=new Map<string,{revenue:number;expense:number}>();
       (finance.recette?.data||[]).forEach((x:any)=>financeMap.set(x.period,{...(financeMap.get(x.period)||{revenue:0,expense:0}),revenue:Number(x.amount)||0}));
