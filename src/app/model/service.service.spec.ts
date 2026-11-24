@@ -110,6 +110,29 @@ describe('ServiceService', () => {
     request.flush({ success: 1, id: 5 });
   });
 
+  it('routes scoped clinical and finance writes through guarded APIs with CSRF and stable request IDs', () => {
+    (service as any).csrfToken = 'test-csrf-token';
+    service.createPatient({ P_nom: 'Synthetic', P_prenom: 'Sandbox' }).subscribe();
+    const patient = http.expectOne(service.baseUrl + 'api/patients.php');
+    expect(patient.request.method).toBe('POST');
+    expect(patient.request.withCredentials).toBeTrue();
+    expect(patient.request.headers.get('X-CSRF-Token')).toBe('test-csrf-token');
+    patient.flush({ success: 1, id: 900001 });
+
+    service.createFinanceLedgerEntry({ entry_type: 'receipt', centre: 'Tunis', amount: '10.000', date: '2026-11-24' }).subscribe();
+    const finance = http.expectOne(service.baseUrl + 'api/finance_ledger.php');
+    expect(finance.request.method).toBe('POST');
+    expect(finance.request.withCredentials).toBeTrue();
+    expect(finance.request.headers.get('X-CSRF-Token')).toBe('test-csrf-token');
+    expect(finance.request.body.action).toBe('create');
+    expect(finance.request.body.request_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(finance.request.headers.get('X-Request-ID')).toBe(finance.request.body.request_id);
+    finance.flush({ success: 1, id: 900002, status: 'pending' });
+
+    http.expectNone(service.baseUrl + 'insert5.php');
+    http.expectNone(service.baseUrl + 'insertRecette.php');
+  });
+
   it('sends password-only admin login with CSRF and publishes auth only after `me` confirms admin', () => {
     const mockPassword = 'unit-test-only-value';
     let result: any;
