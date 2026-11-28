@@ -249,7 +249,7 @@ console.log('Sessions:', this.formData.seancesFaites, this.formData.seancesPrevu
 
  return {
   id: e.id,
-  patient_id: e.patient_id || null,
+  patient_id: Number(e.patient_id) > 0 ? Number(e.patient_id) : null,
   crm_appointment_id: e.crm_appointment_id || null,
   text,
   patient: this.extractPatient(text),
@@ -262,7 +262,7 @@ console.log('Sessions:', this.formData.seancesFaites, this.formData.seancesPrevu
   time: this.extractTime(start),
   endTime: this.extractTime(end),
   duration: this.extractDuration(start, end),
-  status: this.colorToStatus(e.barColor || e.backColor),
+  status: e.status || this.colorToStatus(e.barColor || e.backColor),
   barColor: e.barColor || e.backColor || '#3c78d8'
 };
   }
@@ -493,16 +493,21 @@ colorToStatus(color: string): string {
 this.patientSuggestions = [];
 this.showPatientSuggestions = false;
 const patientName = String(ev.patient || this.extractPatient(String(ev.text || ''))).trim();
-this.formData = { ...ev, text: patientName, center: ev.center || this.extractCenter(String(ev.text || '')), originalStatus: ev.status, correctionReason: '' };
+const center = String(ev.center || this.extractCenter(String(ev.text || '')) || '');
+const patientId = Number(ev.patient_id) > 0 ? Number(ev.patient_id) : null;
+this.formData = { ...ev, patient_id: patientId, text: patientName, center, originalStatus: ev.status };
+// Keep the backend-linked patient selected when the form opens. This preserves
+// the real patient_id for an unchanged appointment without a forced re-search.
+this.selectedPatient = patientId ? { P_id: patientId, P_nom: patientName, P_prenom: '', P_region: center, P_tel: String(ev.phone || '') } : null;
 this.originalAppointment = {
-  patientId: Number(ev.patient_id) > 0 ? Number(ev.patient_id) : null,
+  patientId,
   patientName,
-  center: String(ev.center || this.extractCenter(String(ev.text || '')) || ''),
+  center,
   date: String(ev.date || ''),
   time: String(ev.time || ''),
   duration: this.durationMinutes(ev.duration),
   status: String(ev.status || 'Pending'),
-  correctionVersion: ev.correction_version === null || ev.correction_version === undefined ? null : Number(ev.correction_version)
+  correctionVersion: Number.isInteger(Number(ev.correction_version)) && Number(ev.correction_version) >= 0 ? Number(ev.correction_version) : 0
 };
     this.showModal = true;
   }
@@ -512,13 +517,14 @@ this.originalAppointment = {
   }
 
   canEditAppointment(ev: any): boolean {
-    return this.appointmentUpdateEnabled || (this.appointmentsCorrectEnabled && this.isEventHistoricalCorrection(ev));
+    return this.appointmentUpdateEnabled || this.appointmentsCorrectEnabled;
   }
 
   get needsAppointmentCorrection(): boolean {
     return !!this.isEditMode && !!this.originalAppointment
       && (['Completed', 'Cancelled'].includes(this.originalAppointment.status)
-        || (this.originalAppointment.correctionVersion !== null && this.originalAppointment.correctionVersion > 0));
+        || (this.originalAppointment.correctionVersion !== null && this.originalAppointment.correctionVersion > 0)
+        || (!this.appointmentUpdateEnabled && this.appointmentsCorrectEnabled));
   }
 
   get canSaveAppointment(): boolean {
@@ -578,17 +584,21 @@ extractPhone(text: string): string {
     const patientId = Number(this.selectedPatient?.P_id || this.formData.patient_id);
     const expectedVersion = this.originalAppointment?.correctionVersion;
     const center = String(this.formData.center || '');
-    const reason = String(this.formData.correctionReason || '').trim();
     const status = String(this.formData.status || '') as 'Pending' | 'Confirmed' | 'Completed' | 'Cancelled';
     if (!Number.isInteger(id) || id < 1 || !Number.isInteger(patientId) || patientId < 1
       || !['Tunis', 'Sousse', 'Sfax'].includes(center)
       || !['Pending', 'Confirmed', 'Completed', 'Cancelled'].includes(status)
-      || !Number.isInteger(expectedVersion) || Number(expectedVersion) < 0 || !reason) return null;
+      || !Number.isInteger(expectedVersion) || Number(expectedVersion) < 0) return null;
 
     const start = new Date(`${this.formData.date}T${this.formData.time}:00`);
     if (Number.isNaN(start.getTime())) return null;
     const end = new Date(start.getTime() + this.durationMinutes(this.formData.duration) * 60000);
-    return { id, patient_id: patientId, centre: center, start: this.sqlDateTime(start), end: this.sqlDateTime(end), status, reason, expected_version: Number(expectedVersion) };
+    return {
+      id, patient_id: patientId, centre: center,
+      start: this.sqlDateTime(start), end: this.sqlDateTime(end), status,
+      reason: 'Correction depuis le formulaire BorealForest',
+      expected_version: Number(expectedVersion)
+    };
   }
 
   private correctionRequestId(payload: Record<string, unknown>): string {
@@ -677,15 +687,9 @@ extractPhone(text: string): string {
         this.correctionUnavailable();
         return;
       }
-      const confirmed = await this.popup.confirm(
-        'Le backend va vérifier et régulariser le traitement et les compteurs liés à ce rendez-vous. Continuer ?',
-        'Confirmer la correction',
-        'Continuer'
-      );
-      if (!confirmed) return;
       const correction = this.appointmentCorrectionPayload();
       if (!correction) {
-        this.popup.notify('Sélectionnez le patient, vérifiez les champs et saisissez un motif de correction.', 'error', 'Correction incomplète');
+        this.popup.notify('Vérifiez le patient, le centre, la date, l’heure, la durée et le statut.', 'error', 'Champs invalides');
         return;
       }
       const requestId = this.correctionRequestId(correction);

@@ -184,9 +184,6 @@
       <p class="full appointment-correction-warning" *ngIf="needsAppointmentCorrection && !appointmentsCorrectEnabled">
         Ce rendez-vous a déjà été terminé, annulé ou corrigé. La capacité de correction sécurisée est indisponible ; aucun changement historique ne peut être enregistré.
       </p>
-      <label class="full correction-reason-field" *ngIf="needsAppointmentCorrection && appointmentsCorrectEnabled">Motif de correction
-        <input type="text" [(ngModel)]="formData.correctionReason" name="correctionReason" required maxlength="500" placeholder="Expliquez la correction apportée" />
-      </label>
       <label class="patient-search-wrap">Nom patient
   <input
     type="text"

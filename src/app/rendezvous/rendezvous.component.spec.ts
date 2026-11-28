@@ -61,7 +61,7 @@ describe('RendezvousComponent', () => {
     expect(time.disabled).toBeFalse();
     expect(duration.disabled).toBeFalse();
     expect(Array.from(status.options).map(option => option.textContent?.trim())).toEqual(['En attente', 'Confirmé', 'Terminé', 'Annulé']);
-    expect(form.textContent).toContain('correction sécurisée');
+    expect(form.textContent).not.toContain('correction sécurisée');
   });
 
   it('does not send an ordinary update for a completed appointment when patient or status is changed', async () => {
@@ -95,22 +95,24 @@ describe('RendezvousComponent', () => {
       center: 'Tunis', date: '2026-11-28', time: '10:00', duration: '80 minutes', status: 'Completed', correction_version: 2
     });
     component.formData.status = 'Pending';
-    component.formData.correctionReason = 'Correction demandée par le centre';
-    spyOn((component as any).popup, 'confirm').and.resolveTo(true);
+    const confirm = spyOn((component as any).popup, 'confirm').and.resolveTo(true);
     spyOn(component as any, 'loadEvents');
     const changed = spyOn((component as any).service, 'notifyPatientDataChanged');
     const correct = spyOn((component as any).service, 'correctAppointment').and.returnValue(of({ success: 1, message: 'Correction appliquée' }));
 
     expect(component.canEditAppointment({ status: 'Completed' })).toBeTrue();
     expect(component.needsAppointmentCorrection).toBeTrue();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('input[name="correctionReason"]')).toBeNull();
     await component.saveAppointment();
 
     expect(correct).toHaveBeenCalledTimes(1);
     const payload: any = correct.calls.mostRecent().args[0];
     expect(payload).toEqual(jasmine.objectContaining({
       id: 24, patient_id: 3, centre: 'Tunis', start: '2026-11-28 10:00:00', end: '2026-11-28 11:20:00',
-      status: 'Pending', reason: 'Correction demandée par le centre', expected_version: 2
+      status: 'Pending', reason: 'Correction depuis le formulaire BorealForest', expected_version: 2
     }));
+    expect(confirm).not.toHaveBeenCalled();
     expect(payload.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
     expect(changed).toHaveBeenCalled();
     expect(component.showModal).toBeFalse();
@@ -124,8 +126,7 @@ describe('RendezvousComponent', () => {
       center: 'Sousse', date: '2026-11-28', time: '11:00', duration: '60 minutes', status: 'Cancelled', correction_version: 1
     });
     component.formData.status = 'Pending';
-    component.formData.correctionReason = 'Rectification';
-    spyOn((component as any).popup, 'confirm').and.resolveTo(true);
+    const confirm = spyOn((component as any).popup, 'confirm').and.resolveTo(true);
     spyOn(component as any, 'loadEvents');
     const correct = spyOn((component as any).service, 'correctAppointment')
       .and.returnValues(throwError(() => ({ status: 503, error: { message: 'Indisponible' } })), of({ success: 1 }));
@@ -136,7 +137,33 @@ describe('RendezvousComponent', () => {
     await component.saveAppointment();
 
     expect(correct.calls.count()).toBe(2);
+    expect(confirm).not.toHaveBeenCalled();
     expect((correct.calls.mostRecent().args[0] as any).request_id).toBe(firstRequestId);
+    expect(component.showModal).toBeFalse();
+  });
+
+  it('keeps the linked patient id and sends a version-zero correction for a legacy appointment', async () => {
+    component.appointmentUpdateEnabled = false;
+    component.appointmentsCorrectEnabled = true;
+    const event = {
+      id: 26, patient_id: 17, patient: 'Nour Ben Ali', text: 'Tunis: Nour Ben Ali',
+      center: 'Tunis', date: '2025-03-15', time: '09:30', duration: '60 minutes', status: 'Pending'
+    };
+    component.openEditModal(event);
+    component.formData.time = '10:00';
+    expect(component.selectedPatient?.P_id).toBe(17);
+    expect(component.formData.patient_id).toBe(17);
+    expect(component.canEditAppointment(event)).toBeTrue();
+    const correct = spyOn((component as any).service, 'correctAppointment').and.returnValue(of({ success: 1 }));
+    spyOn(component as any, 'loadEvents');
+
+    await component.saveAppointment();
+
+    const payload: any = correct.calls.mostRecent().args[0];
+    expect(payload.patient_id).toBe(17);
+    expect(payload.expected_version).toBe(0);
+    expect(payload.reason).toBe('Correction depuis le formulaire BorealForest');
+    expect(payload.request_id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(component.showModal).toBeFalse();
   });
 
