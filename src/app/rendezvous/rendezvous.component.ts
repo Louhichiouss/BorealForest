@@ -170,7 +170,7 @@ getSessionProgress(ev: any): string {
         this.appointmentCreateEnabled = caps.appointmentsCreate === true;
         this.appointmentUpdateEnabled = caps.appointmentsUpdate === true;
         this.appointmentCancelEnabled = caps.appointmentsCancel === true;
-        this.appointmentsCorrectEnabled = caps.appointmentsCorrect === true;
+        this.appointmentsCorrectEnabled = this.isCapabilityEnabled(caps.appointmentsCorrect);
         this.sessionValidationEnabled = caps.sessionValidation === true;
         this.sessionCutoverEventId = this.sessionValidationEnabled ? Number(caps.sessionCutoverEventId) || 0 : 0;
       },
@@ -178,10 +178,13 @@ getSessionProgress(ev: any): string {
     });
   }
 
+  private isCapabilityEnabled(value: any): boolean { return value === true || value === 1 || value === '1'; }
+
 onPatientSearch(): void {
   const q = String(this.formData.text || '').trim();
 
   this.selectedPatient = null;
+  this.formData.patient_id = null;
 
   if (q.length < 2) {
     this.patientSuggestions = [];
@@ -191,7 +194,9 @@ onPatientSearch(): void {
 
   this.service.searchPatient(q).subscribe({
     next: (result: any) => {
-      this.patientSuggestions = result?.data || result || [];
+      this.patientSuggestions = Array.isArray(result?.data) ? result.data
+        : Array.isArray(result?.items) ? result.items
+          : Array.isArray(result) ? result : [];
       this.showPatientSuggestions = this.patientSuggestions.length > 0;
     },
     error: () => {
@@ -596,7 +601,7 @@ extractPhone(text: string): string {
     return {
       id, patient_id: patientId, centre: center,
       start: this.sqlDateTime(start), end: this.sqlDateTime(end), status,
-      reason: 'Correction depuis le formulaire BorealForest',
+      reason: 'Modification du rendez-vous',
       expected_version: Number(expectedVersion)
     };
   }
@@ -661,10 +666,6 @@ extractPhone(text: string): string {
         this.popup.notify('Sélectionnez le patient dans les résultats pour vérifier la cohérence avec son centre.', 'error', 'Patient à confirmer');
         return;
       }
-      if (this.selectedPatient && String(this.selectedPatient.P_region || 'Tunis') !== String(this.formData.center || '')) {
-        this.popup.notify('Le centre du rendez-vous doit correspondre au centre du patient sélectionné.', 'error', 'Centre incohérent');
-        return;
-      }
       if (!nameChanged && currentPatientId !== original.patientId && !this.selectedPatient) {
         this.popup.notify('Sélectionnez le patient dans les résultats pour confirmer le changement de dossier.', 'error', 'Patient à confirmer');
         return;
@@ -698,7 +699,8 @@ extractPhone(text: string): string {
         next: (result: any) => {
           this.appointmentSaving = false;
           if (Number(result?.success) !== 1 && result?.result !== 'OK') {
-            this.popup.notify(result?.message || 'Le backend a refusé la correction.', 'error', 'Correction refusée');
+            const status = Number(result?.http_status ?? result?.status) || 200;
+            this.popup.notify(`HTTP ${status} — ${result?.message || 'Le backend a refusé la correction.'}`, 'error', 'Correction refusée');
             return;
           }
           this.correctionRetry = null;
@@ -709,7 +711,7 @@ extractPhone(text: string): string {
         },
         error: (error: any) => {
           this.appointmentSaving = false;
-          this.popup.notify(error?.error?.message || `Correction impossible (HTTP ${error?.status || 'inconnu'}).`, 'error', 'Correction refusée');
+          this.popup.notify(this.appointmentCorrectionError(error), 'error', 'Correction refusée');
         }
       });
       return;
@@ -773,6 +775,18 @@ request.subscribe({
         this.popup.notify(error?.error?.message || 'Enregistrement impossible.', 'error', 'Erreur');
       }
     });
+  }
+
+  private appointmentCorrectionError(error: any): string {
+    const status = Number(error?.status) || 0;
+    let body = error?.error;
+    if (typeof body === 'string') {
+      try { body = JSON.parse(body); } catch { /* Keep the exact plain-text VPS response. */ }
+    }
+    const message = typeof body?.message === 'string' ? body.message
+      : typeof body === 'string' && body.trim() ? body
+        : typeof error?.message === 'string' ? error.message : 'Réponse du VPS sans message exploitable.';
+    return `HTTP ${status} — ${message}`;
   }
 
 async deleteAppointment(ev?: any): Promise<void> {

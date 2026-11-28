@@ -110,7 +110,7 @@ describe('RendezvousComponent', () => {
     const payload: any = correct.calls.mostRecent().args[0];
     expect(payload).toEqual(jasmine.objectContaining({
       id: 24, patient_id: 3, centre: 'Tunis', start: '2026-11-28 10:00:00', end: '2026-11-28 11:20:00',
-      status: 'Pending', reason: 'Correction depuis le formulaire BorealForest', expected_version: 2
+      status: 'Pending', reason: 'Modification du rendez-vous', expected_version: 2
     }));
     expect(confirm).not.toHaveBeenCalled();
     expect(payload.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
@@ -162,7 +162,7 @@ describe('RendezvousComponent', () => {
     const payload: any = correct.calls.mostRecent().args[0];
     expect(payload.patient_id).toBe(17);
     expect(payload.expected_version).toBe(0);
-    expect(payload.reason).toBe('Correction depuis le formulaire BorealForest');
+    expect(payload.reason).toBe('Modification du rendez-vous');
     expect(payload.request_id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(component.showModal).toBeFalse();
   });
