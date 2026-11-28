@@ -15,32 +15,41 @@ interface CashClosure {
   total_receipts?: number | string | null;
   cash_expenses?: number | string | null;
   total_expenses?: number | string | null;
-  expected_cash_balance?: number | string | null;
-  actual_cash_balance?: number | string | null;
-  cash_variance?: number | string | null;
+  actual_balance?: number | string | null;
+  expected_balance?: number | string | null;
+  difference?: number | string | null;
   status: 'draft' | 'validated' | string;
-  observations?: string | null;
+  notes?: string | null;
   correction_version?: number;
-}
-
-interface CashBreakdown {
-  cash?: number | string | null;
-  cheque?: number | string | null;
-  transfer?: number | string | null;
+  version?: number;
 }
 
 interface CashSummary {
   closure_date?: string;
   centre?: string;
-  receipts?: CashBreakdown;
-  expenses?: CashBreakdown;
-  physical_movements?: { cash_in?: number | string | null; cash_out?: number | string | null };
-  source_counts?: Record<string, number | null>;
   opening_balance?: number | string | null;
-  expected_cash_balance?: number | string | null;
-  actual_cash_balance?: number | string | null;
-  cash_variance?: number | string | null;
-  lines?: Array<{ label: string; payment_method?: string; amount: number | string | null; note?: string | null }>;
+  cash_receipts?: number | string | null;
+  cheque_receipts?: number | string | null;
+  transfer_receipts?: number | string | null;
+  card_receipts?: number | string | null;
+  unknown_receipts?: number | string | null;
+  cash_expenses?: number | string | null;
+  cheque_expenses?: number | string | null;
+  transfer_expenses?: number | string | null;
+  card_expenses?: number | string | null;
+  unknown_expenses?: number | string | null;
+  pending_receipts?: number | string | null;
+  pending_expenses?: number | string | null;
+  total_receipts?: number | string | null;
+  total_expenses?: number | string | null;
+  unknown_status_receipts?: number | string | null;
+  unknown_status_expenses?: number | string | null;
+  classification_complete?: boolean | null;
+  unclassified_count?: number | null;
+  cash_adjustments?: number | string | null;
+  expected_balance?: number | string | null;
+  responsible_user_id?: number | null;
+  closure?: CashClosure | null;
 }
 
 @Component({
@@ -54,9 +63,9 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     { key: 'opening_balance', label: "Solde d'ouverture", tone: 'blue', icon: 'safe' },
     { key: 'cash_receipts', label: 'Encaissements espèces', tone: 'teal', icon: 'cash-in' },
     { key: 'cash_expenses', label: 'Dépenses espèces', tone: 'orange', icon: 'cash-out' },
-    { key: 'expected_cash_balance', label: 'Solde attendu en caisse', tone: 'violet', icon: 'wallet' },
-    { key: 'actual_cash_balance', label: 'Solde réel en caisse', tone: 'green', icon: 'coins' },
-    { key: 'cash_variance', label: 'Écart de caisse', tone: 'red', icon: 'scale' }
+    { key: 'expected_balance', label: 'Solde attendu en caisse', tone: 'violet', icon: 'wallet' },
+    { key: 'actual_balance', label: 'Solde réel en caisse', tone: 'green', icon: 'coins' },
+    { key: 'difference', label: 'Écart de caisse', tone: 'red', icon: 'scale' }
   ];
 
   user: ApiSessionUser | null = null;
@@ -64,6 +73,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   loading = false;
   saving = false;
   unavailable = false;
+  summaryLoading = false;
   error = '';
   notice = '';
   closures: CashClosure[] = [];
@@ -129,19 +139,27 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   }
 
   get expectedForDraft(): number | null {
+    if (!this.classificationComplete) return null;
     const opening = this.numeric(this.formDraft.opening_balance);
-    const receipts = this.numeric(this.dailySummary?.receipts?.cash);
-    const expenses = this.numeric(this.dailySummary?.expenses?.cash);
-    const cashIn = this.numeric(this.dailySummary?.physical_movements?.cash_in);
-    const cashOut = this.numeric(this.dailySummary?.physical_movements?.cash_out);
-    if ([opening, receipts, expenses, cashIn, cashOut].some(value => value === null)) return null;
-    return opening! + receipts! - expenses! + cashIn! - cashOut!;
+    const receipts = this.numeric(this.dailySummary?.cash_receipts);
+    const expenses = this.numeric(this.dailySummary?.cash_expenses);
+    const adjustments = this.numeric(this.dailySummary?.cash_adjustments);
+    if ([opening, receipts, expenses, adjustments].some(value => value === null)) {
+      const summaryOpening = this.numeric(this.dailySummary?.opening_balance);
+      return opening !== null && opening === summaryOpening ? this.numeric(this.dailySummary?.expected_balance) : null;
+    }
+    // Display-only preview from VPS aggregates; POST payload sends no calculated totals.
+    return opening! + receipts! - expenses! + adjustments!;
   }
 
   get varianceForDraft(): number | null {
     const actual = this.numeric(this.formDraft.actual_cash_balance);
     const expected = this.expectedForDraft;
     return actual === null || expected === null ? null : actual - expected;
+  }
+
+  get classificationComplete(): boolean {
+    return this.dailySummary?.classification_complete === true && this.numeric(this.dailySummary?.unclassified_count) === 0;
   }
 
   load(): void {
@@ -152,7 +170,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     const filters: Record<string, string> = {};
     if (this.searchDate) filters['date'] = this.searchDate;
     if (this.centreFilter) filters['centre'] = this.centreFilter;
-    if (this.responsibleFilter) filters['responsible_id'] = this.responsibleFilter;
+    if (this.responsibleFilter) filters['responsible_user_id'] = this.responsibleFilter;
     if (this.statusFilter) filters['status'] = this.statusFilter;
 
     let pending = 3;
@@ -167,21 +185,23 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     });
     this.service.getCashClosureStats(filters).subscribe({
       next: response => {
-        if (Number(response?.success) === 1) this.stats = response?.stats || response?.data || null;
+        if (Number(response?.success) === 1) this.stats = response?.data || null;
         else { this.stats = null; if (!this.error) this.error = response?.message || 'Les indicateurs sont indisponibles.'; }
         done();
       },
       error: error => { this.stats = null; if (!this.error) this.error = this.errorMessage(error); this.unavailable = true; done(); }
     });
-    this.loadDailySummary(this.searchDate, this.centreFilter || this.defaultCentre());
+    this.loadDailySummary(this.searchDate, this.centreFilter);
   }
 
   loadDailySummary(date: string, centre: string): void {
-    if (!this.authenticated || !date || !centre) { this.dailySummary = null; return; }
     this.summarySubscription?.unsubscribe();
+    this.dailySummary = null;
+    if (!this.authenticated || !date || !centre) { this.summaryLoading = false; return; }
+    this.summaryLoading = true;
     this.summarySubscription = this.service.getCashClosureSummary({ date, centre }).subscribe({
-      next: response => this.dailySummary = Number(response?.success) === 1 ? (response?.data || null) : null,
-      error: () => this.dailySummary = null
+      next: response => { this.dailySummary = Number(response?.success) === 1 ? (response?.data || null) : null; this.summaryLoading = false; },
+      error: () => { this.dailySummary = null; this.summaryLoading = false; }
     });
   }
 
@@ -202,6 +222,8 @@ export class CashClosureComponent implements OnInit, OnDestroy {
 
   openCreate(): void {
     if (!this.authenticated || this.saving) return;
+    const existing = this.dailySummary?.closure;
+    if (existing) { this.openEdit(existing); return; }
     this.editing = null;
     this.formError = '';
     this.formDraft = {
@@ -221,8 +243,8 @@ export class CashClosureComponent implements OnInit, OnDestroy {
       centre: row.centre,
       closure_date: row.closure_date,
       opening_balance: row.opening_balance == null ? '' : String(row.opening_balance),
-      actual_cash_balance: row.actual_cash_balance == null ? '' : String(row.actual_cash_balance),
-      observations: row.observations || ''
+      actual_cash_balance: row.actual_balance == null ? '' : String(row.actual_balance),
+      observations: row.notes || ''
     };
     this.showForm = true;
     this.loadDailySummary(this.formDraft.closure_date, this.formDraft.centre);
@@ -236,20 +258,23 @@ export class CashClosureComponent implements OnInit, OnDestroy {
 
   private submit(targetStatus: 'draft' | 'validated'): void {
     if (this.saving || !this.authenticated) return;
+    if (!this.editing && this.dailySummary?.closure) {
+      this.formError = 'Une clôture existe déjà pour ce centre et cette journée. Ouvrez-la pour la corriger.';
+      return;
+    }
+    if (targetStatus === 'validated' && !this.classificationComplete) {
+      this.formError = 'La classification des opérations est incomplète. Corrigez les opérations non classées avant de valider la clôture.';
+      return;
+    }
     if (!this.formDraft.closure_date || !this.allowedCentres.includes(this.formDraft.centre)
       || this.numeric(this.formDraft.opening_balance) === null || this.numeric(this.formDraft.actual_cash_balance) === null) {
       this.formError = 'Renseignez le centre, la date, le solde d’ouverture et le montant réel compté.';
       return;
     }
-    if (this.editing && this.numeric(this.editing.correction_version) === null) {
+    if (this.editing && this.numeric(this.editing.correction_version ?? this.editing.version) === null) {
       this.formError = 'La version de cette clôture est absente. Actualisez l’historique avant de la modifier.';
       return;
     }
-    if (this.expectedForDraft === null || this.varianceForDraft === null) {
-      this.formError = 'Le résumé réel de caisse est indisponible pour cette journée. La clôture ne peut pas être enregistrée.';
-      return;
-    }
-
     this.saving = true;
     this.formError = '';
     this.notice = '';
@@ -259,22 +284,22 @@ export class CashClosureComponent implements OnInit, OnDestroy {
       centre: this.formDraft.centre,
       closure_date: this.formDraft.closure_date,
       opening_balance: this.numeric(this.formDraft.opening_balance),
-      actual_cash_balance: this.numeric(this.formDraft.actual_cash_balance),
-      observations: this.formDraft.observations.trim() || null,
+      actual_balance: this.numeric(this.formDraft.actual_cash_balance),
+      cash_adjustments: this.dailySummary?.cash_adjustments ?? null,
+      notes: this.formDraft.observations.trim() || null,
       request_id: this.requestId()
     };
     if (this.editing) {
       request['id'] = this.editing.id;
-      request['expected_version'] = this.editing.correction_version ?? null;
+      request['expected_version'] = this.editing.correction_version ?? this.editing.version ?? null;
     }
-    if (isCorrection) request['correction_reason'] = this.formDraft.observations.trim() || 'Correction de clôture';
 
     this.service.mutateCashClosure(request).subscribe({
       next: response => {
         if (Number(response?.success) !== 1) { this.saving = false; this.formError = response?.message || 'Enregistrement refusé par le serveur.'; return; }
         const result = response?.data || response;
         const id = Number(result?.id || response?.id || this.editing?.id);
-        if (targetStatus === 'validated' && response?.status !== 'validated' && result?.status !== 'validated') {
+        if (targetStatus === 'validated' && !isCorrection && response?.status !== 'validated' && result?.status !== 'validated') {
           if (!Number.isFinite(id) || id <= 0) { this.finishSave('La clôture a été enregistrée en brouillon. Son identifiant manque pour la validation.'); return; }
           const version = this.numeric(result?.correction_version ?? result?.version ?? this.editing?.correction_version);
           if (version === null) { this.finishSave('Le brouillon a été enregistré, mais sa version manque pour le valider. Actualisez l’historique puis validez-le.'); return; }
@@ -304,7 +329,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     this.selectedClosure = row;
     this.selectedDetails = null;
     this.detailsLoading = true;
-    this.service.getCashClosureSummary({ closure_id: String(row.id) }).subscribe({
+    this.service.getCashClosureSummary({ centre: row.centre, date: row.closure_date }).subscribe({
       next: response => {
         this.detailsLoading = false;
         if (Number(response?.success) === 1) this.selectedDetails = response?.data || null;
@@ -318,7 +343,24 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   exportPdf(): void { window.print(); }
   statusLabel(status: string): string { return status === 'validated' ? 'Validée' : status === 'draft' ? 'Brouillon' : status || 'Indisponible'; }
   isNegative(value: unknown): boolean { const amount = this.numeric(value); return amount !== null && amount < 0; }
-  kpiValue(key: string): string { return this.formatMoney(this.stats?.[key]); }
+  kpiValue(key: string): string {
+    const summary = this.selectedDetails || this.dailySummary;
+    const closure = this.selectedClosure || summary?.closure;
+    if (key === 'opening_balance') return this.formatMoney(summary?.opening_balance);
+    if (key === 'cash_receipts') return this.formatMoney(summary?.cash_receipts);
+    if (key === 'cash_expenses') return this.formatMoney(summary?.cash_expenses);
+    if (key === 'expected_balance') return this.formatMoney(summary?.expected_balance);
+    if (key === 'actual_balance') return this.formatMoney(closure?.actual_balance);
+    if (key === 'difference') {
+      const difference = this.numeric(closure?.difference);
+      if (difference !== null) return this.formatMoney(difference);
+      const actual = this.numeric(closure?.actual_balance);
+      const expected = this.numeric(summary?.expected_balance);
+      return this.formatMoney(actual === null || expected === null ? null : actual - expected);
+    }
+    return 'Indisponible';
+  }
+  statsValue(key: string): string { return this.stats && this.stats[key] != null ? String(this.stats[key]) : 'Indisponible'; }
   formatMoney(value: unknown): string {
     const amount = this.numeric(value);
     return amount === null ? 'Indisponible' : `${amount.toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} TND`;
@@ -331,7 +373,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   total(row: CashClosure, type: 'receipts' | 'expenses'): string {
     const field = type === 'receipts' ? row.total_receipts : row.total_expenses;
     if (field != null) return this.formatMoney(field);
-    return this.formatMoney(type === 'receipts' ? row.cash_receipts : row.cash_expenses);
+    return 'Indisponible';
   }
   private emptyDraft(): { centre: string; closure_date: string; opening_balance: string; actual_cash_balance: string; observations: string } {
     return { centre: '', closure_date: this.today(), opening_balance: '', actual_cash_balance: '', observations: '' };
