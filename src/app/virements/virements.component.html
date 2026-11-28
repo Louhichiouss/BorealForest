@@ -24,8 +24,8 @@
       <p class="transfer-message success" *ngIf="notice" role="status">{{notice}}</p>
 
       <section class="transfer-kpis" aria-label="Indicateurs filtrés des virements">
-        <article *ngFor="let kpi of kpis" [class]="'tone-' + kpi.tone"><app-kpi-icon [name]="kpi.icon"></app-kpi-icon><span>{{kpi.title}}</span><strong>{{kpi.value}}</strong><small>{{kpi.note}}</small></article>
-        <article *ngIf="!summary" class="tone-blue"><app-kpi-icon name="bank"></app-kpi-icon><span>Indicateurs</span><strong>{{loading ? 'Chargement…' : '—'}}</strong><small>Résumé renvoyé par le serveur</small></article>
+        <article *ngFor="let kpi of kpis" [class]="'tone-' + kpi.tone"><span class="transfer-kpi-symbol"><app-kpi-icon [name]="kpi.icon"></app-kpi-icon></span><span class="transfer-kpi-label">{{kpi.title}}</span><strong>{{kpi.value}}</strong><small>{{kpi.note}}</small></article>
+        <article *ngIf="!summary" class="tone-blue"><span class="transfer-kpi-symbol"><app-kpi-icon name="bank"></app-kpi-icon></span><span class="transfer-kpi-label">Indicateurs</span><strong>{{loading ? 'Chargement…' : '—'}}</strong><small>Résumé renvoyé par le serveur</small></article>
       </section>
 
       <section class="transfer-table-card">
