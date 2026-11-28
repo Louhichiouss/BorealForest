@@ -348,13 +348,21 @@ this.am =
   }
 
   get priorityAlertCount(): number {
-    const keys: Array<'overdue' | 'low-packs' | 'expiring-packs' | 'unpaid' | 'follow-up' | 'pending-payments'> = [
-      'overdue', 'low-packs', 'expiring-packs', 'unpaid', 'follow-up', 'pending-payments'
-    ];
-    return keys.filter(key => {
-      const value = this.alertValue(key);
-      return value !== 'Indisponible' && Number(value) > 0;
-    }).length;
+    return ['low-packs', 'expiring-packs', 'income', 'expenses', 'new-patients']
+      .map(key => this.priorityAlertValue(key as 'low-packs' | 'expiring-packs' | 'income' | 'expenses' | 'new-patients'))
+      .filter(value => value !== 'Indisponible' && this.toNumber(value) > 0).length;
+  }
+
+  priorityAlertValue(key: 'low-packs' | 'expiring-packs' | 'income' | 'expenses' | 'new-patients'): string {
+    if (key === 'low-packs' || key === 'expiring-packs') return this.alertValue(key);
+    if (key === 'income' || key === 'expenses') {
+      if (!this.financialAvailable) return 'Indisponible';
+      const amount = key === 'income' ? this.totalRecettes : this.totalDepenses;
+      return this.formatMoney(amount);
+    }
+
+    if (!this.dashboardAvailable) return 'Indisponible';
+    return new Intl.NumberFormat('fr-FR').format(this.newPatientsCount);
   }
 
   get sessionCenterRows(): Array<{ name: CenterFilter; value: number; color: string }> | null {

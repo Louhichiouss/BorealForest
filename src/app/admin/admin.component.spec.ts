@@ -62,6 +62,41 @@ describe('AdminComponent', () => {
     expect(component.sessionCenterRows?.find(row => row.name === 'Tunis')?.value).toBe(4);
   });
 
+  it('shows only the five priority follow-up cards and routes each to its module', () => {
+    const section = fixture.nativeElement.querySelector('.dashboard-alerts') as HTMLElement;
+    const cards = Array.from(section.querySelectorAll('a.dashboard-alert')) as HTMLAnchorElement[];
+    expect(section.getAttribute('aria-label')).toBe('Suivi prioritaire');
+    expect(section.textContent).toContain('Suivi prioritaire');
+    expect(cards.length).toBe(5);
+    expect(section.textContent).not.toContain('Rendez-vous en retard');
+    expect(section.textContent).not.toContain('Factures impayées');
+    expect(section.textContent).not.toContain('Patients à relancer');
+    expect(section.textContent).not.toContain('Paiements en attente');
+    expect(cards.map(card => card.getAttribute('ng-reflect-router-link'))).toEqual(['/packs', '/packs', '/recette', '/depense', '/patient']);
+  });
+
+  it('uses the dashboard period and center scoped API metrics in priority follow-up', () => {
+    component.dashboardAvailable = true;
+    component.dashboardPacksAvailable = true;
+    component.dashboardPacks = [];
+    component.financialAvailable = true;
+    component.financialMetrics = {
+      payment_totals: {
+        period: { recettes: { active_amount: 1250 }, depenses: { active_amount: 400 } },
+        by_centre: { Tunis: { recettes: { active_amount: 800 }, depenses: { active_amount: 250 } } }
+      }
+    };
+    component.newPatientsCount = 3;
+    component.selectedCenter = '';
+    expect(component.priorityAlertValue('income')).toContain('1');
+    expect(component.priorityAlertValue('new-patients')).toBe('3');
+
+    component.selectedCenter = 'Tunis';
+    expect(component.priorityAlertValue('income')).toContain('1');
+    expect(component.priorityAlertValue('expenses')).toContain('400');
+    expect(component.priorityAlertValue('new-patients')).toBe('3');
+  });
+
   it('formats confirmed transfer amount only when its metric is available', () => {
     component.moduleMetrics = { transfers: { available: false, confirmed_amounts: null } };
     expect(component.transferIncomingAmount()).toBe('Indisponible');

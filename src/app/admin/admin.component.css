@@ -20,7 +20,7 @@ a { color: inherit; text-decoration: none; }
 
 .dashboard-alerts {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 18px;
 }
@@ -292,7 +292,7 @@ a { color: inherit; text-decoration: none; }
 .heading-bell app-kpi-icon ::ng-deep svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .alert-count { display: inline-grid; min-width: 20px; height: 20px; place-items: center; padding-inline: 5px; border-radius: 99px; background: #e53a4c; color: #fff; font-size: 10px; }
 .alerts-caption { color: #7a8da0; font-size: 9px; }
-.dashboard-alert-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.dashboard-alert-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .dashboard-alert { min-height: 61px; gap: 8px; padding: 8px 10px; border-radius: 11px; box-shadow: 0 3px 9px #102c4509; }
 .dashboard-alert.alert-overdue { border-color: #f3ced0; background: linear-gradient(135deg,#fff2f2,#fffafa); }
 .dashboard-alert.alert-low { border-color: #f5e3bd; background: linear-gradient(135deg,#fff8e6,#fffdf7); }
@@ -359,6 +359,21 @@ a { color: inherit; text-decoration: none; }
 .pack-breakdown { flex: 1; gap: 12px; padding: 0; }
 .pack-breakdown > div:not(.pack-meter) { grid-template-columns: 9px minmax(0,1fr) auto; gap: 6px; font-size: 9px; }
 .pack-breakdown strong { font-size: 9px; }
+
+/* Suivi prioritaire: alertes de packs et indicateurs financiers/patients. */
+.dashboard-alert.alert-low .alert-icon { background: #fff3c9; color: #b97800; }
+.dashboard-alert.alert-expiring .alert-icon { background: #ffeadc; color: #c65c20; }
+.dashboard-alert.alert-expiring { border-color: #f5dfd1; background: linear-gradient(135deg,#fff2e9,#fffaf7); }
+.dashboard-alert.alert-income { border-color: #cfead9; background: linear-gradient(135deg,#effaf2,#fbfefb); }
+.dashboard-alert.alert-income .alert-icon { background: #ddf5e5; color: #26844c; }
+.dashboard-alert.alert-income .alert-copy strong { color: #21834a; }
+.dashboard-alert.alert-expenses { border-color: #f1d3d5; background: linear-gradient(135deg,#fff1f1,#fffafa); }
+.dashboard-alert.alert-expenses .alert-icon { background: #ffe0e1; color: #c43e46; }
+.dashboard-alert.alert-expenses .alert-copy strong { color: #bd303b; }
+.dashboard-alert.alert-patients { border-color: #d4e4f6; background: linear-gradient(135deg,#eef6ff,#f9fbff); }
+.dashboard-alert.alert-patients .alert-icon { background: #dcecff; color: #286db7; }
+.dashboard-alert.alert-patients .alert-copy strong { color: #246db6; }
+.dashboard-alert .alert-copy small { color: #718397; font-size: 8px; font-weight: 750; }
 
 @media (max-width: 1200px) {
   .dashboard-alert-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }

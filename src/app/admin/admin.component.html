@@ -8,42 +8,37 @@
       icon="medical">
     </app-ohb-banner>
 
-    <section class="dashboard-alerts" aria-label="Alertes prioritaires">
+    <section class="dashboard-alerts" aria-label="Suivi prioritaire">
       <div class="dashboard-section-heading">
-        <div><span class="heading-bell" aria-hidden="true"><app-kpi-icon name="campaign"></app-kpi-icon></span><h2>Alertes prioritaires</h2><strong class="alert-count" *ngIf="priorityAlertCount > 0">{{ priorityAlertCount }}</strong></div>
+        <div><span class="heading-bell" aria-hidden="true"><app-kpi-icon name="campaign"></app-kpi-icon></span><h2>Suivi prioritaire</h2><strong class="alert-count" *ngIf="priorityAlertCount > 0">{{ priorityAlertCount }}</strong></div>
         <span class="alerts-caption">Suivi des éléments nécessitant une action</span>
       </div>
       <div class="dashboard-alert-grid">
-      <a class="dashboard-alert alert-overdue" routerLink="/rendezvous" [queryParams]="{ status: 'Pending', dashboardAlert: 'overdue' }">
-        <span class="alert-icon"><app-kpi-icon name="calendar"></app-kpi-icon></span>
-        <span class="alert-copy"><span>Rendez-vous en retard</span><strong [class.unavailable]="alertValue('overdue') === 'Indisponible'">{{ alertValue('overdue') }}</strong></span>
-        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-      </a>
-      <a class="dashboard-alert alert-low" routerLink="/packs" [queryParams]="{ dashboardAlert: 'low-sessions' }">
-        <span class="alert-icon"><app-kpi-icon name="sessions"></app-kpi-icon></span>
-        <span class="alert-copy"><span>Packs bientôt épuisés</span><strong [class.unavailable]="alertValue('low-packs') === 'Indisponible'">{{ alertValue('low-packs') }}</strong></span>
-        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-      </a>
-      <a class="dashboard-alert alert-expiring" routerLink="/packs" [queryParams]="{ dashboardAlert: 'expiring' }">
-        <span class="alert-icon"><app-kpi-icon name="clock"></app-kpi-icon></span>
-        <span class="alert-copy"><span>Packs bientôt expirés</span><strong [class.unavailable]="alertValue('expiring-packs') === 'Indisponible'">{{ alertValue('expiring-packs') }}</strong></span>
-        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-      </a>
-      <a class="dashboard-alert alert-invoices" routerLink="/facture" [queryParams]="{ status: 'Unpaid' }">
-        <span class="alert-icon"><app-kpi-icon name="invoice"></app-kpi-icon></span>
-        <span class="alert-copy"><span>Factures impayées</span><strong [class.unavailable]="alertValue('unpaid') === 'Indisponible'">{{ alertValue('unpaid') }}</strong></span>
-        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-      </a>
-      <a class="dashboard-alert alert-followup" routerLink="/patient" [queryParams]="{ dashboardAlert: 'follow-up' }">
-        <span class="alert-icon"><app-kpi-icon name="patients"></app-kpi-icon></span>
-        <span class="alert-copy"><span>Patients à relancer</span><strong [class.unavailable]="alertValue('follow-up') === 'Indisponible'">{{ alertValue('follow-up') }}</strong></span>
-        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-      </a>
-      <a class="dashboard-alert alert-payments" routerLink="/virements" [queryParams]="{ status: 'pending' }">
-        <span class="alert-icon"><app-kpi-icon name="money"></app-kpi-icon></span>
-        <span class="alert-copy"><span>Paiements en attente</span><strong [class.unavailable]="alertValue('pending-payments') === 'Indisponible'">{{ alertValue('pending-payments') }}</strong></span>
-        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-      </a>
+        <a class="dashboard-alert alert-low" routerLink="/packs" [queryParams]="{ dashboardAlert: 'low-sessions' }">
+          <span class="alert-icon"><app-kpi-icon name="sessions"></app-kpi-icon></span>
+          <span class="alert-copy"><span>Packs bientôt épuisés</span><strong [class.unavailable]="alertValue('low-packs') === 'Indisponible'">{{ alertValue('low-packs') }}</strong></span>
+          <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </a>
+        <a class="dashboard-alert alert-expiring" routerLink="/packs" [queryParams]="{ dashboardAlert: 'expiring' }">
+          <span class="alert-icon"><app-kpi-icon name="clock"></app-kpi-icon></span>
+          <span class="alert-copy"><span>Packs bientôt expirés</span><strong [class.unavailable]="alertValue('expiring-packs') === 'Indisponible'">{{ alertValue('expiring-packs') }}</strong></span>
+          <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </a>
+        <a class="dashboard-alert alert-income" routerLink="/recette" [queryParams]="{ dashboardAlert: 'period-income', period: selectedPeriod, centre: selectedCenter || null }">
+          <span class="alert-icon"><app-kpi-icon name="money"></app-kpi-icon></span>
+          <span class="alert-copy"><span>Recettes</span><strong [class.unavailable]="priorityAlertValue('income') === 'Indisponible'">{{ priorityAlertValue('income') }}</strong><small *ngIf="priorityAlertValue('income') !== 'Indisponible'">DT</small></span>
+          <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </a>
+        <a class="dashboard-alert alert-expenses" routerLink="/depense" [queryParams]="{ dashboardAlert: 'period-expenses', period: selectedPeriod, centre: selectedCenter || null }">
+          <span class="alert-icon"><app-kpi-icon name="expense"></app-kpi-icon></span>
+          <span class="alert-copy"><span>Dépenses</span><strong [class.unavailable]="priorityAlertValue('expenses') === 'Indisponible'">{{ priorityAlertValue('expenses') }}</strong><small *ngIf="priorityAlertValue('expenses') !== 'Indisponible'">DT</small></span>
+          <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </a>
+        <a class="dashboard-alert alert-patients" routerLink="/patient" [queryParams]="{ dashboardAlert: 'new-patients', period: selectedPeriod, centre: selectedCenter || null }">
+          <span class="alert-icon"><app-kpi-icon name="patients"></app-kpi-icon></span>
+          <span class="alert-copy"><span>Nouveaux patients inscrits</span><strong [class.unavailable]="priorityAlertValue('new-patients') === 'Indisponible'">{{ priorityAlertValue('new-patients') }}</strong></span>
+          <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </a>
       </div>
     </section>
 
