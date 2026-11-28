@@ -30,6 +30,7 @@ import { RapportsComponent } from '../rapports/rapports.component';
 import { AdminEntryComponent } from './admin-entry.component';
 import { AdminSessionGuard } from './admin-session.guard';
 import { ReferringDoctorsComponent } from '../medecins-referents/referring-doctors.component';
+import { CashClosureComponent } from '../cloture-caisse/cash-closure.component';
 
 const routes: Routes = [
   // The fixed password-only Admin entry must remain reachable without a session.
@@ -59,6 +60,7 @@ const routes: Routes = [
       { path: 'notification/:id', component: NotificationComponent },
       { path: 'depense', component: DepenseComponent },
       { path: 'depense/:id', component: DepenseComponent },
+      { path: 'cloture-caisse', component: CashClosureComponent },
       { path: 'marketing', component: MarketingComponent },
       { path: 'rfid', component: RfidComponent },
       { path: 'packs', component: PacksComponent },
@@ -92,6 +94,7 @@ const routes: Routes = [
     VirementsComponent,
     RapportsComponent,
     ReferringDoctorsComponent,
+    CashClosureComponent,
     ApiAuthPanelComponent,
     AdminLayoutComponent,
     OhbBannerComponent,

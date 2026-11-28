@@ -1,0 +1,104 @@
+<app-admin-layout title="Clôture de caisse" subtitle="Contrôle et clôture quotidienne de la caisse par centre">
+  <main class="bf-page-content cash-closure-page">
+    <app-ohb-banner title="Clôture de caisse" description="Contrôle et clôture quotidienne de la caisse par centre." image="assets/img/ohb3.png" icon="finance">
+      <button banner-actions type="button" (click)="openCreate()" [disabled]="!authenticated">+ Nouvelle clôture</button>
+      <button banner-actions class="cash-banner-secondary" type="button" (click)="history()">Historique des clôtures</button>
+      <button banner-actions class="cash-banner-secondary" type="button" (click)="exportPdf()">Export PDF</button>
+      <button banner-actions class="cash-banner-secondary" type="button" (click)="print()">Imprimer</button>
+    </app-ohb-banner>
+
+    <p class="cash-notice" *ngIf="notice" role="status">{{notice}}</p>
+    <p class="cash-error" *ngIf="error" role="status">{{error}}</p>
+
+    <section class="cash-kpis" aria-label="Indicateurs de clôture de caisse">
+      <article *ngFor="let item of kpiItems" [class]="'cash-kpi tone-' + item.tone">
+        <span class="cash-kpi-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <ng-container [ngSwitch]="item.icon">
+              <g *ngSwitchCase="'safe'"><rect x="3" y="6" width="18" height="15" rx="2"/><path d="M7 6V3h10v3M3 11h18M7 16h.01M14 15h4"/></g>
+              <g *ngSwitchCase="'cash-in'"><path d="M12 20V4m-6 6 6-6 6 6"/><rect x="3" y="18" width="18" height="3" rx="1"/></g>
+              <g *ngSwitchCase="'cash-out'"><path d="M12 4v16m6-6-6 6-6-6"/><rect x="3" y="3" width="18" height="3" rx="1"/></g>
+              <g *ngSwitchCase="'wallet'"><path d="M4 7V5a2 2 0 0 1 2-2h12v4M4 7h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a1 1 0 0 1 1-1Z"/><path d="M16 13h5M17 13v.01"/></g>
+              <g *ngSwitchCase="'coins'"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v5c0 1.7 3.6 3 8 3 1.3 0 2.5-.1 3.6-.4M4 11v5c0 1.7 3.6 3 8 3 1.7 0 3.2-.2 4.5-.6M20 8v8c0 1.7-2.7 3-6 3"/><path d="M20 8c0 1.7-2.7 3-6 3s-6-1.3-6-3"/></g>
+              <g *ngSwitchCase="'scale'"><path d="M12 3v18m-7 0h14M5 7h14M7 7l-4 7h8L7 7Zm10 0-4 7h8l-4-7Z"/></g>
+            </ng-container>
+          </svg>
+        </span>
+        <span class="cash-kpi-label">{{item.label}}</span>
+        <strong>{{kpiValue(item.key)}}</strong>
+        <span class="cash-kpi-wave" aria-hidden="true"></span>
+      </article>
+    </section>
+
+    <section class="cash-filters" aria-label="Filtres des clôtures">
+      <label><span>Date de clôture</span><input type="date" [(ngModel)]="searchDate" (change)="applyFilters()"></label>
+      <label><span>Centre</span><select [(ngModel)]="centreFilter" (ngModelChange)="onFilterCentreChanged()"><option value="">Tous les centres</option><option *ngFor="let centre of allowedCentres" [value]="centre">{{centre}}</option></select></label>
+      <label><span>Responsable</span><select [(ngModel)]="responsibleFilter" (ngModelChange)="applyFilters()"><option value="">Tous les responsables</option><option *ngFor="let item of responsibleOptions" [value]="item.id">{{item.name}}</option></select></label>
+      <label><span>Statut</span><select [(ngModel)]="statusFilter" (ngModelChange)="applyFilters()"><option value="">Tous les statuts</option><option value="draft">Brouillon</option><option value="validated">Validée</option></select></label>
+      <button class="cash-button light" type="button" (click)="resetFilters()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2"/></svg>Réinitialiser</button>
+    </section>
+
+    <section class="cash-table-card" id="cash-closure-history">
+      <header class="cash-card-heading"><div><h2>Historique des clôtures</h2><p>Une clôture active au maximum par centre et par journée.</p></div><button class="cash-button primary" type="button" (click)="openCreate()" [disabled]="!authenticated"><span aria-hidden="true">＋</span> Nouvelle clôture</button></header>
+      <div class="cash-table-scroll">
+        <table>
+          <thead><tr><th>Date</th><th>Centre</th><th>Responsable</th><th>Solde d’ouverture</th><th>Encaissements</th><th>Dépenses</th><th>Solde attendu</th><th>Solde réel</th><th>Écart</th><th>Statut</th><th>Actions</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let row of closures">
+              <td>{{displayDate(row.closure_date)}}</td><td>{{row.centre}}</td><td>{{row.responsible_name || 'Indisponible'}}</td>
+              <td>{{formatMoney(row.opening_balance)}}</td><td>{{total(row, 'receipts')}}</td><td>{{total(row, 'expenses')}}</td>
+              <td>{{formatMoney(row.expected_cash_balance)}}</td><td>{{formatMoney(row.actual_cash_balance)}}</td><td [class.negative]="isNegative(row.cash_variance)">{{formatMoney(row.cash_variance)}}</td>
+              <td><span class="cash-status" [class.validated]="row.status === 'validated'">{{statusLabel(row.status)}}</span></td>
+              <td><div class="cash-row-actions"><button type="button" (click)="view(row)" aria-label="Voir la clôture" title="Voir"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button><button *ngIf="row.status === 'draft' || row.status === 'validated'" type="button" (click)="openEdit(row)" aria-label="Modifier la clôture" title="Modifier / corriger"><svg viewBox="0 0 24 24"><path d="m4 16.5-.8 4.3 4.3-.8L20 7.5 16.5 4 4 16.5Z"/><path d="m14.8 5.8 3.4 3.4"/></svg></button><button type="button" (click)="print()" aria-label="Imprimer la clôture" title="Imprimer"><svg viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6zM18 11h.01"/></svg></button></div></td>
+            </tr>
+            <tr *ngIf="loading && !closures.length"><td colspan="11" class="cash-empty">Chargement des clôtures…</td></tr>
+            <tr *ngIf="!loading && !closures.length"><td colspan="11" class="cash-empty">{{unavailable ? 'Service de clôture momentanément indisponible. Aucune donnée locale ou fictive n’est affichée.' : 'Aucune clôture enregistrée pour ces filtres.'}}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <footer class="cash-table-footer"><span>{{closures.length}} clôture(s) retournée(s) par le serveur</span><span *ngIf="loading" class="cash-loading">Actualisation…</span></footer>
+    </section>
+
+    <section class="cash-table-card cash-detail-card" *ngIf="selectedClosure as closure">
+      <header class="cash-card-heading"><div><h2>Détail de la clôture — Centre {{closure.centre}}</h2><p>Clôture du {{displayDate(closure.closure_date)}} · Responsable : {{closure.responsible_name || 'Indisponible'}}</p></div><div class="cash-detail-actions"><span class="cash-status" [class.validated]="closure.status === 'validated'">{{statusLabel(closure.status)}}</span><button class="cash-button light" type="button" (click)="openEdit(closure)">Modifier / corriger</button><button class="cash-button light" type="button" (click)="print()">Imprimer</button></div></header>
+      <div class="cash-table-scroll">
+        <table class="cash-detail-table"><thead><tr><th>Rubrique</th><th>Mode de paiement</th><th>Montant (TND)</th><th>Remarques</th></tr></thead><tbody>
+          <tr><td><strong>Solde d’ouverture</strong></td><td>—</td><td>{{formatMoney(closure.opening_balance)}}</td><td>Solde saisi à l’ouverture</td></tr>
+          <ng-container *ngIf="selectedDetails as detail">
+            <tr *ngFor="let line of detail.lines"><td>{{line.label}}</td><td>{{line.payment_method || '—'}}</td><td>{{formatMoney(line.amount)}}</td><td>{{line.note || '—'}}</td></tr>
+            <tr *ngIf="!detail.lines?.length"><td colspan="4" class="cash-empty">Le détail par rubrique n’est pas fourni par le service.</td></tr>
+          </ng-container>
+          <tr class="expected-row"><td><strong>Solde attendu en caisse</strong></td><td>Espèces et mouvements physiques</td><td>{{formatMoney(closure.expected_cash_balance)}}</td><td>Calcul du backend</td></tr>
+          <tr class="actual-row"><td><strong>Solde réel en caisse</strong></td><td>—</td><td>{{formatMoney(closure.actual_cash_balance)}}</td><td>Comptage réel</td></tr>
+          <tr class="variance-row"><td><strong>Écart de caisse</strong></td><td>—</td><td>{{formatMoney(closure.cash_variance)}}</td><td>{{closure.observations || 'À justifier selon la procédure du centre'}}</td></tr>
+          <tr *ngIf="detailsLoading"><td colspan="4" class="cash-empty">Chargement du détail historique…</td></tr><tr *ngIf="!selectedDetails && !detailsLoading"><td colspan="4" class="cash-empty">Le détail historique est indisponible.</td></tr>
+        </tbody></table>
+      </div>
+    </section>
+
+    <div class="cash-modal-backdrop" *ngIf="showForm" (click)="closeForm()">
+      <section class="cash-modal" role="dialog" aria-modal="true" aria-labelledby="cash-form-title" (click)="$event.stopPropagation()">
+        <header><div><span>CLÔTURE DE CAISSE</span><h2 id="cash-form-title">{{editing ? (editing.status === 'validated' ? 'Corriger la clôture validée' : 'Modifier le brouillon') : 'Nouvelle clôture'}}</h2></div><button type="button" class="cash-close" (click)="closeForm()" aria-label="Fermer">×</button></header>
+        <form (ngSubmit)="saveDraft()">
+          <div class="cash-form-grid">
+            <label>Centre<select name="centre" [(ngModel)]="formDraft.centre" (ngModelChange)="refreshDraftSummary()" required><option *ngFor="let centre of allowedCentres" [value]="centre">{{centre}}</option></select></label>
+            <label>Date<input name="closure_date" type="date" [(ngModel)]="formDraft.closure_date" (ngModelChange)="refreshDraftSummary()" required></label>
+            <label>Responsable de caisse<input [value]="user?.username || 'Indisponible'" readonly></label>
+            <label>Solde d’ouverture (TND)<input name="opening_balance" type="number" min="0" step="0.001" [(ngModel)]="formDraft.opening_balance" required></label>
+            <div class="cash-payment-summary full"><h3>Mouvements réels de la journée</h3><div class="cash-method-grid">
+              <div><span>Encaissements en espèces</span><strong>{{formatMoney(dailySummary?.receipts?.cash)}}</strong></div><div><span>Encaissements par chèque</span><strong>{{formatMoney(dailySummary?.receipts?.cheque)}}</strong></div><div><span>Encaissements par virement</span><strong>{{formatMoney(dailySummary?.receipts?.transfer)}}</strong></div>
+              <div><span>Dépenses en espèces</span><strong>{{formatMoney(dailySummary?.expenses?.cash)}}</strong></div><div><span>Dépenses par chèque</span><strong>{{formatMoney(dailySummary?.expenses?.cheque)}}</strong></div><div><span>Dépenses par virement</span><strong>{{formatMoney(dailySummary?.expenses?.transfer)}}</strong></div>
+              <div><span>Entrées physiques de caisse</span><strong>{{formatMoney(dailySummary?.physical_movements?.cash_in)}}</strong></div><div><span>Sorties physiques de caisse</span><strong>{{formatMoney(dailySummary?.physical_movements?.cash_out)}}</strong></div>
+            </div><small>Totaux calculés depuis les écritures réelles du centre. Les sources sont dédupliquées par le backend; chèques et virements restent hors solde physique.</small></div>
+            <div class="cash-calculated"><span>Solde attendu en caisse</span><strong>{{formatMoney(expectedForDraft)}}</strong></div>
+            <label>Montant réel compté en caisse (TND)<input name="actual_cash_balance" type="number" min="0" step="0.001" [(ngModel)]="formDraft.actual_cash_balance" required></label>
+            <div class="cash-calculated variance"><span>Écart de caisse</span><strong>{{formatMoney(varianceForDraft)}}</strong></div>
+            <label class="full">Observation<textarea name="observations" rows="3" maxlength="2000" [(ngModel)]="formDraft.observations"></textarea></label>
+          </div>
+          <p class="cash-form-error" *ngIf="formError" role="alert">{{formError}}</p>
+          <footer><button type="button" class="cash-button light" (click)="closeForm()" [disabled]="saving">Annuler</button><button type="submit" class="cash-button primary" [disabled]="saving">{{saving ? 'Enregistrement…' : 'Enregistrer le brouillon'}}</button><button type="button" class="cash-button validate" (click)="validateClosure()" [disabled]="saving">{{saving ? 'Validation…' : 'Valider la clôture'}}</button></footer>
+        </form>
+      </section>
+    </div>
+  </main>
+</app-admin-layout>

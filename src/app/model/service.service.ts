@@ -177,6 +177,28 @@ export class ServiceService {
     return this.http.get<any>(this.baseUrl + 'api/transfers.php?action=detail&id=' + encodeURIComponent(id), { withCredentials: true });
   }
 
+  getCashClosures(filters: Record<string, string> = {}): Observable<any> {
+    let params = new HttpParams();
+    Object.keys(filters).forEach(key => { if (filters[key] !== '') params = params.set(key, filters[key]); });
+    return this.http.get<any>(this.baseUrl + 'api/cash_closures.php', { params, withCredentials: true });
+  }
+
+  getCashClosureSummary(filters: Record<string, string>): Observable<any> {
+    let params = new HttpParams();
+    Object.keys(filters).forEach(key => { if (filters[key] !== '') params = params.set(key, filters[key]); });
+    return this.http.get<any>(this.baseUrl + 'api/cash_closure_summary.php', { params, withCredentials: true });
+  }
+
+  getCashClosureStats(filters: Record<string, string> = {}): Observable<any> {
+    let params = new HttpParams();
+    Object.keys(filters).forEach(key => { if (filters[key] !== '') params = params.set(key, filters[key]); });
+    return this.http.get<any>(this.baseUrl + 'api/cash_closure_stats.php', { params, withCredentials: true });
+  }
+
+  mutateCashClosure(data: Record<string, unknown>): Observable<any> {
+    return this.securePost<any>('api/cash_closures.php', data);
+  }
+
   createBankAccount(data: any): Observable<any> {
     return this.securePost<any>(
       'api/transfers.php?action=account_create', data

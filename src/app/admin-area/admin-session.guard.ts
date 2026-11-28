@@ -6,7 +6,7 @@ import { ServiceService } from '../model/service.service';
 const ADMIN_ROUTE_ROOTS = new Set([
   'admin', 'medecin', 'patient', 'ajoutepatient', 'matriel', 'rendezvous', 'recette',
   'parametre', 'parametres', 'pinterface', 'profil', 'notification', 'depense',
-  'marketing', 'rfid', 'packs', 'facture', 'virements', 'medecins-referents', 'rapports'
+  'marketing', 'rfid', 'packs', 'facture', 'virements', 'medecins-referents', 'rapports', 'cloture-caisse'
 ]);
 
 /** Keeps only a known internal route in memory while the fixed Admin login is shown. */
