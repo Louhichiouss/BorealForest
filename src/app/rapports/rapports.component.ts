@@ -1,7 +1,7 @@
 import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
-import { Observable, Subscription, TimeoutError } from 'rxjs';
-import { distinctUntilChanged, finalize, timeout } from 'rxjs/operators';
+import { Observable, Subscription, TimeoutError, forkJoin, of, throwError } from 'rxjs';
+import { catchError, distinctUntilChanged, finalize, map, timeout } from 'rxjs/operators';
 import { Chart, registerables } from 'chart.js';
 import { ServiceService } from '../model/service.service';
 import { AdminCenterContextService } from '../shared/admin-center-context.service';
@@ -9,7 +9,8 @@ import { AuthSessionStateService } from '../shared/auth-session-state.service';
 
 type ReportTab = 'overview' | 'patients' | 'sessions' | 'billing' | 'recettes' | 'depenses' | 'packs' | 'rfid' | 'transfers' | 'custom';
 interface ReportMetric { available: boolean; count: number | null; sum: number | null; by_centre: Array<{ centre: string; row_count: number; amount: number | null }>; by_status?: Array<{label:string;total:number}>; status_available?: boolean; reason?: string; notice?: string; }
-interface ReportResponse { success: number; source: string; tab: string; centre: string; period: { from: string | null; to: string | null }; generated_at: string; metrics: Record<string, any>; charts?: Record<string, any>; notice?: string; }
+interface ReportResponse { success: number; source: string; tab: string; centre: string; period: { from: string | null; to: string | null }; generated_at: string; metrics: Record<string, any>; charts?: Record<string, any>; report_metadata?: { timezone?: string; period_days?: number | null; granularity?: 'day' | 'month' }; notice?: string; }
+interface CustomMetricOption { key: string; label: string; apiTab: string; metricKey: string; subMetric?: string; valueField: string; money?: boolean; }
 
 class ReportPayloadError extends Error {
   constructor(message: string) { super(message); this.name = 'ReportPayloadError'; }
@@ -23,27 +24,70 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     { id: 'recettes', label: 'Recettes' }, { id: 'depenses', label: 'Dépenses' }, { id: 'packs', label: 'Packs' },
     { id: 'rfid', label: 'RFID' }, { id: 'transfers', label: 'Virements' }, { id: 'custom', label: 'Personnalisé' }
   ];
+  readonly detailReportCards: Array<{ label: string; tab: ReportTab; unavailable?: boolean; note?: string; icon: string }> = [
+    { label: 'Patients', tab: 'patients', icon: 'patients' },
+    { label: 'Rendez-vous', tab: 'overview', icon: 'calendar' },
+    { label: 'Séances OHB', tab: 'sessions', icon: 'sessions' },
+    { label: 'Packs', tab: 'packs', icon: 'packs' },
+    { label: 'RFID', tab: 'rfid', icon: 'rfid' },
+    { label: 'Recettes & dépenses', tab: 'recettes', icon: 'finance' },
+    { label: 'Factures', tab: 'billing', icon: 'invoice' },
+    { label: 'Virements bancaires', tab: 'transfers', icon: 'transfers' },
+    { label: 'Marketing', tab: 'custom', unavailable: true, note: 'L’API reports.php actuelle ne fournit pas de rapport Marketing.', icon: 'marketing' }
+  ];
+  readonly marketingApiNotice = 'Champ backend manquant : metrics.marketing_sources (répartition des patients par source marketing, filtrée par période et centre).';
   tab: ReportTab = 'overview';
   period = 'month';
   centre = '';
   from = '';
   to = '';
+  specificDate = '';
+  monthYear = this.currentTunisMonth();
+  selectedYear = Number(this.currentTunisDate().slice(0, 4));
+  readonly customMetricOptions: CustomMetricOption[] = [
+    { key: 'patients_total', label: 'Patients au total', apiTab: 'patients', metricKey: 'patients_total', valueField: 'count' },
+    { key: 'patients', label: 'Nouveaux patients', apiTab: 'patients', metricKey: 'patients', valueField: 'count' },
+    { key: 'events', label: 'Rendez-vous', apiTab: 'overview', metricKey: 'events', valueField: 'count' },
+    { key: 'validated_sessions', label: 'Séances OHB validées', apiTab: 'sessions', metricKey: 'validated_sessions', valueField: 'count' },
+    { key: 'factures', label: 'Factures', apiTab: 'billing', metricKey: 'factures', valueField: 'count' },
+    { key: 'invoice_payments', label: 'Paiements de factures', apiTab: 'billing', metricKey: 'invoice_payments', valueField: 'count' },
+    { key: 'recettes', label: 'Recettes actives', apiTab: 'recettes', metricKey: 'payment_totals', subMetric: 'recettes', valueField: 'active_amount', money: true },
+    { key: 'recettes_confirmed', label: 'Recettes encaissées', apiTab: 'recettes', metricKey: 'payment_totals', subMetric: 'recettes', valueField: 'confirmed_amount', money: true },
+    { key: 'depenses', label: 'Dépenses actives', apiTab: 'depenses', metricKey: 'payment_totals', subMetric: 'depenses', valueField: 'active_amount', money: true },
+    { key: 'depenses_confirmed', label: 'Dépenses payées', apiTab: 'depenses', metricKey: 'payment_totals', subMetric: 'depenses', valueField: 'confirmed_amount', money: true },
+    { key: 'balance', label: 'Solde actif', apiTab: 'overview', metricKey: 'payment_totals', valueField: 'active_balance', money: true },
+    { key: 'packs', label: 'Packs documentés', apiTab: 'packs', metricKey: 'packs', valueField: 'count' },
+    { key: 'pack_payments', label: 'Paiements Packs documentés', apiTab: 'packs', metricKey: 'pack_payments', valueField: 'sum', money: true },
+    { key: 'rfid_cards', label: 'Cartes RFID', apiTab: 'rfid', metricKey: 'rfid_cards', valueField: 'count' },
+    { key: 'rfid_history', label: 'Événements RFID historiques', apiTab: 'rfid', metricKey: 'rfid_history', valueField: 'count' },
+    { key: 'transfers', label: 'Virements', apiTab: 'transfers', metricKey: 'transfers', valueField: 'count' }
+  ];
+  customMetricSelection: Record<string, boolean> = {
+    patients_total: true, events: true, validated_sessions: true, recettes: true, depenses: true, balance: true
+  };
   data: ReportResponse | null = null;
   loading = false;
   error = '';
   chartError = '';
   isAuthenticated = false;
-  sourceLabel = 'borealforest_historique · lecture seule';
+  sourceLabel = 'Données autorisées · lecture seule';
   @ViewChild('mainChart') mainChartCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('secondaryChart') secondaryChartCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('financeChart') financeChartCanvas?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('sessionsCentreChart') sessionsCentreChartCanvas?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('packTypeChart') packTypeChartCanvas?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('appointmentStatusChart') appointmentStatusChartCanvas?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('patientGrowthChart') patientGrowthChartCanvas?: ElementRef<HTMLCanvasElement>;
   private mainChart?: Chart<any, any, any>;
   private secondaryChart?: Chart<any, any, any>;
   private financeChart?: Chart<any, any, any>;
+  private centerChart?: Chart<any, any, any>;
+  private overviewCharts: Chart<any, any, any>[] = [];
   private chartsNeedRender = false;
   private chartRenderFrame?: number;
   private authSubscription?: Subscription;
   private centreSubscription?: Subscription;
+  private financeRefreshSubscription?: Subscription;
   private requestSubscription?: Subscription;
   private requestGeneration = 0;
   private chartsRegistered = false;
@@ -51,6 +95,8 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   private readonly maxReportResponseChars = 512 * 1024;
   private readonly numberFormatter = new Intl.NumberFormat('fr-FR');
   private readonly moneyFormatter = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  private readonly centerColors: Record<string, string> = { Tunis: '#10aaa7', Sfax: '#3985e8', Sousse: '#8b5cf6' };
+  readonly centres = ['Tunis', 'Sfax', 'Sousse'];
 
   constructor(private http: HttpClient, private api: ServiceService, private centreContext: AdminCenterContextService, private auth: AuthSessionStateService, private zone: NgZone, private changeDetector: ChangeDetectorRef) {}
 
@@ -76,11 +122,13 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
         this.error = '';
       }
     });
+    this.financeRefreshSubscription = this.api.financeRefresh$.subscribe(() => { if (this.isAuthenticated) this.load('financial data changed'); });
   }
   ngOnDestroy(): void {
     this.cancelActiveRequest();
     this.authSubscription?.unsubscribe();
     this.centreSubscription?.unsubscribe();
+    this.financeRefreshSubscription?.unsubscribe();
     this.destroyCharts();
   }
   ngAfterViewChecked(): void {
@@ -109,15 +157,60 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   selectTab(tab: ReportTab): void { if (tab === this.tab) return; this.tab = tab; this.load('tab selection'); }
-  applyFilters(): void { this.load('filter change'); }
+  applyFilters(): void {
+    if (this.period === 'custom' && (!this.from || !this.to || this.from > this.to)) {
+      this.error = 'Choisissez un intervalle de dates valide.';
+      return;
+    }
+    if (this.period === 'day' && !this.specificDate) { this.error = 'Choisissez le jour à analyser.'; return; }
+    if (this.period === 'month_year' && !/^\d{4}-\d{2}$/.test(this.monthYear)) { this.error = 'Choisissez un mois et une année valides.'; return; }
+    if (this.period === 'year' && (!Number.isInteger(Number(this.selectedYear)) || Number(this.selectedYear) < 2000 || Number(this.selectedYear) > 2200)) { this.error = 'Choisissez une année valide.'; return; }
+    this.load('filter change');
+  }
+  onPeriodChanged(): void {
+    this.error = '';
+    // A custom range is not complete when the period selector changes. Wait
+    // for both dates instead of issuing an unfiltered request in the meantime.
+    if (this.period === 'custom') return;
+    if (this.period === 'day' && !this.specificDate) this.specificDate = this.currentTunisDate();
+    this.applyFilters();
+  }
+  private currentTunisDate(): string {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const part = (type: string) => parts.find(item => item.type === type)?.value || '';
+    return `${part('year')}-${part('month')}-${part('day')}`;
+  }
+  private currentTunisMonth(): string { return this.currentTunisDate().slice(0, 7); }
   private periodRange(): { from: string; to: string } {
-    const today = new Date();
-    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const [year, month, day] = this.currentTunisDate().split('-').map(Number);
+    const today = new Date(Date.UTC(year, month - 1, day));
+    const iso = (d: Date) => d.toISOString().slice(0, 10);
     if (this.period === 'today') return { from: iso(today), to: iso(today) };
-    if (this.period === 'year') return { from: `${today.getFullYear()}-01-01`, to: iso(today) };
+    if (this.period === 'last7' || this.period === 'last30') {
+      const start = new Date(today);
+      start.setUTCDate(today.getUTCDate() - (this.period === 'last7' ? 6 : 29));
+      return { from: iso(start), to: iso(today) };
+    }
+    if (this.period === 'yesterday') { const yesterday = new Date(today); yesterday.setUTCDate(yesterday.getUTCDate() - 1); return { from: iso(yesterday), to: iso(yesterday) }; }
+    if (this.period === 'week' || this.period === 'previous_week') {
+      const monday = new Date(today); monday.setUTCDate(today.getUTCDate() - ((today.getUTCDay() + 6) % 7) - (this.period === 'previous_week' ? 7 : 0));
+      const sunday = new Date(monday); sunday.setUTCDate(monday.getUTCDate() + 6);
+      return { from: iso(monday), to: iso(sunday) };
+    }
+    if (this.period === 'previous_month') {
+      const first = new Date(Date.UTC(year, month - 2, 1));
+      const last = new Date(Date.UTC(year, month - 1, 0));
+      return { from: iso(first), to: iso(last) };
+    }
+    if (this.period === 'day') return { from: this.specificDate, to: this.specificDate };
+    if (this.period === 'month_year') {
+      const [selectedYear, selectedMonth] = this.monthYear.split('-').map(Number);
+      return { from: `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-01`, to: iso(new Date(Date.UTC(selectedYear, selectedMonth, 0))) };
+    }
+    if (this.period === 'year') return { from: `${this.selectedYear}-01-01`, to: `${this.selectedYear}-12-31` };
     if (this.period === 'all') return { from: '', to: '' };
     if (this.period === 'custom') return { from: this.from, to: this.to };
-    return { from: `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-01`, to: iso(today) };
+    return { from: `${year}-${String(month).padStart(2,'0')}-01`, to: iso(today) };
   }
 
   load(_trigger = 'manual/retry'): void {
@@ -129,6 +222,29 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       return;
     }
 
+    // Guard every entry point (tab/centre/refresh/retry), not only the filter
+    // button, so incomplete custom periods can never fall back to all dates.
+    if (this.period === 'custom' && (!this.from || !this.to || this.from > this.to)) {
+      this.error = 'Choisissez un intervalle de dates valide.';
+      this.setLoading(false, 'invalid custom period');
+      return;
+    }
+    if (this.period === 'day' && !this.specificDate) {
+      this.error = 'Choisissez le jour à analyser.';
+      this.setLoading(false, 'missing report day');
+      return;
+    }
+    if (this.period === 'month_year' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(this.monthYear)) {
+      this.error = 'Choisissez un mois et une année valides.';
+      this.setLoading(false, 'invalid report month');
+      return;
+    }
+    if (this.period === 'year' && (!Number.isInteger(Number(this.selectedYear)) || Number(this.selectedYear) < 2000 || Number(this.selectedYear) > 2200)) {
+      this.error = 'Choisissez une année valide.';
+      this.setLoading(false, 'invalid report year');
+      return;
+    }
+
     const generation = this.cancelActiveRequest();
     this.setLoading(true, 'request starting');
     this.error = '';
@@ -136,18 +252,76 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.data = null;
     this.destroyCharts();
 
-    this.sourceLabel = 'borealforest_historique · lecture seule';
+    this.sourceLabel = 'Données autorisées · lecture seule';
     const range = this.periodRange();
-    const apiTab = this.tab === 'custom' ? 'overview' : this.tab;
-    let params = new HttpParams().set('tab', apiTab).set('from', range.from).set('to', range.to);
+    const request = this.tab === 'custom'
+      ? this.requestCustomReport(range)
+      : this.requestReport(this.tab, range);
+    this.runRequest(generation, request, response => { this.data = response; });
+  }
+
+  private requestReport(tab: string, range: { from: string; to: string }): Observable<ReportResponse> {
+    let params = new HttpParams().set('tab', tab).set('from', range.from).set('to', range.to);
     if (this.centre) params = params.set('centre', this.centre);
-    // Read the response as text so an empty body or invalid JSON is handled
-    // explicitly here instead of depending on browser-specific JSON parsing.
-    this.runRequest(generation, this.http.get(this.api.baseUrl + 'api/reports.php', {
+    return this.http.get(this.api.baseUrl + 'api/reports.php', {
       params, withCredentials: true, observe: 'response', responseType: 'text'
-    }), response => {
-      this.data = this.parseReportResponse(response);
-    });
+    }).pipe(map(response => this.parseReportResponse(response)));
+  }
+
+  private requestCustomReport(range: { from: string; to: string }): Observable<ReportResponse> {
+    const selected = this.customMetricOptions.filter(option => this.customMetricSelection[option.key]);
+    if (!selected.length) return throwError(() => new ReportPayloadError('Sélectionnez au moins un indicateur pour le rapport personnalisé.'));
+    const tabs = [...new Set(selected.map(option => option.apiTab))];
+    return forkJoin(tabs.map(tab => this.requestReport(tab, range).pipe(catchError(() => of(null))))).pipe(map(responses => {
+      const reports = responses.filter((item): item is ReportResponse => !!item);
+      if (!reports.length) throw new ReportPayloadError('Aucun indicateur sélectionné n’est accessible pour ce compte et ce périmètre.');
+      const metrics: Record<string, any> = {};
+      for (const option of selected) {
+        const report = reports.find(item => item.tab === option.apiTab);
+        const source = report?.metrics?.[option.metricKey];
+        if (!source) continue;
+        if (option.subMetric) {
+          metrics[option.metricKey] ||= {};
+          if (source[option.subMetric]) metrics[option.metricKey][option.subMetric] = source[option.subMetric];
+        } else {
+          metrics[option.metricKey] = source;
+        }
+      }
+      const paymentTotals = metrics['payment_totals'] || {};
+      const overview = reports.find(item => item.tab === 'overview');
+      if (selected.some(option => option.key === 'balance') && overview?.metrics?.['payment_totals']) {
+        paymentTotals.active_balance = overview.metrics['payment_totals'].active_balance;
+        paymentTotals.confirmed_balance = overview.metrics['payment_totals'].confirmed_balance;
+      }
+      if (Object.keys(paymentTotals).length) metrics['payment_totals'] = paymentTotals;
+      const charts: Record<string, any> = {};
+      for (const report of reports) {
+        for (const [key, value] of Object.entries(report.charts || {})) {
+          if (key === 'finance_effective_by_day' || key === 'finance_effective_by_centre') {
+            const rowKey = key === 'finance_effective_by_day' ? 'period' : 'centre';
+            const merged = new Map<string, any>((charts[key] || []).map((row: any) => [String(row[rowKey]), row]));
+            for (const row of (Array.isArray(value) ? value : [])) {
+              const id = String((row as any)?.[rowKey] || '');
+              if (!id) continue;
+              const previous = merged.get(id) || {};
+              const next: any = { ...previous, ...(row as any) };
+              if (rowKey === 'centre') {
+                next.recettes = { ...(previous.recettes || {}), ...((row as any).recettes || {}) };
+                next.depenses = { ...(previous.depenses || {}), ...((row as any).depenses || {}) };
+              }
+              merged.set(id, next);
+            }
+            charts[key] = [...merged.values()].sort((a, b) => String(a[rowKey]).localeCompare(String(b[rowKey])));
+          } else if (key === 'finance_by_month' || key === 'finance_by_day') {
+            charts[key] = { ...(charts[key] || {}), ...(value as any) };
+          } else {
+            charts[key] = value;
+          }
+        }
+      }
+      const base = reports[0];
+      return { ...base, tab: 'custom', metrics, charts, notice: 'Indicateurs sélectionnés, filtrés par période et centre.' };
+    }));
   }
 
   private parseReportResponse(response: HttpResponse<string>): ReportResponse {
@@ -256,10 +430,154 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   metric(name: string): ReportMetric | null { const value = this.data?.metrics?.[name]; return value && typeof value === 'object' ? value as ReportMetric : null; }
-  formatNumber(value: number | null | undefined): string { return value === null || value === undefined ? 'Indisponible' : this.numberFormatter.format(value); }
+  private paymentTotals(): any {
+    const unified = this.metric('payment_totals') as any;
+    // V5 exposes named summary aliases. Prefer the unified object whenever it
+    // exists so historical and ledger registers are never added twice.
+    return unified || {
+      recettes: this.metric('receipts_summary'),
+      depenses: this.metric('expenses_summary'),
+      active_balance: (this.metric('financial_balance') as any)?.active,
+      confirmed_balance: (this.metric('financial_balance') as any)?.confirmed
+    };
+  }
+  activePackMetric(): any {
+    const metric: any = this.metric('packs');
+    if (!metric || metric.available === false || metric.status_available !== true || !Array.isArray(metric.by_status)) return {
+      available: false, count: null, reason: metric?.reason || 'Le stock actif actuel n’est pas fourni dans cette réponse.'
+    };
+    const active = metric.by_status.find((row: any) => /^(actif|active)$/i.test(String(row?.label || '').trim()));
+    if (!active || active.total === null || active.total === undefined || !Number.isFinite(Number(active.total))) return {
+      available: false, count: null, reason: 'Le statut des packs actifs est indisponible.'
+    };
+    return { available: true, count: Number(active.total) };
+  }
+  get appointmentStatusRows(): Array<{ label: string; total: number; color: string }> {
+    const metric: any = this.metric('events');
+    if (!metric?.available || metric.status_available !== true || !Array.isArray(metric.by_status)) return [];
+    const colorByStatus: Record<string, string> = { pending: '#e9a52b', confirmed: '#3985e8', completed: '#10aaa7', cancelled: '#e45e6f' };
+    const labels: Record<string, string> = { pending: 'En attente', confirmed: 'Confirmé', completed: 'Terminé', cancelled: 'Annulé' };
+    return metric.by_status.map((row: any) => {
+      const key = String(row.label || '').toLowerCase();
+      return { label: labels[key] || String(row.label), total: Number(row.total), color: colorByStatus[key] || '#8c9aa5' };
+    }).filter((row: any) => Number.isFinite(row.total));
+  }
+  private reportRows(value: any): Array<{ label:string; value:number; percent:number }> {
+    const source = Array.isArray(value) ? value : Array.isArray(value?.data) ? value.data : [];
+    const rows = source.map((row: any) => ({
+      label: String(row?.label ?? row?.pathology ?? row?.source ?? row?.name ?? 'Autre'),
+      value: Number(row?.total ?? row?.count ?? row?.row_count ?? row?.value)
+    })).filter((row: any) => Number.isFinite(row.value));
+    const maximum = Math.max(...rows.map((row: any) => row.value), 1);
+    return rows.map((row: any) => ({ ...row, percent: Math.max(2, Math.round(row.value / maximum * 100)) }));
+  }
+  get pathologyRows(): Array<{ label:string; value:number; percent:number }> {
+    const metrics: any = this.data?.metrics || {}; const charts: any = this.data?.charts || {};
+    return this.reportRows(charts.pathologies_top || charts.pathology_distribution || metrics.pathologies?.by_pathology || metrics.pathologies);
+  }
+  get marketingSourceRows(): Array<{ label:string; value:number; percent:number }> {
+    const metrics: any = this.data?.metrics || {}; const charts: any = this.data?.charts || {};
+    return this.reportRows(charts.marketing_sources || charts.patients_by_marketing_source || metrics.marketing_sources?.by_source || metrics.marketing_sources);
+  }
+  get hasPackTypeSeries(): boolean {
+    const metrics: any = this.data?.metrics || {}; const charts: any = this.data?.charts || {};
+    const rows = charts.packs_by_type || charts.pack_types || metrics.pack_types?.by_type || metrics.pack_types;
+    return !!(rows?.available !== false && (Array.isArray(rows) || Array.isArray(rows?.data) || Array.isArray(rows?.by_type)));
+  }
+  get packTypeRows(): Array<{ label:string; value:number; color:string }> {
+    const metrics: any = this.data?.metrics || {}; const charts: any = this.data?.charts || {};
+    const raw = charts.packs_by_type || charts.pack_types || metrics.pack_types?.by_type || metrics.pack_types;
+    return this.reportRows(raw).map((row, index) => ({ ...row, color: ['#10aaa7','#3985e8','#8b5cf6','#eaa62c'][index % 4] }));
+  }
+  private patientGrowthSeries(): { labels:string[]; values:Array<number|null> } {
+    const charts: any = this.data?.charts || {};
+    const series = charts.patient_registrations_by_day || charts.patient_registrations_by_month || charts.patients_by_day || charts.patients_by_month;
+    if (series?.available !== true || !Array.isArray(series.data)) return { labels: [], values: [] };
+    return {
+      labels: series.data.map((row: any) => String(row.period || '')).filter(Boolean),
+      values: series.data.map((row: any) => {
+        const value = row.count ?? row.total ?? row.patients;
+        return value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value);
+      })
+    };
+  }
+  get hasPatientGrowthSeries(): boolean {
+    const charts: any = this.data?.charts || {};
+    return ['patient_registrations_by_day','patient_registrations_by_month','patients_by_day','patients_by_month']
+      .some(key => charts[key]?.available === true && Array.isArray(charts[key].data) && charts[key].data.length > 0);
+  }
+  get hasSessionsByCentre(): boolean {
+    const metric: any = this.metric('validated_sessions');
+    return !!metric?.available && Array.isArray(metric.by_centre) && metric.by_centre.length > 0;
+  }
+  get reportCenterRows(): Array<{ centre:string; patients:string; newPatients:string; appointments:string; sessions:string; packs:string; receipts:string; expenses:string; result:string }> {
+    const centers = this.centres;
+    const patientMetric: any = this.metric('patients_total');
+    const newMetric: any = this.metric('patients');
+    const eventMetric: any = this.metric('events');
+    const sessionMetric: any = this.metric('validated_sessions');
+    const finance: any[] = Array.isArray(this.data?.charts?.['finance_effective_by_centre']) ? this.data!.charts!['finance_effective_by_centre'] : [];
+    const findCount = (metric: any, centre: string): string => {
+      if (!metric?.available || !Array.isArray(metric.by_centre)) return '—';
+      const row = metric.by_centre.find((item: any) => item.centre === centre);
+      return !row || row.row_count === null || row.row_count === undefined ? '—' : this.formatNumber(Number(row.row_count));
+    };
+    const rows = centers.map(centre => {
+      const money = finance.find((row: any) => row?.centre === centre);
+      const receipts = money?.recettes?.active_amount;
+      const expenses = money?.depenses?.active_amount;
+      return {
+        centre, patients: findCount(patientMetric, centre), newPatients: findCount(newMetric, centre),
+        appointments: findCount(eventMetric, centre), sessions: findCount(sessionMetric, centre), packs: '—',
+        receipts: receipts === null || receipts === undefined ? '—' : this.formatMoney(Number(receipts)),
+        expenses: expenses === null || expenses === undefined ? '—' : this.formatMoney(Number(expenses)),
+        result: receipts === null || receipts === undefined || expenses === null || expenses === undefined ? '—' : this.formatMoney(Number(receipts) - Number(expenses))
+      };
+    });
+    const totals = this.paymentTotals() || {};
+    const activePacks = this.activePackMetric();
+    const receipts = totals.recettes;
+    const expenses = totals.depenses;
+    const numberValue = (metric: any, field = 'count') => metric?.available !== false && metric?.[field] !== null && metric?.[field] !== undefined ? this.formatNumber(Number(metric[field])) : '—';
+    const totalReceipts = receipts?.available !== false && receipts?.active_amount !== null && receipts?.active_amount !== undefined ? Number(receipts.active_amount) : null;
+    const totalExpenses = expenses?.available !== false && expenses?.active_amount !== null && expenses?.active_amount !== undefined ? Number(expenses.active_amount) : null;
+    rows.push({
+      centre: 'Total général', patients: numberValue(patientMetric), newPatients: numberValue(newMetric),
+      appointments: numberValue(eventMetric), sessions: numberValue(sessionMetric), packs: numberValue(activePacks),
+      receipts: totalReceipts === null ? '—' : this.formatMoney(totalReceipts),
+      expenses: totalExpenses === null ? '—' : this.formatMoney(totalExpenses),
+      result: totalReceipts === null || totalExpenses === null ? '—' : this.formatMoney(totalReceipts - totalExpenses)
+    });
+    return rows;
+  }
+  financeSeries(kind: 'recettes' | 'depenses'): { labels: string[]; values: Array<number | null>; source: 'effective-day' | 'day' | 'month' | null } {
+    const charts: any = this.data?.charts || {};
+    const daily = charts.finance_effective_by_day;
+    if (Array.isArray(daily)) {
+      const values = daily.map((row: any) => {
+        const value = row?.[kind]?.active_amount;
+        return value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value);
+      });
+      return { labels: daily.map((row: any) => String(row?.period || '')).filter(Boolean), values, source: 'effective-day' };
+    }
+    const preferDay = this.data?.report_metadata?.granularity === 'day';
+    const chart = preferDay ? (charts.finance_by_day || charts.finance_by_month) : (charts.finance_by_month || charts.finance_by_day);
+    const key = kind === 'recettes' ? 'recette' : 'depense';
+    const series = chart?.[key];
+    if (!series?.available || !Array.isArray(series.data)) return { labels: [], values: [], source: null };
+    return {
+      labels: series.data.map((row: any) => String(row?.period || '')).filter(Boolean),
+      values: series.data.map((row: any) => row?.amount === null || row?.amount === undefined || !Number.isFinite(Number(row.amount)) ? null : Number(row.amount)),
+      source: chart === charts.finance_by_day ? 'day' : 'month'
+    };
+  }
+  get financeSeriesIsDaily(): boolean {
+    return this.financeSeries('recettes').source === 'effective-day' || this.financeSeries('recettes').source === 'day'
+      || this.financeSeries('depenses').source === 'effective-day' || this.financeSeries('depenses').source === 'day';
+  }
+  formatNumber(value: number | null | undefined): string { return value === null || value === undefined || !Number.isFinite(Number(value)) ? '—' : this.numberFormatter.format(Number(value)); }
   dateRange(): { from: string; to: string } { return this.periodRange(); }
-  formatMoney(value: number | null | undefined): string { return value === null || value === undefined ? 'Indisponible' : `${this.moneyFormatter.format(value)} DT`; }
-  appointmentStatusNote(metric: ReportMetric | null): string {
+  formatMoney(value: number | null | undefined): string { return value === null || value === undefined || !Number.isFinite(Number(value)) ? '—' : `${this.moneyFormatter.format(Number(value))} DT`; }  appointmentStatusNote(metric: ReportMetric | null): string {
     if (metric?.notice) return metric.notice;
     if (!metric?.available || metric.status_available !== true) return 'Statuts indisponibles pour ce périmètre';
     return metric.by_status?.length ? metric.by_status.map(item => `${item.label}: ${this.formatNumber(item.total)}`).join(' · ') : 'Aucun rendez-vous sur cette période';
@@ -267,155 +585,378 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   barWidth(value: number | null, metric: ReportMetric): number { const max = Math.max(...(metric.by_centre || []).map(x => Number(x.row_count) || 0), 1); return Math.max(2, Math.round((Number(value) || 0) / max * 100)); }
   exportCsv(): void {
     if (!this.data) return;
-    const rows: string[][] = [['Rapport BorealForest', this.tab], ['Centre', this.centre || 'Tous les centres'], ['Période', `${this.periodRange().from || 'Toutes'} – ${this.periodRange().to || 'Toutes'}`], ['Source', this.sourceLabel]];
-    Object.entries(this.data?.metrics || {}).forEach(([key, value]) => { if (value && typeof value === 'object') { const m = value as ReportMetric; rows.push([key, m.available ? String(m.count ?? '') : 'Indisponible', m.sum === null ? '' : String(m.sum)]); (m.by_centre || []).forEach(c => rows.push([`${key} · ${c.centre}`, String(c.row_count), c.amount === null ? '' : String(c.amount)])); (m.by_status || []).forEach(s => rows.push([`${key} · ${s.label}`, String(s.total)])); } });
-    const csv = rows.map(row => row.map(cell => `"${String(cell).replace(/"/g,'""')}"`).join(';')).join('\r\n');
+    const range = this.periodRange();
+    const rows: string[][] = [
+      ['Rapport BorealForest', this.tab], ['Centre', this.centerLabel], ['Période', this.periodLabel],
+      ['Du', range.from || '—'], ['Au', range.to || '—'], ['Indicateurs', 'Valeurs agrégées autorisées']
+    ];
+    const metrics = this.data.metrics || {};
+    const paymentTotals: any = this.paymentTotals();
+    for (const [key, value] of Object.entries(metrics)) {
+      if (!value || typeof value !== 'object') continue;
+      const metric: any = value;
+      if (key === 'payment_totals' || key === 'finance_ledger' || (paymentTotals && ['recettes','depenses','benefice_net'].includes(key))) continue;
+      rows.push([this.metricLabel(key), metric.available === false ? 'Indisponible' : this.formatNumber(metric.count), metric.sum == null ? '—' : this.formatMoney(Number(metric.sum))]);
+      (metric.by_centre || []).forEach((item: any) => rows.push([`${this.metricLabel(key)} · ${item.centre || 'Centre non déterminé'}`, item.row_count == null ? '—' : this.formatNumber(Number(item.row_count)), item.amount == null ? '—' : this.formatMoney(Number(item.amount))]));
+      (metric.by_status || []).forEach((item: any) => rows.push([`${this.metricLabel(key)} · ${item.label}`, this.formatNumber(Number(item.total)), '—']));
+    }
+    if (paymentTotals && typeof paymentTotals === 'object') {
+      for (const kind of ['recettes','depenses']) {
+        const values = paymentTotals[kind];
+        if (!values) continue;
+        const label = kind === 'recettes' ? 'Recettes' : 'Dépenses';
+        rows.push([`${label} actives`, this.formatNumber(Number(values.active_count)), this.formatMoney(values.active_amount)]);
+        rows.push([`${label} confirmées`, this.formatNumber(Number(values.confirmed_count)), this.formatMoney(values.confirmed_amount)]);
+        rows.push([`${label} en attente`, this.formatNumber(Number(values.pending_count)), this.formatMoney(values.pending_amount)]);
+        rows.push([`${label} au statut non déterminé`, this.formatNumber(Number(values.unknown_count)), this.formatMoney(values.unknown_amount)]);
+      }
+      if (paymentTotals.active_balance !== undefined) rows.push(['Solde actif', '—', this.formatMoney(paymentTotals.active_balance)]);
+      if (paymentTotals.confirmed_balance !== undefined) rows.push(['Solde confirmé', '—', this.formatMoney(paymentTotals.confirmed_balance)]);
+    }
+    const csv = rows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(';')).join('\r\n');
     this.download(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }), `borealforest-rapport-${this.tab}.csv`);
   }
+  exportExcel(): void {
+    if (!this.data) return;
+    const rows: string[][] = [
+      ['Rapport BorealForest', this.tab], ['Centre', this.centerLabel], ['Période', this.periodLabel],
+      ['Du', this.data.period.from || '—'], ['Au', this.data.period.to || '—'],
+      ['Indicateur', 'Centre', 'Nombre', 'Montant']
+    ];
+    for (const row of this.detailRows) rows.push([row.metric, row.centre, row.count, row.amount]);
+    for (const kpi of this.kpis) rows.push([kpi.label, this.centerLabel, kpi.value, kpi.note]);
+    const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const table = rows.map((row, index) => `<Row>${row.map(cell => `<Cell${index === 5 ? ' ss:StyleID="Header"' : ''}><Data ss:Type="String">${escape(String(cell))}</Data></Cell>`).join('')}</Row>`).join('');
+    const workbook = `<?xml version="1.0" encoding="UTF-8"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="Header"><Font ss:Bold="1"/><Interior ss:Color="#DDF4F3" ss:Pattern="Solid"/></Style></Styles><Worksheet ss:Name="Rapport"><Table>${table}</Table></Worksheet></Workbook>`;
+    this.download(new Blob([workbook], { type: 'application/vnd.ms-excel;charset=utf-8' }), `borealforest-rapport-${this.tab}.xls`);
+  }
   printPdf(): void { window.print(); }
-  private download(blob: Blob, name: string): void { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url); }
+  private download(blob: Blob, name: string): void {
+    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
-  get kpis(): Array<{label:string; value:string; note:string}> {
+  get kpis(): Array<{label:string; value:string; note:string; variation?:string}> {
     if (!this.data) return [];
-    if (this.tab === 'packs') {
-      const m=this.metric('packs');
-      return [{label:'Packs enregistrés',value:m?.available?this.formatNumber(m.count):'Indisponible',note:m?.reason||'borealforest_historique'}];
-    }
-    if (this.tab === 'transfers') {
-      const m=this.metric('transfers');
-      return [{label:'Virements',value:m?.available?this.formatNumber(m.count):'Indisponible',note:m?.reason||'borealforest_historique · périmètre autorisé'}];
-    }
-    if (this.tab === 'rfid') {
-      const cards=this.metric('rfid_cards'); const periodCards=this.metric('rfid_cards_period'); const history=this.metric('rfid_history'); const periodHistory=this.metric('rfid_history_period');
+    const metricKpi = (label: string, metric: any, field = 'count', note?: string, money = false) => {
+      const available = metric && metric.available !== false && metric[field] !== null && metric[field] !== undefined;
+      const variationValue = metric?.variation_percent ?? metric?.change_percent;
+      const variation = available && variationValue !== null && variationValue !== undefined && Number.isFinite(Number(variationValue))
+        ? `${Number(variationValue) >= 0 ? '+' : ''}${Number(variationValue).toLocaleString('fr-FR')} % vs période précédente`
+        : undefined;
+      return { label, value: available ? (money ? this.formatMoney(Number(metric[field])) : this.formatNumber(Number(metric[field]))) : '—', note: note || metric?.reason || (available ? 'Périmètre sélectionné' : 'Indicateur indisponible pour ce périmètre'), variation };
+    };
+    const totals = this.paymentTotals() || {};
+    if (this.tab === 'overview') {
+      const patients = this.metric('patients_total');
+      const newPatients = this.metric('patients');
+      const appointments = this.metric('events');
+      const sessions = this.metric('validated_sessions');
+      const packs = this.activePackMetric();
+      const receipts = totals.recettes;
+      const expenses = totals.depenses;
+      const resultAvailable = receipts?.available !== false && expenses?.available !== false
+        && receipts?.active_amount !== null && receipts?.active_amount !== undefined
+        && expenses?.active_amount !== null && expenses?.active_amount !== undefined;
+      const result = resultAvailable ? Number(receipts.active_amount) - Number(expenses.active_amount) : null;
       return [
-        {label:'Cartes RFID enregistrées',value:cards?.available?this.formatNumber(cards.count):'Indisponible',note:'Stock actuel · tous historiques'},
-        {label:'Cartes actives',value:cards?.available?this.formatNumber((cards as any).active_count):'Indisponible',note:'État enregistré · tous historiques'},
-        {label:'Cartes attribuées sur la période',value:periodCards?.available?this.formatNumber(periodCards.count):'Indisponible',note:periodCards?.reason||'Date d’attribution · période sélectionnée'},
-        {label:'Événements RFID historiques',value:history?.available?this.formatNumber(history.count):'Indisponible',note:'Journal complet · tous historiques'},
-        {label:'Événements RFID sur la période',value:periodHistory?.available?this.formatNumber(periodHistory.count):'Indisponible',note:periodHistory?.reason||'created_at · période sélectionnée'}
+        metricKpi('Patients au total', patients, 'count', 'Dossiers du périmètre autorisé'),
+        metricKpi('Nouveaux patients', newPatients, 'count', 'Créés pendant la période'),
+        metricKpi('Rendez-vous', appointments, 'count', this.appointmentStatusNote(appointments)),
+        metricKpi('Séances réalisées', sessions, 'count', sessions?.reason || 'Validations confirmées'),
+        metricKpi('Packs actifs', packs, 'count', packs?.reason || 'Stock actuel · hors nouveaux packs'),
+        metricKpi('Recettes', receipts, 'active_amount', receipts ? `${this.formatNumber(receipts.active_count)} opérations · ${this.formatMoney(receipts.confirmed_amount)} encaissées` : undefined, true),
+        metricKpi('Dépenses', expenses, 'active_amount', expenses ? `${this.formatNumber(expenses.active_count)} opérations · ${this.formatMoney(expenses.confirmed_amount)} payées` : undefined, true),
+        { label: 'Résultat financier', value: result === null ? '—' : this.formatMoney(result), note: result === null ? 'Indisponible sans recettes et dépenses accessibles' : 'Recettes moins dépenses · période sélectionnée' }
       ];
+    }
+    if (this.tab === 'patients') {
+      const total = this.metric('patients_total');
+      const recent = this.metric('patients');
+      const centres = total?.by_centre || [];
+      return [metricKpi('Patients au total', total, 'count', 'Cumul autorisé'), metricKpi('Nouveaux patients', recent, 'count', 'Créés pendant la période'), ...centres.map(row => ({ label: `Patients · ${row.centre}`, value: this.formatNumber(Number(row.row_count)), note: 'Répartition autorisée' }))];
     }
     if (this.tab === 'sessions') {
-      const m=this.metric('validated_sessions');
-      return [{label:'Séances OHB validées',value:m?.available?this.formatNumber(m.count):'Indisponible',note:m?.reason||'Registre de validation OHB'}];
+      const sessions = this.metric('validated_sessions');
+      return [metricKpi('Séances OHB validées', sessions, 'count', sessions?.reason || 'Séances validées uniquement')];
     }
     if (this.tab === 'billing') {
-      const invoices=this.metric('factures');
-      const payments=this.metric('invoice_payments');
+      const invoices = this.metric('factures');
+      const payments = this.metric('invoice_payments');
+      const balance = this.metric('invoice_balance');
       return [
-        {label:'Factures',value:invoices?.available?this.formatNumber(invoices.count):'Indisponible',note:invoices?.sum===null?'Montant historique indisponible':this.formatMoney(invoices?.sum)},
-        {label:'Paiements confirmés',value:payments?.available?this.formatNumber(payments.count):'Indisponible',note:payments?.available?this.formatMoney(payments.sum):payments?.reason||'Registre des paiements de factures'}
+        metricKpi('Factures', invoices),
+        metricKpi('Montant facturé', invoices, 'sum', invoices?.reason, true),
+        metricKpi('Paiements confirmés', payments, 'count', payments?.available ? this.formatMoney(payments.sum) : payments?.reason),
+        ...(balance ? [metricKpi('Reste à payer', balance, 'sum', balance.reason, true)] : [])
       ];
     }
-    if (this.tab === 'recettes') {
-      const revenue=this.metric('recettes');
-      const ledger=this.metric('finance_ledger') as any;
+    if (this.tab === 'recettes' || this.tab === 'depenses') {
+      const kind = this.tab === 'recettes' ? 'recettes' : 'depenses';
+      const amountKind = this.tab === 'recettes' ? 'encaissé' : 'payé';
+      const amount = totals[kind];
+      if (!amount) return [{ label: this.tab === 'recettes' ? 'Recettes' : 'Dépenses', value: '—', note: 'Agrégat financier indisponible pour ce compte' }];
       return [
-        {label:'Recettes historiques',value:revenue?.available?this.formatMoney(revenue.sum):'Indisponible',note:revenue?.available?`${this.formatNumber(revenue.count)} enregistrements · lecture seule`:revenue?.reason||'Source recette indisponible'},
-        {label:'Recettes confirmées',value:ledger?.available?this.formatMoney(ledger.receipts_confirmed):'Indisponible',note:ledger?.available?'Registre financier confirmé · distinct de l’historique':'Registre financier indisponible'}
+        metricKpi(this.tab === 'recettes' ? 'Total actif' : 'Total actif', amount, 'active_amount', `${this.formatNumber(amount.active_count)} opérations`, true),
+        metricKpi(`Réellement ${amountKind}`, amount, 'confirmed_amount', amount.unknown_amount === null || amount.unknown_amount === undefined ? 'Statut de paiement partiellement inconnu' : `${this.formatMoney(amount.unknown_amount)} au statut non déterminé`, true),
+        metricKpi('En attente', amount, 'pending_amount', 'Montant confirmé par les registres disponibles', true)
       ];
     }
-    if (this.tab === 'depenses') {
-      const expenses=this.metric('depenses');
-      const ledger=this.metric('finance_ledger') as any;
-      return [
-        {label:'Dépenses historiques',value:expenses?.available?this.formatMoney(expenses.sum):'Indisponible',note:expenses?.available?`${this.formatNumber(expenses.count)} enregistrements · lecture seule`:expenses?.reason||'Source depense indisponible'},
-        {label:'Dépenses confirmées',value:ledger?.available?this.formatMoney(ledger.expenses_confirmed):'Indisponible',note:ledger?.available?'Registre financier confirmé · distinct de l’historique':'Registre financier indisponible'}
-      ];
+    if (this.tab === 'packs') {
+      const packs = this.metric('packs');
+      const payments = this.metric('pack_payments');
+      const statuses = (packs as any)?.by_status || [];
+      return [metricKpi('Packs documentés', packs), metricKpi('Paiements documentés', payments, 'count', payments?.available ? this.formatMoney(payments.sum) : payments?.reason), ...statuses.map((row: any) => ({ label: String(row.label), value: this.formatNumber(Number(row.total)), note: 'Packs documentés' }))];
+    }
+    if (this.tab === 'rfid') {
+      const cards: any = this.metric('rfid_cards');
+      const history = this.metric('rfid_history');
+      const inactive = cards?.available && cards.count !== null && cards.active_count !== null ? Number(cards.count) - Number(cards.active_count) : null;
+      return [metricKpi('Cartes enregistrées', cards), metricKpi('Cartes actives', cards, 'active_count', 'Stock actuel'), { label: 'Cartes inactives', value: inactive === null ? '—' : this.formatNumber(inactive), note: 'Calculé depuis les comptes réels de cartes' }, metricKpi('Événements RFID enregistrés', history, 'count', history?.reason || 'Événements du journal disponible')];
+    }
+    if (this.tab === 'transfers') {
+      const transfers: any = this.metric('transfers');
+      const amounts = transfers?.confirmed_amounts || {};
+      const pending = transfers?.by_status?.find((item: any) => /attente/i.test(String(item.label)))?.total;
+      return [metricKpi('Opérations', transfers), { label: 'Entrants confirmés', value: amounts.incoming === undefined ? '—' : this.formatMoney(Number(amounts.incoming)), note: 'Virements confirmés' }, { label: 'Sortants confirmés', value: amounts.outgoing === undefined ? '—' : this.formatMoney(Number(amounts.outgoing)), note: 'Virements confirmés' }, { label: 'Transferts internes', value: amounts.internal === undefined ? '—' : this.formatMoney(Number(amounts.internal)), note: 'Virements confirmés' }, { label: 'En attente', value: pending === undefined ? '—' : this.formatNumber(Number(pending)), note: 'Opérations non confirmées' }];
     }
     if (this.tab === 'custom') {
-      const patients=this.metric('patients'); const events=this.metric('events');
-      return [
-        {label:'Nouveaux patients',value:patients?.available?this.formatNumber(patients.count):'Indisponible',note:'Période sélectionnée'},
-        {label:'Rendez-vous',value:events?.available?this.formatNumber(events.count):'Indisponible',note:this.appointmentStatusNote(events)}
-      ];
+      return this.customMetricOptions.filter(option => this.customMetricSelection[option.key]).map(option => {
+        const metric: any = this.data?.metrics?.[option.metricKey];
+        const value = option.subMetric ? metric?.[option.subMetric]?.[option.valueField] : option.valueField === 'active_balance' ? metric?.[option.valueField] : metric?.[option.valueField];
+        const available = value !== null && value !== undefined && (option.subMetric ? !!metric?.[option.subMetric] : metric?.available !== false);
+        return { label: option.label, value: available ? (option.money ? this.formatMoney(Number(value)) : this.formatNumber(Number(value))) : '—', note: available ? 'Valeur réelle · périmètre sélectionné' : 'Indicateur indisponible pour ce compte ou ce centre' };
+      });
     }
-    if (this.tab !== 'overview' && this.tab !== 'patients') return [];
-    const patients = this.metric('patients'); const total = this.metric('patients_total'); const events = this.metric('events'); const invoices = this.metric('factures'); const revenue = this.metric('recettes'); const expenses = this.metric('depenses'); const ledger = this.metric('finance_ledger') as any;
-    return [
-      {label:'Patients au total', value:total?.available ? this.formatNumber(total.count) : 'Indisponible', note:'Tous les dossiers autorisés'},
-      {label:'Nouveaux patients', value:patients?.available ? this.formatNumber(patients.count) : 'Indisponible', note:'Période sélectionnée'},
-      {label:'Rendez-vous', value:events?.available ? this.formatNumber(events.count) : 'Indisponible', note:this.appointmentStatusNote(events)},
-      {label:'Factures', value:invoices?.available ? this.formatNumber(invoices.count) : 'Indisponible', note:invoices?.sum === null ? 'Montant indisponible' : this.formatMoney(invoices?.sum)},
-      {label:'Recettes', value:revenue?.available ? this.formatMoney(revenue.sum) : 'Indisponible', note:'Historique · lecture seule'},
-      {label:'Dépenses', value:expenses?.available ? this.formatMoney(expenses.sum) : 'Indisponible', note:'Historique · lecture seule'},
-      {label:'Nouvelles recettes confirmées', value:ledger?.available ? this.formatMoney(ledger.receipts_confirmed) : 'Indisponible', note:'Registre InnoDB · séparé de l’historique'},
-      {label:'Nouvelles dépenses confirmées', value:ledger?.available ? this.formatMoney(ledger.expenses_confirmed) : 'Indisponible', note:'Registre InnoDB · séparé de l’historique'},
-      {label:'Écritures financières en attente', value:ledger?.available ? this.formatNumber(ledger.pending_count) : 'Indisponible', note:'Non incluses dans les montants confirmés'}
-    ];
+    return [];
   }
+
   trackKpi(_index: number, kpi: { label: string }): string { return kpi.label; }
 
-  get hasActiveBreakdown(): boolean {
-    const metric = this.tab === 'overview' || this.tab === 'patients' ? this.metric('patients_total')
+  get distributionRows(): Array<{label:string; value:number; color:string}> {
+    if (this.tab === 'transfers') {
+      const amounts: any = (this.metric('transfers') as any)?.confirmed_amounts;
+      return amounts ? [
+        { label: 'Entrants confirmés', value: Number(amounts.incoming), color: '#12A5A2' },
+        { label: 'Sortants confirmés', value: Number(amounts.outgoing), color: '#F19A38' },
+        { label: 'Transferts internes', value: Number(amounts.internal), color: '#4384D6' }
+      ].filter(row => Number.isFinite(row.value)) : [];
+    }
+    if (this.tab === 'recettes' || this.tab === 'depenses') {
+      const kind = this.tab === 'recettes' ? 'recettes' : 'depenses';
+      const effectiveByCentre: any[] = (this.data?.charts?.['finance_effective_by_centre'] as any[]) || [];
+      return effectiveByCentre.map((row, index) => {
+        const amount = row?.[kind]?.active_amount;
+        const label = String(row?.centre || 'Autre');
+        return { label, value: amount == null ? Number.NaN : Number(amount), color: this.centerColors[label] || ['#6679bb','#30a37c','#d46a79'][index % 3] };
+      }).filter(row => Number.isFinite(row.value));
+    }
+    const metric: any = this.tab === 'overview' || this.tab === 'patients' ? this.metric('patients_total')
       : this.tab === 'billing' ? this.metric('factures')
-      : this.tab === 'recettes' ? this.metric('recettes')
-      : this.tab === 'depenses' ? this.metric('depenses') : null;
-    return !!(this.tab === 'billing' ? metric?.by_status?.length : metric?.by_centre?.length);
+      : this.tab === 'packs' ? this.metric('packs') : null;
+    const rows = this.tab === 'billing' || this.tab === 'packs' ? (metric?.by_status || []) : (metric?.by_centre || []);
+    return rows.map((row: any, index: number) => {
+      const label = String(row.centre || row.label || 'Autre');
+      const value = Number(row.amount ?? row.row_count ?? row.total);
+      return { label, value, color: this.centerColors[label] || ['#6679bb','#30a37c','#d46a79'][index % 3] };
+    }).filter((row: {label:string; value:number; color:string}) => Number.isFinite(row.value));
   }
-
+  get distributionTotal(): number { return this.distributionRows.reduce((sum, row) => sum + row.value, 0); }
+  distributionPercent(value: number): string { return this.distributionTotal > 0 ? `${Math.round(value / this.distributionTotal * 100)} %` : '—'; }
+  get distributionNote(): string { return this.tab === 'overview' || this.tab === 'patients' ? 'Cumul des dossiers autorisés par centre' : 'Valeurs renvoyées pour la période sélectionnée'; }
+  get centerLabel(): string { return this.centre || 'Tous les centres'; }
+  get periodLabel(): string {
+    const labels: Record<string,string> = { today: 'Aujourd’hui', last7: '7 derniers jours', last30: '30 derniers jours', yesterday: 'Hier', week: 'Cette semaine', previous_week: 'Semaine dernière', month: 'Ce mois', previous_month: 'Mois précédent', day: 'Jour précis', month_year: 'Mois et année', year: 'Cette année', custom: 'Période personnalisée', all: 'Toutes les dates' };
+    return labels[this.period] || 'Période sélectionnée';
+  }
+  get customMetricCount(): number { return this.customMetricOptions.filter(option => this.customMetricSelection[option.key]).length; }
+  get hasFinanceSeries(): boolean {
+    return this.financeSeries('recettes').labels.length > 0 || this.financeSeries('depenses').labels.length > 0;
+  }
+  get hasMainChartSeries(): boolean {
+    const charts: any = this.data?.charts || {};
+    if (['recettes','depenses'].includes(this.tab)) {
+      return this.financeSeries(this.tab as 'recettes' | 'depenses').labels.length > 0;
+    }
+    if (this.tab === 'overview' || this.tab === 'sessions') {
+      if (this.tab === 'overview' && charts.appointments_by_day?.available && Array.isArray(charts.appointments_by_day.data)) return charts.appointments_by_day.data.length > 0;
+      const series = this.tab === 'sessions' ? (charts.validated_sessions_by_day || charts.validated_sessions_by_month) : (charts.sessions_by_day || charts.sessions_by_month);
+      return !!(series?.available && series.data?.length);
+    }
+    if (this.tab === 'patients') return !!this.metric('patients_total')?.by_centre?.length;
+    if (this.tab === 'billing') return !!this.metric('factures')?.by_centre?.length;
+    return ['packs','transfers'].includes(this.tab) && this.distributionRows.length > 0;
+  }
+  get mainChartTitle(): string {
+    if (this.tab === 'recettes' || this.tab === 'depenses') {
+      const unit = this.financeSeriesIsDaily ? 'jour' : 'mois';
+      return `${this.tab === 'recettes' ? 'Recettes' : 'Dépenses'} par ${unit}`;
+    }
+    if (this.tab === 'overview') return `Rendez-vous par ${this.data?.charts?.['appointments_by_day']?.available ? 'jour' : 'mois'}`;
+    if (this.tab === 'sessions') return `Séances validées par ${this.data?.report_metadata?.granularity || 'mois'}`;
+    const titles: Record<string,string> = { overview: 'Rendez-vous au fil du temps', patients: 'Patients par centre', sessions: 'Séances validées au fil du temps', billing: 'Factures par centre', recettes: 'Recettes au fil du temps', depenses: 'Dépenses au fil du temps', packs: 'Statut des packs documentés', transfers: 'Virements confirmés par type', rfid: 'Activité RFID' };
+    return titles[this.tab] || 'Indicateurs sélectionnés';
+  }
+  get financeChartNote(): string {
+    const sources = [this.financeSeries('recettes').source, this.financeSeries('depenses').source].filter(Boolean);
+    return sources.includes('month') ? 'La courbe mensuelle reprend les agrégats historiques disponibles. Les cartes de synthèse utilisent les montants financiers unifiés.' : '';
+  }
+  get distributionTitle(): string {
+    const titles: Record<string,string> = { overview: 'Patients par centre', patients: 'Patients par centre', billing: 'Factures par statut', recettes: 'Recettes par centre', depenses: 'Dépenses par centre', packs: 'Packs par statut', transfers: 'Virements confirmés' };
+    return titles[this.tab] || 'Répartition';
+  }
+  kpiIcon(label: string): string {
+    const value = label.toLocaleLowerCase('fr');
+    if (value.includes('patient')) return 'patients';
+    if (value.includes('rendez')) return 'calendar';
+    if (value.includes('séance') || value.includes('session')) return 'sessions';
+    if (value.includes('facture') || value.includes('paiement')) return 'invoice';
+    if (value.includes('recette') || value.includes('entrant') || value.includes('solde')) return 'money';
+    if (value.includes('dépense') || value.includes('sortant')) return 'expense';
+    if (value.includes('pack') || value.includes('rfid') || value.includes('carte')) return 'settings';
+    return 'profit';
+  }
+  get activeBalance(): number | null { const value = this.paymentTotals()?.active_balance; return value === null || value === undefined ? null : Number(value); }
+  get confirmedBalance(): number | null { const value = this.paymentTotals()?.confirmed_balance; return value === null || value === undefined ? null : Number(value); }
+  get detailRows(): Array<{metric:string; centre:string; count:string; amount:string}> {
+    const rows: Array<{metric:string; centre:string; count:string; amount:string}> = [];
+    for (const [key, value] of Object.entries(this.data?.metrics || {})) {
+      const metric: any = value;
+      if (!metric || !Array.isArray(metric.by_centre)) continue;
+      if (this.data?.metrics?.['payment_totals'] && ['recettes','depenses'].includes(key)) continue;
+      for (const row of metric.by_centre) rows.push({ metric: this.metricLabel(key), centre: String(row.centre || 'Centre non déterminé'), count: row.row_count == null ? '—' : this.formatNumber(Number(row.row_count)), amount: row.amount == null ? '—' : this.formatMoney(Number(row.amount)) });
+    }
+    const financeCentres: any[] = (this.data?.charts?.['finance_effective_by_centre'] as any[]) || [];
+    for (const row of financeCentres) {
+      const centre = String(row?.centre || 'Centre non déterminé');
+      for (const kind of ['recettes', 'depenses']) {
+        if (this.tab !== 'overview' && this.tab !== kind) continue;
+        const totals = row?.[kind];
+        if (!totals) continue;
+        rows.push({ metric: kind === 'recettes' ? 'Recettes actives' : 'Dépenses actives', centre, count: totals.active_count == null ? '—' : this.formatNumber(Number(totals.active_count)), amount: totals.active_amount == null ? '—' : this.formatMoney(Number(totals.active_amount)) });
+      }
+    }
+    return rows;
+  }
+  metricLabel(key: string): string {
+    const labels: Record<string,string> = { patients_total: 'Patients cumulés', patients: 'Nouveaux patients', events: 'Rendez-vous', factures: 'Factures', recettes: 'Recettes actives', depenses: 'Dépenses actives', validated_sessions: 'Séances validées', packs: 'Packs documentés' };
+    return labels[key] || key;
+  }
+  get hasActiveBreakdown(): boolean { return this.distributionRows.length > 0; }
   private destroyCharts(): void {
     if (this.chartRenderFrame !== undefined && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(this.chartRenderFrame);
       this.chartRenderFrame = undefined;
     }
-    this.mainChart?.destroy(); this.secondaryChart?.destroy(); this.financeChart?.destroy();
-    this.mainChart = undefined; this.secondaryChart = undefined; this.financeChart = undefined; this.chartsNeedRender = false;
+    this.mainChart?.destroy(); this.secondaryChart?.destroy(); this.financeChart?.destroy(); this.centerChart?.destroy();
+    this.overviewCharts.forEach(chart => chart.destroy()); this.overviewCharts = [];
+    this.mainChart = undefined; this.secondaryChart = undefined; this.financeChart = undefined; this.centerChart = undefined;
+    this.chartsNeedRender = false;
   }
+
   private renderCharts(): void {
     this.chartsNeedRender = false;
-    if (!this.chartsRegistered) {
-      Chart.register(...registerables);
-      this.chartsRegistered = true;
-    }
-    this.mainChart?.destroy(); this.secondaryChart?.destroy(); this.financeChart?.destroy();
-    const main = this.mainChartCanvas?.nativeElement; const secondary = this.secondaryChartCanvas?.nativeElement;
-    if (!main) return;
-    const charts = (this.data as any)?.charts || {};
-    if (this.tab === 'packs') {
-      const statuses=this.metric('packs')?.by_status||[];
-      if(statuses.length) this.mainChart=new Chart(main,{type:'doughnut',data:{labels:statuses.map(x=>String(x.label)),datasets:[{data:statuses.map(x=>Number(x.total)||0),backgroundColor:['#178a95','#65b5a7','#e8b75b']}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}}}});
-      return;
-    }
-    if (this.tab === 'transfers') {
-      const types=charts.confirmed_transfers_by_type;
-      if(types?.available&&types.data?.length) this.mainChart=new Chart(main,{type:'doughnut',data:{labels:types.data.map((x:any)=>String(x.label)),datasets:[{data:types.data.map((x:any)=>Number(x.total)||0),backgroundColor:['#168b96','#e0a456','#6485a4']}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}}}});
-      return;
-    }
-    if (this.tab === 'rfid') return;
+    if (!this.chartsRegistered) { Chart.register(...registerables); this.chartsRegistered = true; }
+    this.mainChart?.destroy(); this.secondaryChart?.destroy(); this.financeChart?.destroy(); this.centerChart?.destroy();
+    this.overviewCharts.forEach(chart => chart.destroy()); this.overviewCharts = [];
+    const main = this.mainChartCanvas?.nativeElement;
+    const secondary = this.secondaryChartCanvas?.nativeElement;
     if (!this.data) return;
-    if (['finance','recettes','depenses'].includes(this.tab)) {
-      const months = charts.finance_by_month || {}; const map = new Map<string, {recette:number;depense:number}>();
-      (months.recette?.data || []).forEach((x:any)=>map.set(x.period,{...(map.get(x.period)||{recette:0,depense:0}),recette:Number(x.amount)||0}));
-      (months.depense?.data || []).forEach((x:any)=>map.set(x.period,{...(map.get(x.period)||{recette:0,depense:0}),depense:Number(x.amount)||0}));
-      const labels=[...map.keys()].sort();
-      const datasets:any[]=[];
-      if(this.tab!=='depenses' && months.recette?.available) datasets.push({label:'Recettes (DT)',data:labels.map(x=>map.get(x)!.recette),backgroundColor:'#1694a0'});
-      if(this.tab!=='recettes' && months.depense?.available) datasets.push({label:'Dépenses (DT)',data:labels.map(x=>map.get(x)!.depense),backgroundColor:'#e0a456'});
-      if(labels.length&&datasets.length) this.mainChart=new Chart(main,{type:'bar',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}},scales:{y:{beginAtZero:true}}}});
-    } else if (['patients','billing'].includes(this.tab)) {
-      const metric=this.tab==='patients'?this.metric('patients_total'):this.metric('factures'); const rows=metric?.by_centre||[];
-      if(rows.length) this.mainChart=new Chart(main,{type:'bar',data:{labels:rows.map(x=>String(x.centre||'Centre non déterminé')),datasets:[{label:this.tab==='patients'?'Patients':'Factures',data:rows.map(x=>Number(x.row_count)||0),backgroundColor:'#168b96',borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,animation:false,indexAxis:'y',plugins:{legend:{display:false},tooltip:{enabled:true}},scales:{x:{beginAtZero:true}}}});
-    } else if (['overview','sessions'].includes(this.tab)) {
-      const series=this.tab==='sessions'?charts.validated_sessions_by_month:charts.sessions_by_month;
-      if(series?.available && series.data?.length) this.mainChart=new Chart(main,{type:'line',data:{labels:series.data.map((x:any)=>x.period),datasets:[{label:this.tab==='sessions'?'Séances OHB validées':'Rendez-vous enregistrés',data:series.data.map((x:any)=>Number(this.tab==='sessions'?x.sessions:x.appointments)||0),borderColor:'#168b96',backgroundColor:'#168b9622',tension:.3}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}},scales:{y:{beginAtZero:true}}}});
+    const charts: any = this.data.charts || {};
+    const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const animation = { duration: reducedMotion ? 0 : 850, easing: 'easeOutQuart' as const };
+    const gradient = (canvas: HTMLCanvasElement, top: string, bottom: string): CanvasGradient => {
+      const context = canvas.getContext('2d')!;
+      const fill = context.createLinearGradient(0, 0, 0, Math.max(canvas.clientHeight, 180));
+      fill.addColorStop(0, top); fill.addColorStop(1, bottom); return fill;
+    };
+    const centerPlugin = (total: number) => ({ id: 'boreal-donut-center', afterDraw: (chart: any) => {
+      const { ctx, chartArea } = chart; if (!chartArea) return;
+      const x = (chartArea.left + chartArea.right) / 2; const y = (chartArea.top + chartArea.bottom) / 2;
+      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#17334a'; ctx.font = '800 25px Segoe UI, sans-serif'; ctx.fillText(this.formatNumber(total), x, y - 5);
+      ctx.fillStyle = '#75889a'; ctx.font = '600 10px Segoe UI, sans-serif'; ctx.fillText('TOTAL', x, y + 18); ctx.restore();
+    } });
+    const makeLine = (canvas: HTMLCanvasElement, labels: string[], sets: Array<{label:string;data:Array<number|null>;color:string}>) => {
+      if (!labels.length || !sets.length) return undefined;
+      return new Chart(canvas, { type: 'line', data: { labels, datasets: sets.map(set => ({ label: set.label, data: set.data, borderColor: set.color, backgroundColor: gradient(canvas, `${set.color}45`, `${set.color}00`), fill: true, tension: .36, borderWidth: 2.5, pointRadius: labels.length > 24 ? 1.5 : 3, pointHoverRadius: 5, spanGaps: false })) }, options: { responsive: true, maintainAspectRatio: false, animation, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 18 } }, tooltip: { enabled: true, callbacks: { title: (items: any[]) => String(items[0]?.label || '') } } }, scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } }, y: { beginAtZero: true, grid: { color: '#edf2f5' } } } } } as any);
+    };
+    const makeDonut = (canvas: HTMLCanvasElement | undefined, rows: Array<{label:string;value:number;color:string}>) => {
+      if (!canvas || !rows.length) return undefined;
+      return new Chart(canvas, { type: 'doughnut', data: { labels: rows.map(row => row.label), datasets: [{ data: rows.map(row => row.value), backgroundColor: rows.map(row => row.color), borderColor: '#fff', borderWidth: 3, hoverOffset: 8 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '72%', animation, plugins: { legend: { display: false }, tooltip: { enabled: true } } }, plugins: [centerPlugin(rows.reduce((total, row) => total + row.value, 0))] } as any);
+    };
+
+    if (main && ['recettes', 'depenses'].includes(this.tab)) {
+      const series = this.financeSeries(this.tab as 'recettes' | 'depenses');
+      const noun = this.tab === 'recettes' ? 'Recettes' : 'Dépenses';
+      const qualifier = series.source === 'month' ? 'historiques / confirmées' : 'actives';
+      this.mainChart = makeLine(main, series.labels, [{ label: `${noun} ${qualifier} (DT)`, data: series.values, color: this.tab === 'recettes' ? '#10a7a2' : '#e59a38' }]);
+    } else if (main && (this.tab === 'overview' || this.tab === 'sessions')) {
+      const series = this.tab === 'overview' && charts.appointments_by_day?.available
+        ? charts.appointments_by_day
+        : this.tab === 'sessions'
+          ? (this.data.report_metadata?.granularity === 'day' ? charts.validated_sessions_by_day || charts.validated_sessions_by_month : charts.validated_sessions_by_month)
+          : (this.data.report_metadata?.granularity === 'day' ? charts.sessions_by_day || charts.sessions_by_month : charts.sessions_by_month);
+      if (series?.available && Array.isArray(series.data)) {
+        const field = this.tab === 'sessions' ? 'sessions' : 'appointments';
+        this.mainChart = makeLine(main, series.data.map((row: any) => String(row.period)), [{ label: this.tab === 'sessions' ? 'Séances OHB validées' : 'Rendez-vous', data: series.data.map((row: any) => Number(row[field])), color: '#11a7a0' }]);
+      }
+    } else if (main && (this.tab === 'patients' || this.tab === 'billing')) {
+      const metric = this.tab === 'patients' ? this.metric('patients_total') : this.metric('factures');
+      const rows = metric?.by_centre || [];
+      if (rows.length) {
+        const colors = rows.map(row => this.centerColors[String(row.centre)] || '#7b8db2');
+        this.mainChart = new Chart(main, { type: 'bar', data: { labels: rows.map(row => String(row.centre || 'Centre non déterminé')), datasets: [{ label: this.tab === 'patients' ? 'Patients' : 'Factures', data: rows.map(row => Number(row.row_count)), backgroundColor: colors, borderRadius: 8, borderSkipped: false }] }, options: { responsive: true, maintainAspectRatio: false, animation, indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { enabled: true } }, scales: { x: { beginAtZero: true, grid: { color: '#edf2f5' } }, y: { grid: { display: false } } } } } as any);
+      }
+    } else if (main && this.tab === 'packs') {
+      const rows = this.distributionRows;
+      if (rows.length) this.mainChart = new Chart(main, { type: 'doughnut', data: { labels: rows.map(row => row.label), datasets: [{ data: rows.map(row => row.value), backgroundColor: rows.map(row => row.color), borderColor: '#fff', borderWidth: 3, hoverOffset: 8 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '72%', animation, plugins: { legend: { display: false }, tooltip: { enabled: true } } }, plugins: [centerPlugin(this.distributionTotal)] } as any);
+    } else if (main && this.tab === 'transfers') {
+      const rows = this.distributionRows;
+      if (rows.length) this.mainChart = new Chart(main, { type: 'doughnut', data: { labels: rows.map(row => row.label), datasets: [{ data: rows.map(row => row.value), backgroundColor: rows.map(row => row.color), borderColor: '#fff', borderWidth: 3, hoverOffset: 8 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '72%', animation, plugins: { legend: { display: false }, tooltip: { enabled: true } } }, plugins: [centerPlugin(this.distributionTotal)] } as any);
     }
-    const centreMetric = this.tab==='overview' || this.tab==='patients' ? this.metric('patients_total')
-      : this.tab==='billing' ? this.metric('factures')
-      : this.tab==='recettes' ? this.metric('recettes')
-      : this.tab==='depenses' ? this.metric('depenses') : null;
-    const centres = this.tab==='billing' ? (centreMetric?.by_status || []) : (centreMetric?.by_centre || []);
-    const centreValuesAreAmounts = this.tab==='recettes' || this.tab==='depenses';
-    if(secondary && centres.length) this.secondaryChart=new Chart(secondary,{type:'doughnut',data:{labels:centres.map((x:any)=>String(x.centre||x.label||'Centre non déterminé')),datasets:[{data:centres.map((x:any)=>Number(centreValuesAreAmounts?x.amount:(x.row_count??x.total))||0),backgroundColor:['#168b96','#407ca2','#e0a456','#9c83bd']}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}}}});
-    if(this.tab==='overview' && charts.finance_by_month){
-      const canvas=this.financeChartCanvas?.nativeElement; const finance=charts.finance_by_month; const financeMap=new Map<string,{revenue:number;expense:number}>();
-      (finance.recette?.data||[]).forEach((x:any)=>financeMap.set(x.period,{...(financeMap.get(x.period)||{revenue:0,expense:0}),revenue:Number(x.amount)||0}));
-      (finance.depense?.data||[]).forEach((x:any)=>financeMap.set(x.period,{...(financeMap.get(x.period)||{revenue:0,expense:0}),expense:Number(x.amount)||0}));
-      const financeLabels=[...financeMap.keys()].sort(); const financeSets:any[]=[];
-      if(finance.recette?.available) financeSets.push({label:'Recettes (DT)',data:financeLabels.map(x=>financeMap.get(x)!.revenue),backgroundColor:'#1694a0'});
-      if(finance.depense?.available) financeSets.push({label:'Dépenses (DT)',data:financeLabels.map(x=>financeMap.get(x)!.expense),backgroundColor:'#e0a456'});
-      if(canvas&&financeLabels.length&&financeSets.length) this.financeChart=new Chart(canvas,{type:'bar',data:{labels:financeLabels,datasets:financeSets},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{position:'bottom'},tooltip:{enabled:true}},scales:{y:{beginAtZero:true}}}});
+
+    if (secondary && this.distributionRows.length && !['packs', 'transfers'].includes(this.tab)) {
+      const rows = this.distributionRows;
+      this.secondaryChart = new Chart(secondary, { type: 'doughnut', data: { labels: rows.map(row => row.label), datasets: [{ data: rows.map(row => row.value), backgroundColor: rows.map(row => row.color), borderColor: '#fff', borderWidth: 3, hoverOffset: 8 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '72%', animation, plugins: { legend: { display: false }, tooltip: { enabled: true } } }, plugins: [centerPlugin(this.distributionTotal)] } as any);
+    }
+
+    if (this.tab === 'overview') {
+      const receipts = this.financeSeries('recettes');
+      const expenses = this.financeSeries('depenses');
+      const labels = [...new Set([...receipts.labels, ...expenses.labels])].sort();
+      const seriesMap = (series: { labels: string[]; values: Array<number | null> }) => new Map(series.labels.map((label, index) => [label, series.values[index]]));
+      const receiptValues = seriesMap(receipts);
+      const expenseValues = seriesMap(expenses);
+      const canvas = this.financeChartCanvas?.nativeElement;
+      if (canvas) this.financeChart = makeLine(canvas, labels, [
+        ...(receipts.source ? [{ label: receipts.source === 'month' ? 'Recettes historiques / confirmées (DT)' : 'Recettes actives (DT)', data: labels.map(label => receiptValues.get(label) ?? null), color: '#10a7a2' }] : []),
+        ...(expenses.source ? [{ label: expenses.source === 'month' ? 'Dépenses historiques / confirmées (DT)' : 'Dépenses actives (DT)', data: labels.map(label => expenseValues.get(label) ?? null), color: '#e59a38' }] : [])
+      ]);
+
+      const sessionCanvas = this.sessionsCentreChartCanvas?.nativeElement;
+      const sessionMetric: any = this.metric('validated_sessions');
+      const sessionRows = sessionMetric?.available && Array.isArray(sessionMetric.by_centre) ? sessionMetric.by_centre.filter((row: any) => row?.row_count !== null && row?.row_count !== undefined) : [];
+      if (sessionCanvas && sessionRows.length) this.overviewCharts.push(new Chart(sessionCanvas, {
+        type: 'bar', data: { labels: sessionRows.map((row: any) => String(row.centre)), datasets: [{ label: 'Séances validées', data: sessionRows.map((row: any) => Number(row.row_count)), backgroundColor: sessionRows.map((row: any) => this.centerColors[String(row.centre)] || '#10aaa7'), borderRadius: 7, borderSkipped: false }] },
+        options: { responsive: true, maintainAspectRatio: false, animation, plugins: { legend: { display: false }, tooltip: { enabled: true } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#edf2f5' } } } }
+      } as any));
+
+      const packCanvas = this.packTypeChartCanvas?.nativeElement;
+      const packChart = makeDonut(packCanvas, this.packTypeRows);
+      if (packChart) this.overviewCharts.push(packChart);
+
+      const statusCanvas = this.appointmentStatusChartCanvas?.nativeElement;
+      const statusRows = this.appointmentStatusRows.map(row => ({ label: row.label, value: row.total, color: row.color }));
+      const statusChart = makeDonut(statusCanvas, statusRows);
+      if (statusChart) this.overviewCharts.push(statusChart);
+
+      const growth = this.patientGrowthSeries();
+      const growthCanvas = this.patientGrowthChartCanvas?.nativeElement;
+      if (growthCanvas) {
+        const growthChart = makeLine(growthCanvas, growth.labels, [{ label: 'Nouveaux patients', data: growth.values, color: '#3985e8' }]);
+        if (growthChart) this.overviewCharts.push(growthChart);
+      }
     }
   }
 }
-

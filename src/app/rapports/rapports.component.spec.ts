@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { BehaviorSubject } from 'rxjs';
+import { NEVER } from 'rxjs';
 import { AdminCenterContextService } from '../shared/admin-center-context.service';
 import { AuthSessionStateService } from '../shared/auth-session-state.service';
 import { ServiceService } from '../model/service.service';
@@ -23,7 +24,7 @@ describe('RapportsComponent', () => {
       declarations: [RapportsComponent],
       imports: [CommonModule, FormsModule, HttpClientTestingModule],
       providers: [
-        { provide: ServiceService, useValue: { baseUrl: 'http://127.0.0.1:8080/borealforest-api/' } },
+        { provide: ServiceService, useValue: { baseUrl: 'http://127.0.0.1:8080/borealforest-api/', financeRefresh$: NEVER } },
         { provide: AuthSessionStateService, useValue: { user$: authSubject.asObservable() } },
         { provide: AdminCenterContextService, useValue: { selectedCentre$: centreSubject.asObservable() } }
       ],
@@ -68,12 +69,60 @@ describe('RapportsComponent', () => {
     expect(fixture.componentInstance.data?.success).toBe(1);
     expect(fixture.nativeElement.querySelector('.report-state.loading')).toBeNull();
     expect(fixture.nativeElement.querySelector('.professional-kpis')?.textContent).toContain('455');
-    expect(fixture.nativeElement.querySelector('canvas[aria-label="Graphique principal du rapport"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.overview-chart-grid canvas')).not.toBeNull();
 
     await new Promise(resolve => setTimeout(resolve, 5));
     fixture.detectChanges();
     expect(fixture.componentInstance.loading).toBeFalse();
     expect(fixture.nativeElement.querySelector('.professional-kpis')?.textContent).toContain('455');
+  });
+
+  it('renders eight overview indicators from real metrics and keeps missing pack totals unavailable', () => {
+    const request = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
+    request.flush({
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres',
+      period: { from: '2026-11-01', to: '2026-11-28' }, generated_at: new Date().toISOString(),
+      metrics: {
+        patients_total: { available: true, count: 80, by_centre: [{ centre: 'Tunis', row_count: 50 }, { centre: 'Sfax', row_count: 30 }] },
+        patients: { available: true, count: 8, by_centre: [] },
+        events: { available: true, count: 25, by_centre: [], status_available: true, by_status: [{ label: 'Pending', total: 5 }, { label: 'Confirmed', total: 8 }, { label: 'Completed', total: 10 }, { label: 'Cancelled', total: 2 }] },
+        validated_sessions: { available: true, count: 16, by_centre: [] },
+        payment_totals: {
+          recettes: { available: true, active_amount: 9000, active_count: 12, confirmed_amount: 8500 },
+          depenses: { available: true, active_amount: 4000, active_count: 5, confirmed_amount: 3500 },
+          active_balance: 5000
+        }
+      }, charts: {}
+    });
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    expect(component.kpis.length).toBe(8);
+    expect(component.kpis[0].value).toContain('80');
+    expect(component.kpis[1].value).toContain('8');
+    expect(component.kpis[4].value).toBe('—');
+    expect(component.kpis[7].value).toContain('5');
+    expect(component.appointmentStatusRows.map(row => row.label)).toEqual(['En attente', 'Confirmé', 'Terminé', 'Annulé']);
+    expect(component.reportCenterRows[3].centre).toBe('Total général');
+    expect(component.reportCenterRows[3].sessions).toContain('16');
+    expect(fixture.nativeElement.querySelector('.ranking-chart .chart-empty-inline')?.textContent).toContain('pathologies');
+  });
+
+  it('applies the rolling 7-day range and selected centre to the real reports endpoint', () => {
+    httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php')
+      .flush({ success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres', period: { from: null, to: null }, generated_at: new Date().toISOString(), metrics: {} });
+    const component = fixture.componentInstance;
+    component.period = 'last7';
+    component.centre = 'Sfax';
+    component.applyFilters();
+    const range = component.dateRange();
+    const request = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
+    expect(request.request.params.get('centre')).toBe('Sfax');
+    expect(request.request.params.get('from')).toBe(range.from);
+    expect(request.request.params.get('to')).toBe(range.to);
+    const start = new Date(`${range.from}T00:00:00Z`);
+    const end = new Date(`${range.to}T00:00:00Z`);
+    expect((end.getTime() - start.getTime()) / 86400000).toBe(6);
+    request.flush({ success: 1, source: 'users', tab: 'overview', centre: 'Sfax', period: range, generated_at: new Date().toISOString(), metrics: {} });
   });
 
   it('renders a real-shaped successful report response without remaining frozen in loading', async () => {
@@ -88,7 +137,11 @@ describe('RapportsComponent', () => {
         factures: { available: true, count: 5, sum: 250, by_centre: [{ centre: 'Tunis', row_count: 5, amount: 250 }], by_status: [{ label: 'payée', total: 5 }] },
         recettes: { available: true, count: 398, sum: 5000, by_centre: [{ centre: 'Tunis', row_count: 398, amount: 5000 }] },
         depenses: { available: true, count: 76, sum: 2000, by_centre: [{ centre: 'Tunis', row_count: 76, amount: 2000 }] },
-        finance_ledger: { available: true, receipts_confirmed: 250, expenses_confirmed: 80, pending_count: 2, reversed_count: 0, by_centre: [] },
+        payment_totals: {
+          recettes: { available: true, active_amount: 5000, active_count: 398, confirmed_amount: 4800, pending_amount: 200 },
+          depenses: { available: true, active_amount: 2000, active_count: 76, confirmed_amount: 1800, pending_amount: 200 },
+          active_balance: 3000, confirmed_balance: 3000
+        },
         validated_sessions: { available: false, count: null, sum: null, by_centre: [], reason: 'Registre indisponible.' }
       },
       charts: {
@@ -107,14 +160,14 @@ describe('RapportsComponent', () => {
     expect(fixture.componentInstance.loading).toBeFalse();
     expect(fixture.nativeElement.querySelector('.report-state.loading')).toBeNull();
     expect(fixture.nativeElement.querySelector('.professional-kpis')?.textContent).toContain('455');
-    expect(fixture.nativeElement.querySelector('.recent-reports')?.textContent).toContain('Rapport détaillé');
+    expect(fixture.nativeElement.querySelector('.report-status-strip')?.textContent).toContain('Période analysée');
     const firstKpiCard = fixture.nativeElement.querySelector('.professional-kpis .metric-card');
 
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     fixture.detectChanges();
     expect(fixture.componentInstance.loading).toBeFalse();
     expect(fixture.nativeElement.querySelector('.report-state.loading')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.professional-kpis')?.textContent).toContain('5 000,000 DT');
+    expect(fixture.nativeElement.querySelector('.professional-kpis')?.textContent).toMatch(/5.{0,2}000,000 DT/);
     expect(fixture.nativeElement.querySelector('.professional-kpis .metric-card')).toBe(firstKpiCard);
   });
 
@@ -190,24 +243,93 @@ describe('RapportsComponent', () => {
         invoice_payments: { available: true, count: 1, sum: 1280, by_centre: [] },
         recettes: { available: true, count: 4, sum: 5590, by_centre: [] },
         depenses: { available: true, count: 3, sum: 3735, by_centre: [] },
-        finance_ledger: { available: true, receipts_confirmed: 2400, expenses_confirmed: 1200, pending_count: 0, reversed_count: 0, by_centre: [] }
+        payment_totals: {
+          recettes: { available: true, active_amount: 5590, active_count: 4, confirmed_amount: 2400, pending_amount: 3190 },
+          depenses: { available: true, active_amount: 3735, active_count: 3, confirmed_amount: 1200, pending_amount: 2535 },
+          active_balance: 1855, confirmed_balance: 1200
+        }
       }
     } as any;
 
     component.tab = 'billing';
-    expect(component.kpis.map(kpi => kpi.label)).toEqual(['Factures', 'Paiements confirmés']);
+    expect(component.kpis.map(kpi => kpi.label)).toEqual(['Factures', 'Montant facturé', 'Paiements confirmés']);
     expect(component.kpis[0].value).toContain('1');
     expect(component.kpis[1].value).toContain('1');
+    expect(component.kpis[2].value).toContain('1');
 
     component.tab = 'recettes';
-    expect(component.kpis.map(kpi => kpi.label)).toEqual(['Recettes historiques', 'Recettes confirmées']);
+    expect(component.kpis.map(kpi => kpi.label)).toEqual(['Total actif', 'Réellement encaissé', 'En attente']);
     expect(component.kpis[0].value).toContain('5');
     expect(component.kpis[1].value).toContain('2');
 
     component.tab = 'depenses';
-    expect(component.kpis.map(kpi => kpi.label)).toEqual(['Dépenses historiques', 'Dépenses confirmées']);
+    expect(component.kpis.map(kpi => kpi.label)).toEqual(['Total actif', 'Réellement payé', 'En attente']);
     expect(component.kpis[0].value).toContain('3');
     expect(component.kpis[1].value).toContain('1');
+  });
+
+  it('uses the V5 unified payment totals and nested effective daily chart contract without double counting', () => {
+    const component = fixture.componentInstance;
+    httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').flush({
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres', period: { from: '2026-11-01', to: '2026-11-02' },
+      generated_at: '2026-11-02T12:00:00+01:00', report_metadata: { timezone: 'Africa/Tunis', period_days: 2, granularity: 'day' },
+      metrics: {
+        recettes: { available: true, count: 3, sum: 900, by_centre: [] },
+        depenses: { available: true, count: 2, sum: 300, by_centre: [] },
+        payment_totals: {
+          recettes: { available: true, active_count: 3, active_amount: 900, confirmed_count: 2, confirmed_amount: 700, pending_count: 1, pending_amount: 200 },
+          depenses: { available: true, active_count: 2, active_amount: 300, confirmed_count: 1, confirmed_amount: 250, pending_count: 1, pending_amount: 50 },
+          active_balance: 600, confirmed_balance: 450
+        }
+      },
+      charts: {
+        finance_effective_by_day: [
+          { period: '2026-11-01', recettes: { active_amount: 400, confirmed_amount: 300 }, depenses: { active_amount: 100, confirmed_amount: 100 } },
+          { period: '2026-11-02', recettes: { active_amount: 500, confirmed_amount: 400 }, depenses: { active_amount: 200, confirmed_amount: 150 } }
+        ],
+        finance_effective_by_centre: [
+          { centre: 'Tunis', recettes: { active_amount: 900 }, depenses: { active_amount: 300 } }
+        ]
+      }
+    });
+    component.data = {
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres',
+      period: { from: '2026-11-01', to: '2026-11-02' }, generated_at: '2026-11-02T12:00:00+01:00',
+      report_metadata: { timezone: 'Africa/Tunis', period_days: 2, granularity: 'day' },
+      metrics: {
+        recettes: { available: true, count: 3, sum: 900, by_centre: [] },
+        payment_totals: { recettes: { available: true, active_count: 3, active_amount: 900, confirmed_amount: 700, pending_amount: 200 }, depenses: { available: true, active_count: 2, active_amount: 300, confirmed_amount: 250, pending_amount: 50 }, active_balance: 600, confirmed_balance: 450 }
+      },
+      charts: {
+        finance_effective_by_day: [
+          { period: '2026-11-01', recettes: { active_amount: 400 }, depenses: { active_amount: 100 } },
+          { period: '2026-11-02', recettes: { active_amount: 500 }, depenses: { active_amount: 200 } }
+        ],
+        finance_effective_by_centre: [{ centre: 'Tunis', recettes: { active_amount: 900 }, depenses: { active_amount: 300 } }]
+      }
+    } as any;
+    component.tab = 'recettes';
+
+    expect(component.financeSeries('recettes')).toEqual({ labels: ['2026-11-01', '2026-11-02'], values: [400, 500], source: 'effective-day' });
+    expect(component.kpis[0].value).toContain('900');
+    expect(component.kpis[1].value).toContain('700');
+    expect(component.distributionRows).toEqual([{ label: 'Tunis', value: 900, color: '#10aaa7' }]);
+    expect(component.financeChartNote).toBe('');
+  });
+
+  it('uses the available monthly series for annual reports and keeps it distinct from KPI totals', () => {
+    const component = fixture.componentInstance;
+    httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').flush({ success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres', period: { from: null, to: null }, generated_at: new Date().toISOString(), metrics: {} });
+    component.data = {
+      success: 1, source: 'users', tab: 'depenses', centre: 'Tous les centres', period: { from: '2026-01-01', to: '2026-12-31' }, generated_at: new Date().toISOString(),
+      report_metadata: { timezone: 'Africa/Tunis', period_days: 365, granularity: 'month' },
+      metrics: { payment_totals: { depenses: { available: true, active_amount: 500, confirmed_amount: 400, pending_amount: 100 } } },
+      charts: { finance_by_month: { depense: { available: true, data: [{ period: '2026-01', amount: 400 }, { period: '2026-02', amount: 100 }] } } }
+    } as any;
+    component.tab = 'depenses';
+    expect(component.financeSeries('depenses')).toEqual({ labels: ['2026-01', '2026-02'], values: [400, 100], source: 'month' });
+    expect(component.financeChartNote).toContain('agrégats historiques disponibles');
+    expect(component.kpis[0].value).toContain('500');
   });
 
   it('keeps unavailable distinct from a real zero on tab KPIs', () => {
@@ -220,13 +342,16 @@ describe('RapportsComponent', () => {
       success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres',
       period: { from: null, to: null }, generated_at: new Date().toISOString(),
       metrics: {
-        recettes: { available: false, count: null, sum: null, by_centre: [], reason: 'source missing' },
-        finance_ledger: { available: true, receipts_confirmed: 0, expenses_confirmed: 0, pending_count: 0, reversed_count: 0 }
+        payment_totals: {
+          recettes: { available: false, active_amount: null, confirmed_amount: null, pending_amount: null, reason: 'source missing' },
+          depenses: { available: true, active_amount: 0, confirmed_amount: 0, pending_amount: 0 }
+        }
       }
     } as any;
     component.tab = 'recettes';
-    expect(component.kpis[0].value).toBe('Indisponible');
-    expect(component.kpis[1].value).toContain('0');
+    expect(component.kpis[0].value).toBe('—');
+    expect(component.kpis[1].value).toBe('—');
+    expect(component.kpis[2].value).toBe('—');
   });
 
   it('does not report a patient breakdown on a financial tab when the finance source is empty', () => {
@@ -247,7 +372,7 @@ describe('RapportsComponent', () => {
     expect(component.hasActiveBreakdown).toBeFalse();
   });
 
-  it('shows all-time RFID stock separately from period assignments', () => {
+  it('derives current active and inactive RFID card stock from real totals', () => {
     const component = fixture.componentInstance;
     httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').flush({
       success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres', period: { from: null, to: null },
@@ -258,17 +383,16 @@ describe('RapportsComponent', () => {
       period: { from: '2026-11-01', to: '2026-11-24' }, generated_at: new Date().toISOString(),
       metrics: {
         rfid_cards: { available: true, count: 9, active_count: 8, sum: null, by_centre: [] },
-        rfid_cards_period: { available: true, count: 5, sum: null, by_centre: [] },
         rfid_history: { available: true, count: 56, sum: null, by_centre: [] },
         rfid_history_period: { available: true, count: 14, sum: null, by_centre: [] }
       }
     } as any;
     component.tab = 'rfid';
     expect(component.kpis.map(kpi => kpi.value)).toEqual([
-      component.formatNumber(9), component.formatNumber(8), component.formatNumber(5), component.formatNumber(56), component.formatNumber(14)
+      component.formatNumber(9), component.formatNumber(8), component.formatNumber(1), component.formatNumber(56)
     ]);
     expect(component.kpis[0].label).toContain('enregistrées');
-    expect(component.kpis[2].label).toContain('période');
+    expect(component.kpis[2].label).toContain('inactives');
   });
 
   it('shows appointment status counts only when the API confirms status availability', () => {
