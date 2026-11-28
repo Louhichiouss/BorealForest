@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { FormBuilder, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AppComponent } from '../app.component';
@@ -49,6 +49,9 @@ export class PatientComponent implements OnInit, OnDestroy {
   searchText = '';
   centerFilter = '';
   pathologyFilter = '';
+  pathologyFilterSearch = '';
+  pathologyDropdownOpen = false;
+  pathologyFilterDropdownOpen = false;
   pathologyValues: string[] = [...PATIENT_PATHOLOGY_OPTIONS];
   readonly pathologyGroups = PATIENT_PATHOLOGY_GROUPS;
   readonly otherPathologyChoice = PATIENT_PATHOLOGY_OTHER;
@@ -285,6 +288,46 @@ photo = '';
     const query = String(this.patientForm.get('pathologySearch')?.value || '').trim().toLocaleLowerCase('fr');
     return this.pathologyGroups.map(group => ({ category: group.category, values: group.values.filter(value => !query || value.toLocaleLowerCase('fr').includes(query) || group.category.toLocaleLowerCase('fr').includes(query)) })).filter(group => group.values.length > 0);
   }
+  get filteredFilterPathologyGroups(): Array<{category: string; values: string[]}> {
+    const query = this.pathologyFilterSearch.trim().toLocaleLowerCase('fr');
+    return this.pathologyGroups.map(group => ({ category: group.category, values: group.values.filter(value => !query || value.toLocaleLowerCase('fr').includes(query) || group.category.toLocaleLowerCase('fr').includes(query)) })).filter(group => group.values.length > 0);
+  }
+  get pathologyChoiceLabel(): string {
+    const choice = String(this.patientForm.get('pathologyChoice')?.value || '');
+    if (!choice) return 'Sélectionner une pathologie';
+    if (choice === this.otherPathologyChoice) return 'Autre';
+    if (choice === this.legacyPathologyChoice) return String(this.selectedPatient?.P_c || 'Ancienne valeur');
+    return choice;
+  }
+  get pathologyFilterLabel(): string { return this.pathologyFilter || 'Toutes les pathologies'; }
+  togglePathologyDropdown(): void {
+    this.pathologyDropdownOpen = !this.pathologyDropdownOpen;
+    this.pathologyFilterDropdownOpen = false;
+    if (this.pathologyDropdownOpen) this.patientForm.get('pathologySearch')?.setValue('', {emitEvent:false});
+  }
+  togglePathologyFilterDropdown(): void {
+    this.pathologyFilterDropdownOpen = !this.pathologyFilterDropdownOpen;
+    this.pathologyDropdownOpen = false;
+    if (this.pathologyFilterDropdownOpen) this.pathologyFilterSearch = '';
+  }
+  selectFormPathology(value: string): void {
+    this.patientForm.get('pathologyChoice')?.setValue(value);
+    this.onPathologyChoiceChanged(value);
+    this.pathologyDropdownOpen = false;
+  }
+  selectPathologyFilter(value: string): void {
+    this.pathologyFilter = value;
+    this.pathologyFilterDropdownOpen = false;
+    this.applyFilters();
+  }
+  @HostListener('document:click', ['$event'])
+  closePathologyDropdownsFromOutside(event: MouseEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (!target?.closest('.pathology-dropdown')) this.closePathologyDropdowns();
+  }
+  @HostListener('document:keydown.escape')
+  closePathologyDropdownsOnEscape(): void { this.closePathologyDropdowns(); }
+  private closePathologyDropdowns(): void { this.pathologyDropdownOpen = false; this.pathologyFilterDropdownOpen = false; }
   onPathologyChoiceChanged(value: string): void {
     if (value === this.otherPathologyChoice) this.patientForm.patchValue({ P_c: '', P_c_other: '' }, { emitEvent: false });
     else if (value !== this.legacyPathologyChoice) this.patientForm.patchValue({ P_c: value || '', P_c_other: '' }, { emitEvent: false });
@@ -420,6 +463,9 @@ photo = '';
 
   resetFilters(): void {
     this.searchText = '';
+    this.pathologyFilter = '';
+    this.pathologyFilterSearch = '';
+    this.closePathologyDropdowns();
     this.centerFilter = this.centerContext.setSelectedCentre('');
     this.applyFilters();
   }

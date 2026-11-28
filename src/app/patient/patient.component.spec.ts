@@ -112,12 +112,80 @@ describe('PatientComponent', () => {
     const modal: HTMLElement = fixture.nativeElement.querySelector('.patient-details-modal');
     expect(modal.querySelector('.patient-detail-header-actions button:not(.assign-pack-button):not(.close-detail)')).toBeNull();
     expect(modal.querySelector('.assign-pack-button')?.textContent).toContain('Attribuer un pack');
-    expect(getComputedStyle(modal.querySelector('.patient-details-header') as HTMLElement).position).toBe('sticky');
+    expect(getComputedStyle(modal.querySelector('.patient-details-header') as HTMLElement).position).toBe('relative');
+    expect(getComputedStyle(modal.querySelector('.patient-details-body') as HTMLElement).overflowY).toBe('auto');
     const close = modal.querySelector<HTMLButtonElement>('.close-detail');
     expect(close?.querySelector('svg')).not.toBeNull();
     close?.click();
     fixture.detectChanges();
     expect(component.showDetailsModal).toBeFalse();
+  });
+
+  it('searches and selects pathologies in the downward custom form dropdown', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.patientCreateEnabled = true;
+    component.showFormModal = true;
+    fixture.detectChanges();
+
+    const wrapper: HTMLElement = fixture.nativeElement.querySelector('.pathology-form-control');
+    const trigger = wrapper.querySelector<HTMLButtonElement>('.pathology-dropdown-trigger')!;
+    trigger.click();
+    fixture.detectChanges();
+    expect(component.pathologyDropdownOpen).toBeTrue();
+    expect(wrapper.querySelector('select')).toBeNull();
+    expect(getComputedStyle(wrapper.querySelector('.pathology-dropdown-panel') as HTMLElement).position).toBe('static');
+    expect(getComputedStyle(wrapper.querySelector('.pathology-dropdown-options') as HTMLElement).maxHeight).toBe('250px');
+
+    const search = component.patientForm.get('pathologySearch')!;
+    const firstPathology = component.pathologyGroups[0].values[0];
+    search.setValue(firstPathology);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(firstPathology);
+    const option = Array.from(wrapper.querySelectorAll<HTMLButtonElement>('.pathology-option-group button'))
+      .find(button => button.textContent?.trim() === firstPathology)!;
+    option.click();
+    fixture.detectChanges();
+    expect(component.patientForm.get('pathologyChoice')?.value).toBe(firstPathology);
+    expect(component.pathologyDropdownOpen).toBeFalse();
+
+    trigger.click();
+    fixture.detectChanges();
+    const other = Array.from(wrapper.querySelectorAll<HTMLButtonElement>('.pathology-dropdown-options button'))
+      .find(button => button.textContent?.includes('Autre'))!;
+    other.click();
+    fixture.detectChanges();
+    expect(component.isOtherPathology).toBeTrue();
+    expect(fixture.nativeElement.querySelector('input[formControlName="P_c_other"]')).not.toBeNull();
+  });
+
+  it('searches and closes the pathology filter dropdown after selection', () => {
+    component.apiRole = 'admin';
+    fixture.detectChanges();
+    const wrapper: HTMLElement = fixture.nativeElement.querySelector('.patient-filters .pathology-dropdown');
+    wrapper.querySelector<HTMLButtonElement>('.pathology-dropdown-trigger')!.click();
+    fixture.detectChanges();
+    expect(component.pathologyFilterDropdownOpen).toBeTrue();
+    const input = wrapper.querySelector<HTMLInputElement>('input[name="pathology-filter-search"]')!;
+    input.value = component.pathologyGroups[0].values[0];
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const option = wrapper.querySelector<HTMLButtonElement>('.pathology-option-group button')!;
+    const value = option.textContent!.trim();
+    option.click();
+    fixture.detectChanges();
+    expect(component.pathologyFilter).toBe(value);
+    expect(component.pathologyFilterDropdownOpen).toBeFalse();
+  });
+
+  it('provides responsive patient cards with all row actions', () => {
+    component.filteredPatients = [{ P_id: 7, P_nom: 'Test', P_prenom: 'Patient', P_region: 'Tunis', P_tel: '20123456', P_email: 'patient@example.test', P_nbs: 2, P_n: 6, P_c: 'Migraines', P_pt: 100 } as any];
+    fixture.detectChanges();
+
+    const cards: HTMLElement = fixture.nativeElement.querySelector('.patient-mobile-list');
+    expect(cards).not.toBeNull();
+    expect(cards.querySelectorAll('button').length).toBe(3);
+    expect(Array.from(cards.querySelectorAll('button')).map(button => button.textContent?.trim())).toEqual(['Voir', 'Modifier', 'Archiver']);
   });
 
   it('restores the loaded pack values and payment when an edit changes back to its original type', () => {

@@ -25,11 +25,21 @@
         <svg aria-hidden="true" viewBox="0 0 24 24" class="search-icon"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
         <input type="search" [(ngModel)]="searchText" (ngModelChange)="applyFilters()" placeholder="Rechercher un nom, téléphone ou e-mail" aria-label="Rechercher un patient" />
       </label>
-      <label class="patient-filter-label" *ngIf="canManageMedicalData">Pathologie
-        <select [(ngModel)]="pathologyFilter" (ngModelChange)="applyFilters()" class="bf-select" aria-label="Filtrer par pathologie">
-          <option value="">Toutes les pathologies</option><optgroup *ngFor="let group of pathologyGroups" [label]="group.category"><option *ngFor="let item of group.values" [value]="item">{{item}}</option></optgroup>
-        </select>
-      </label>
+      <div class="patient-filter-label pathology-dropdown" *ngIf="canManageMedicalData">
+        <span>Pathologie</span>
+        <button type="button" class="pathology-dropdown-trigger" aria-haspopup="listbox" [attr.aria-expanded]="pathologyFilterDropdownOpen" (click)="togglePathologyFilterDropdown()">{{pathologyFilterLabel}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="pathology-dropdown-panel filter-pathology-panel" *ngIf="pathologyFilterDropdownOpen">
+          <label class="pathology-dropdown-search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" name="pathology-filter-search" [(ngModel)]="pathologyFilterSearch" placeholder="Rechercher une pathologie" aria-label="Rechercher une pathologie" /></label>
+          <div class="pathology-dropdown-options" role="listbox" aria-label="Pathologies disponibles">
+            <button type="button" role="option" [attr.aria-selected]="!pathologyFilter" (click)="selectPathologyFilter('')">Toutes les pathologies</button>
+            <section class="pathology-option-group" *ngFor="let group of filteredFilterPathologyGroups"><h4>{{group.category}}</h4><button type="button" role="option" *ngFor="let item of group.values" [attr.aria-selected]="pathologyFilter === item" (click)="selectPathologyFilter(item)">{{item}}</button></section>
+            <button type="button" role="option" [attr.aria-selected]="pathologyFilter === otherPathologyChoice" (click)="selectPathologyFilter(otherPathologyChoice)">Autre</button>
+            <button type="button" role="option" *ngIf="pathologyFilter && !pathologyValues.includes(pathologyFilter)" [attr.aria-selected]="true" (click)="selectPathologyFilter(pathologyFilter)">Valeur existante : {{pathologyFilter}}</button>
+            <p *ngIf="!filteredFilterPathologyGroups.length && !pathologyFilterSearch" class="pathology-no-results">Aucune pathologie disponible.</p>
+            <p *ngIf="!filteredFilterPathologyGroups.length && pathologyFilterSearch" class="pathology-no-results">Aucun résultat pour cette recherche.</p>
+          </div>
+        </div>
+      </div>
       <label class="patient-filter-label">Centre
         <select [(ngModel)]="centerFilter" (ngModelChange)="onCenterFilterChange($event)" class="bf-select" aria-label="Filtrer par centre">
           <option value="">Tous les centres</option>
@@ -56,8 +66,8 @@
           <select [ngModel]="pageSize" (ngModelChange)="changePageSize($event)"><option [ngValue]="20">20</option><option [ngValue]="50">50</option><option [ngValue]="100">100</option></select>
         </label>
       </div>
-      <p class="mobile-hint" aria-hidden="true">Faites défiler le tableau horizontalement pour voir les colonnes supplémentaires.</p>
-      <div class="bf-table-scroll">
+      <p class="mobile-hint" aria-hidden="true">Faites défiler le tableau pour voir les colonnes supplémentaires.</p>
+      <div class="bf-table-scroll patient-desktop-table">
         <table class="bf-data-table">
           <thead><tr><th>#</th><th>Nom complet</th><th>Téléphone</th><th>E-mail</th><th>Centre</th><th *ngIf="canManageMedicalData">Pathologie</th><th *ngIf="canReadHistoricalCounters">Séances historiques</th><th *ngIf="canReadHistoricalCounters">Quota historique</th><th *ngIf="canReadPatientFinancial">Paiement historique</th><th>Actions</th></tr></thead>
           <tbody>
@@ -81,6 +91,14 @@
           </tbody>
         </table>
       </div>
+      <div class="patient-mobile-list" *ngIf="!patientsLoading && filteredPatients.length">
+        <article class="patient-mobile-card" *ngFor="let pat of filteredPatients; let i = index">
+          <div class="patient-mobile-card-head"><span class="patient-mobile-index">{{(currentPage - 1) * pageSize + i + 1}}</span><div><h3>{{pat.P_nom}} {{pat.P_prenom}}</h3><span class="patient-mobile-subtitle">{{pat.P_sexe || 'Non renseigné'}}</span></div><span class="bf-badge" [ngClass]="'badge-' + (pat.P_region || 'autre').toLowerCase()">{{pat.P_region || 'Centre non renseigné'}}</span></div>
+          <div class="patient-mobile-data"><p><span>Téléphone</span><strong>{{pat.P_tel || 'Non renseigné'}}</strong></p><p><span>E-mail</span><strong>{{pat.P_email || 'Non renseigné'}}</strong></p><p *ngIf="canManageMedicalData"><span>Pathologie</span><strong>{{pat.P_c || 'Non renseigné'}}</strong></p><p *ngIf="canReadHistoricalCounters"><span>Séances historiques</span><strong>{{pat.P_nbs}} / {{pat.P_n}}</strong></p><p *ngIf="canReadPatientFinancial"><span>Paiement historique</span><strong>{{formatDinar(pat.P_pt)}}</strong></p></div>
+          <div class="patient-mobile-actions"><button type="button" class="action-view" (click)="openDetailsModal(pat)">Voir</button><button type="button" [disabled]="!patientUpdateEnabled || !canWritePatients" (click)="openEditModal(pat)">Modifier</button><button type="button" class="danger" [disabled]="!patientArchiveEnabled || apiRole !== 'admin'" (click)="archivePatient(pat)">Archiver</button></div>
+        </article>
+      </div>
+      <p class="patient-mobile-empty" *ngIf="!patientsLoading && !patientsLoadError && filteredPatients.length === 0">Aucun patient trouvé.</p>
       <nav class="patient-pagination" *ngIf="totalPages > 1" aria-label="Pagination des patients">
         <button type="button" (click)="goToPage(currentPage - 1)" [disabled]="currentPage <= 1">Précédent</button>
         <span>Page {{currentPage}} sur {{totalPages}} · {{totalPatients}} dossiers</span>
@@ -104,8 +122,20 @@
           <label>Centre<select formControlName="P_region"><option value="">Choisir un centre</option><option value="Tunis">Tunis</option><option value="Sousse">Sousse</option><option value="Sfax">Sfax</option></select></label>
           <label>Sexe<select formControlName="P_sexe"><option value="">Choisir</option><option value="Femme">Femme</option><option value="Homme">Homme</option><option value="Autre">Autre</option></select></label>
           <label>Source marketing<input type="text" formControlName="source_marketing" maxlength="50" placeholder="Comment avez-vous connu le centre ?" /></label>
-          <label *ngIf="canManageMedicalData">Recherche de pathologie<input type="search" formControlName="pathologySearch" placeholder="Saisir pour filtrer la liste" /></label>
-          <label *ngIf="canManageMedicalData">Pathologie / motif<select formControlName="pathologyChoice" (ngModelChange)="onPathologyChoiceChanged($event)"><option value="">Non renseigné</option><optgroup *ngFor="let group of filteredPathologyGroups" [label]="group.category"><option *ngFor="let item of group.values" [value]="item">{{item}}</option></optgroup><option [value]="otherPathologyChoice">Autre (saisie libre)</option><option *ngIf="patientForm.get('P_c')?.value && pathologyChoiceForTemplate(patientForm.get('P_c')?.value) === legacyPathologyChoice" [value]="legacyPathologyChoice">Ancienne valeur : {{patientForm.get('P_c')?.value}}</option></select></label>
+          <div class="pathology-dropdown pathology-form-control" *ngIf="canManageMedicalData">
+            <label>Pathologie / motif</label>
+            <button type="button" class="pathology-dropdown-trigger" aria-haspopup="listbox" [attr.aria-expanded]="pathologyDropdownOpen" (click)="togglePathologyDropdown()">{{pathologyChoiceLabel}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div class="pathology-dropdown-panel" *ngIf="pathologyDropdownOpen">
+              <label class="pathology-dropdown-search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" formControlName="pathologySearch" placeholder="Rechercher une pathologie" aria-label="Rechercher une pathologie" /></label>
+              <div class="pathology-dropdown-options" role="listbox" aria-label="Pathologies disponibles">
+                <button type="button" role="option" [attr.aria-selected]="!patientForm.get('pathologyChoice')?.value" (click)="selectFormPathology('')">Non renseigné</button>
+                <section class="pathology-option-group" *ngFor="let group of filteredPathologyGroups"><h4>{{group.category}}</h4><button type="button" role="option" *ngFor="let item of group.values" [attr.aria-selected]="patientForm.get('pathologyChoice')?.value === item" (click)="selectFormPathology(item)">{{item}}</button></section>
+                <button type="button" role="option" [attr.aria-selected]="isOtherPathology" (click)="selectFormPathology(otherPathologyChoice)">Autre (saisie libre)</button>
+                <button type="button" role="option" *ngIf="patientForm.get('P_c')?.value && pathologyChoiceForTemplate(patientForm.get('P_c')?.value) === legacyPathologyChoice" [attr.aria-selected]="patientForm.get('pathologyChoice')?.value === legacyPathologyChoice" (click)="selectFormPathology(legacyPathologyChoice)">Ancienne valeur : {{patientForm.get('P_c')?.value}}</button>
+                <p *ngIf="!filteredPathologyGroups.length && patientForm.get('pathologySearch')?.value" class="pathology-no-results">Aucun résultat pour cette recherche.</p>
+              </div>
+            </div>
+          </div>
           <label *ngIf="canManageMedicalData && isOtherPathology">Préciser la pathologie<input type="text" formControlName="P_c_other" maxlength="160" placeholder="Pathologie ou motif" /></label>
           <label class="full" *ngIf="canManageMedicalData">Notes<textarea formControlName="P_notes" rows="3"></textarea></label>
         </fieldset>
