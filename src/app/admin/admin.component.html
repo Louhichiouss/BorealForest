@@ -1,362 +1,169 @@
-<app-admin-layout title="Tableau de bord" subtitle="Gestion BorealForest">
-  <main class="bf-page-content">
-      <app-ohb-banner eyebrow="BOREALFOREST · VUE D’ENSEMBLE" title="Tableau de bord" description="Suivi des activités, des patients et des performances de nos centres." image="assets/img/ohb3.png" icon="medical"></app-ohb-banner>
-      <section class="bf-alert-banner" *ngIf="showAlertBanner">
-        <span class="alert-icon">⚠️</span>
+<app-admin-layout title="Tableau de bord" subtitle="Vue d’ensemble BorealForest">
+  <main class="bf-page-content dashboard-page">
+    <app-ohb-banner
+      eyebrow="BOREALFOREST · CENTRES HYPERBARES"
+      title="Tableau de bord"
+      description="Suivez l’activité des patients, des centres et des équipes en un coup d’œil."
+      image="assets/img/ohb3.png"
+      icon="medical">
+    </app-ohb-banner>
 
-        <button routerLink="/recette" class="alert-chip success">
-          💰 {{ financialAvailable ? formatMoney(todayRevenue) + ' DT' : 'Indisponible' }} recettes aujourd'hui
-        </button>
+    <section class="dashboard-alerts" aria-label="Alertes prioritaires">
+      <a class="dashboard-alert alert-overdue" routerLink="/rendezvous" [queryParams]="{ status: 'Pending', dashboardAlert: 'overdue' }">
+        <span class="alert-icon"><app-kpi-icon name="calendar"></app-kpi-icon></span>
+        <span class="alert-copy"><span>Rendez-vous en retard</span><strong [class.unavailable]="alertValue('overdue') === 'Indisponible'">{{ alertValue('overdue') }}</strong></span>
+        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+      </a>
+      <a class="dashboard-alert alert-low" routerLink="/packs" [queryParams]="{ dashboardAlert: 'low-sessions' }">
+        <span class="alert-icon"><app-kpi-icon name="sessions"></app-kpi-icon></span>
+        <span class="alert-copy"><span>Packs bientôt épuisés</span><strong [class.unavailable]="alertValue('low-packs') === 'Indisponible'">{{ alertValue('low-packs') }}</strong></span>
+        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+      </a>
+      <a class="dashboard-alert alert-expiring" routerLink="/packs" [queryParams]="{ dashboardAlert: 'expiring' }">
+        <span class="alert-icon"><app-kpi-icon name="clock"></app-kpi-icon></span>
+        <span class="alert-copy"><span>Packs bientôt expirés</span><strong [class.unavailable]="alertValue('expiring-packs') === 'Indisponible'">{{ alertValue('expiring-packs') }}</strong></span>
+        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+      </a>
+      <a class="dashboard-alert alert-invoices" routerLink="/facture" [queryParams]="{ status: 'Unpaid' }">
+        <span class="alert-icon"><app-kpi-icon name="invoice"></app-kpi-icon></span>
+        <span class="alert-copy"><span>Factures impayées</span><strong [class.unavailable]="alertValue('unpaid') === 'Indisponible'">{{ alertValue('unpaid') }}</strong></span>
+        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+      </a>
+      <a class="dashboard-alert alert-followup" routerLink="/patient" [queryParams]="{ dashboardAlert: 'follow-up' }">
+        <span class="alert-icon"><app-kpi-icon name="patients"></app-kpi-icon></span>
+        <span class="alert-copy"><span>Patients à relancer</span><strong [class.unavailable]="alertValue('follow-up') === 'Indisponible'">{{ alertValue('follow-up') }}</strong></span>
+        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+      </a>
+      <a class="dashboard-alert alert-payments" routerLink="/virements" [queryParams]="{ status: 'pending' }">
+        <span class="alert-icon"><app-kpi-icon name="money"></app-kpi-icon></span>
+        <span class="alert-copy"><span>Paiements en attente</span><strong [class.unavailable]="alertValue('pending-payments') === 'Indisponible'">{{ alertValue('pending-payments') }}</strong></span>
+        <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+      </a>
+    </section>
 
-        <button routerLink="/depense" class="alert-chip danger">
-          💸 {{ financialAvailable ? formatMoney(todayExpense) + ' DT' : 'Indisponible' }} dépenses aujourd'hui
-        </button>
+    <section class="dashboard-toolbar" aria-label="Filtres du tableau de bord">
+      <div class="period-switch" role="group" aria-label="Période">
+        <button type="button" [class.active]="selectedPeriod === 'today'" (click)="setPeriod('today')">Aujourd’hui</button>
+        <button type="button" [class.active]="selectedPeriod === 'week'" (click)="setPeriod('week')">Semaine</button>
+        <button type="button" [class.active]="selectedPeriod === 'month'" (click)="setPeriod('month')">Mois</button>
+        <button type="button" [class.active]="selectedPeriod === 'custom'" (click)="toggleCustomPeriod()">Période personnalisée</button>
+      </div>
+      <div class="custom-period" *ngIf="showCustomDates">
+        <label><span>Du</span><input type="date" [(ngModel)]="customStart" aria-label="Date de début" /></label>
+        <label><span>Au</span><input type="date" [(ngModel)]="customEnd" aria-label="Date de fin" /></label>
+        <button type="button" class="apply-period" [disabled]="!customStart || !customEnd || customEnd < customStart" (click)="applyCustomPeriod()">Appliquer</button>
+      </div>
+      <div class="dashboard-scope">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.2"/></svg>
+        <span>{{ selectedCenter || 'Tous les centres' }}</span>
+      </div>
+    </section>
 
-        <button *ngIf="todayAppointmentsCount !== null && todayAppointmentsCount > 0" routerLink="/rendezvous" class="alert-chip">
-          📅 {{ todayAppointmentsCount }} RDV aujourd'hui
-        </button>
+    <section class="dashboard-kpis" aria-label="Indicateurs clés">
+      <a class="dashboard-kpi kpi-patients" routerLink="/patient">
+        <span class="kpi-icon"><app-kpi-icon name="patients"></app-kpi-icon></span>
+        <span class="kpi-label">Patients actifs</span><strong [class.unavailable]="activePatientsValue === 'Indisponible'">{{ activePatientsValue }}</strong><small>Traitement en cours</small>
+      </a>
+      <a class="dashboard-kpi kpi-appointments" routerLink="/rendezvous">
+        <span class="kpi-icon"><app-kpi-icon name="calendar"></app-kpi-icon></span>
+        <span class="kpi-label">Rendez-vous</span><strong [class.unavailable]="totalAppointments === null">{{ totalAppointments === null ? 'Indisponible' : totalAppointments }}</strong><small>{{ filterLabel }}</small>
+      </a>
+      <a class="dashboard-kpi kpi-sessions" routerLink="/rfid">
+        <span class="kpi-icon"><app-kpi-icon name="lungs"></app-kpi-icon></span>
+        <span class="kpi-label">Séances réalisées</span><strong [class.unavailable]="validatedSessionsCount === null">{{ validatedSessionsCount === null ? 'Indisponible' : validatedSessionsCount }}</strong><small>Validations enregistrées · {{ filterLabel }}</small>
+      </a>
+      <a class="dashboard-kpi kpi-packs" routerLink="/packs">
+        <span class="kpi-icon"><app-kpi-icon name="sessions"></app-kpi-icon></span>
+        <span class="kpi-label">Packs actifs</span><strong [class.unavailable]="activePacksValue === 'Indisponible'">{{ activePacksValue }}</strong><small>Traitements documentés</small>
+      </a>
+      <a class="dashboard-kpi kpi-income" routerLink="/recette">
+        <span class="kpi-icon"><app-kpi-icon name="money"></app-kpi-icon></span>
+        <span class="kpi-label">Recettes</span><strong [class.unavailable]="!financialAvailable">{{ formatDashboardMoney(totalRecettes) }} <em *ngIf="financialAvailable">DT</em></strong><small>{{ filterLabel }}</small>
+      </a>
+      <a class="dashboard-kpi kpi-expenses" routerLink="/depense">
+        <span class="kpi-icon"><app-kpi-icon name="expense"></app-kpi-icon></span>
+        <span class="kpi-label">Dépenses</span><strong [class.unavailable]="!financialAvailable">{{ formatDashboardMoney(totalDepenses) }} <em *ngIf="financialAvailable">DT</em></strong><small>{{ filterLabel }}</small>
+      </a>
+    </section>
 
-        <button *ngIf="newPatientsCount > 0" routerLink="/patient" class="alert-chip info">
-          🔵 {{ newPatientsCount }} nouveau patient inscrit aujourd'hui
-        </button>
-
-        <button *ngIf="marketingAlertsCount > 0" routerLink="/marketing" class="alert-chip danger">
-          ⏰ {{ marketingAlertsCount }} rappels paiement marketing
-        </button>
-
-        <button type="button" class="alert-close" (click)="closeAlerts()">×</button>
-      </section>
-
-      <section class="bf-filter-row">
-        <button [class.active]="selectedPeriod === 'today'" (click)="setPeriod('today')">Aujourd'hui</button>
-        <button [class.active]="selectedPeriod === 'month'" (click)="setPeriod('month')">Mois en cours</button>
-        <button [class.active]="selectedPeriod === 'year'" (click)="setPeriod('year')">Année en cours</button>
-        <button [class.active]="selectedPeriod === 'all'" (click)="setPeriod('all')">Tout</button>
-        <button [class.active]="selectedPeriod === 'custom'" (click)="toggleCustomPeriod()">📅 Personnalisé</button>
-
-        <ng-container *ngIf="showCustomDates">
-          <input class="bf-date-input" type="date" [(ngModel)]="customStart" />
-          <input class="bf-date-input" type="date" [(ngModel)]="customEnd" />
-          <button class="apply-btn" (click)="applyCustomPeriod()">Appliquer</button>
+    <section class="dashboard-charts" aria-label="Graphiques d’activité">
+      <article class="dashboard-card sessions-bars-card">
+        <div class="card-heading"><div><h2>Séances par centre</h2><p>Compteurs historiques documentés</p></div><span class="card-mark">01</span></div>
+        <ng-container *ngIf="sessionCenterRows as centers; else sessionsUnavailable">
+          <div class="sessions-bars">
+            <div class="session-bar-row" *ngFor="let center of centers">
+              <span class="center-name"><i [style.background]="center.color"></i>{{ center.name }}</span>
+              <div class="bar-track"><i [style.background]="center.color" [style.width.%]="sessionCenterTotal ? center.value / sessionCenterTotal * 100 : 0"></i></div>
+              <strong>{{ center.value }}</strong>
+            </div>
+          </div>
+          <p class="chart-footnote">{{ selectedCenter || 'Tunis · Sfax · Sousse' }} · séances réalisées déclarées</p>
         </ng-container>
+        <ng-template #sessionsUnavailable><div class="chart-unavailable">Répartition des séances indisponible avec les droits ou données actuels.</div></ng-template>
+      </article>
 
-        <span class="filter-divider"></span>
-
-        <button [class.active]="selectedCenter === ''" (click)="setCenter('')">Tous les centres</button>
-        <button [class.active]="selectedCenter === 'Tunis'" (click)="setCenter('Tunis')">Tunis</button>
-        <button [class.active]="selectedCenter === 'Sousse'" (click)="setCenter('Sousse')">Sousse</button>
-        <button [class.active]="selectedCenter === 'Sfax'" (click)="setCenter('Sfax')">Sfax</button>
-
-        <span class="bf-filter-label">{{ filterLabel }}</span>
-      </section>
-
-      <section class="bf-kpi-grid">
-        <a routerLink="/patient" class="bf-kpi-card patients">
-          <app-kpi-icon class="bf-kpi-icon" name="patients"></app-kpi-icon>
-          <div class="bf-kpi-label">TOTAL PATIENTS</div>
-          <div class="bf-trend up">Base</div>
-          <div class="bf-kpi-value">{{ dashboardAvailable ? totalPatients : 'Indisponible' }}</div>
-          <div class="bf-kpi-sub">{{ selectedCenter || 'Tous les centres' }}</div>
-          <div class="bf-kpi-link">→ Voir les patients</div>
-        </a>
-
-        <a routerLink="/rendezvous" class="bf-kpi-card rdv">
-          <app-kpi-icon class="bf-kpi-icon" name="calendar"></app-kpi-icon>
-          <div class="bf-kpi-label">RENDEZ-VOUS · PÉRIODE</div>
-          <div class="bf-trend up">Events</div>
-          <div class="bf-kpi-value">{{ eventsAvailable && totalAppointments !== null ? totalAppointments : 'Indisponible' }}</div>
-          <div class="bf-kpi-sub">
-            <ng-container *ngIf="eventStatusesAvailable; else appointmentsUnavailable">Tous statuts · cumul historique {{ lifetimeAppointmentsLabel }} · {{ doneCount }} terminés · {{ cancelledCount }} annulés · {{ pendingCount }} en attente</ng-container>
-            <ng-template #appointmentsUnavailable>Tous statuts · cumul historique {{ lifetimeAppointmentsLabel }} · statuts ou attribution par centre indisponibles</ng-template>
+      <article class="dashboard-card sessions-donut-card">
+        <div class="card-heading"><div><h2>Répartition des séances</h2><p>Par centre de traitement</p></div><span class="card-mark">02</span></div>
+        <ng-container *ngIf="sessionCenterRows as centers; else donutUnavailable">
+          <div class="donut-layout">
+            <div class="sessions-donut" [style.background]="sessionDonutStyle"><div><strong>{{ sessionCenterTotal }}</strong><span>Séances</span></div></div>
+            <div class="donut-legend"><div *ngFor="let center of centers"><i [style.background]="center.color"></i><span>{{ center.name }}</span><strong>{{ center.value }}</strong></div></div>
           </div>
-          <div class="bf-kpi-link">→ Voir le calendrier</div>
-        </a>
+        </ng-container>
+        <ng-template #donutUnavailable><div class="chart-unavailable">Répartition indisponible.</div></ng-template>
+      </article>
 
-        <a routerLink="/recette" class="bf-kpi-card recettes">
-          <app-kpi-icon class="bf-kpi-icon" name="money"></app-kpi-icon>
-          <div class="bf-kpi-label">RECETTES · PÉRIODE</div>
-          <div class="bf-trend up">Réel</div>
-          <div class="bf-kpi-value">{{ formatDashboardMoney(totalRecettes) }}</div>
-          <div class="bf-kpi-sub">DT période sélectionnée · historique : {{ historicalFinanceLabel('recettes') }}</div>
-          <div class="bf-kpi-link">→ Voir les recettes</div>
-        </a>
+      <article class="dashboard-card activity-chart-card">
+        <div class="card-heading"><div><h2>Évolution de l’activité</h2><p>Rendez-vous du jour · par tranche horaire</p></div><span class="card-mark">03</span></div>
+        <ng-container *ngIf="eventsAvailable; else activityUnavailable">
+          <div class="activity-chart">
+            <div class="chart-axis"><span>+ RDV</span><span>0</span></div>
+            <svg viewBox="0 0 440 132" preserveAspectRatio="none" role="img" aria-label="Évolution du nombre de rendez-vous aujourd’hui">
+              <path class="chart-gridline" d="M16 28H424M16 70H424M16 112H424" />
+              <polyline class="activity-area" [attr.points]="'16,112 ' + activityLinePoints + ' 424,112'" />
+              <polyline class="activity-line" [attr.points]="activityLinePoints" />
+              <circle *ngFor="let point of activityBuckets; let i = index" class="activity-point" [attr.cx]="16 + i * 68" [attr.cy]="112 - (point.value / activityMaxValue) * 84" r="3.5" />
+            </svg>
+            <div class="chart-time-labels"><span *ngFor="let point of activityBuckets">{{ point.label }}</span></div>
+          </div>
+        </ng-container>
+        <ng-template #activityUnavailable><div class="chart-unavailable">Activité indisponible pour cette session.</div></ng-template>
+      </article>
+    </section>
 
-        <a routerLink="/depense" class="bf-kpi-card depenses">
-          <app-kpi-icon class="bf-kpi-icon" name="expense"></app-kpi-icon>
-          <div class="bf-kpi-label">DÉPENSES · PÉRIODE</div>
-          <div class="bf-trend down">Réel</div>
-          <div class="bf-kpi-value">{{ formatDashboardMoney(totalDepenses) }}</div>
-          <div class="bf-kpi-sub">DT période sélectionnée · historique : {{ historicalFinanceLabel('depenses') }}</div>
-          <div class="bf-kpi-link">→ Voir les dépenses</div>
-        </a>
-
-        <div class="bf-kpi-card benefice">
-          <app-kpi-icon class="bf-kpi-icon" name="profit"></app-kpi-icon>
-          <div class="bf-kpi-label">BÉNÉFICE NET</div>
-          <div class="bf-trend up">Calculé</div>
-          <div class="bf-kpi-value">{{ formatDashboardMoney(netProfit) }}</div>
-          <div class="bf-kpi-sub">DT · Recettes − Dépenses</div>
-          <div class="bf-kpi-link">→ Détails financiers</div>
+    <section class="dashboard-lower" aria-label="Suivi opérationnel">
+      <article class="dashboard-card lower-card appointments-card">
+        <div class="card-heading"><div><h2>Prochains rendez-vous</h2><p>{{ todayAgendaLabel }}</p></div><a routerLink="/rendezvous" aria-label="Ouvrir les rendez-vous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+        <div class="appointment-list" *ngIf="eventsAvailable; else appointmentsUnavailable">
+          <div class="appointment-row" *ngFor="let appointment of upcomingAppointments">
+            <time>{{ formatAppointmentTime(appointment.start) }}</time><i></i>
+            <span><strong>{{ patientNameFromEvent(appointment) }}</strong><small>{{ eventCenter(appointment) || 'Centre non renseigné' }}</small></span>
+            <em [class.pending]="appointment.status === 'pending'" [class.confirmed]="appointment.status === 'confirmed'">{{ eventStatus(appointment) }}</em>
+          </div>
+          <p class="empty-state" *ngIf="upcomingAppointments.length === 0">Aucun rendez-vous à venir aujourd’hui.</p>
         </div>
+        <ng-template #appointmentsUnavailable><p class="empty-state">Rendez-vous indisponibles.</p></ng-template>
+      </article>
 
-        <a routerLink="/rendezvous" class="bf-kpi-card seances">
-          <app-kpi-icon class="bf-kpi-icon" name="lungs"></app-kpi-icon>
-          <div class="bf-kpi-label">SÉANCES OHB VALIDÉES</div>
-          <div class="bf-trend neutral">Registre OHB</div>
-          <div class="bf-kpi-value">{{ validatedSessionsCount === null ? 'Indisponible' : validatedSessionsCount }}</div>
-          <div class="bf-kpi-sub">Validations enregistrées · les rendez-vous restent distincts</div>
-          <div class="bf-kpi-link">→ Voir les rendez-vous</div>
-        </a>
-      </section>
-
-      <section class="bf-kpi-grid operational-kpis" aria-label="Indicateurs Packs, RFID et paiements">
-        <a routerLink="/packs" class="bf-kpi-card seances">
-          <app-kpi-icon class="bf-kpi-icon" name="lungs"></app-kpi-icon>
-          <div class="bf-kpi-label">PACKS ENREGISTRÉS</div>
-          <div class="bf-kpi-value">{{ moduleCount('packs') }}</div>
-          <div class="bf-kpi-sub">Dernier pack par patient : actifs {{ packStatusCount('actif') }} · épuisés {{ packStatusCount('épuisé') }} · expirés {{ packStatusCount('expiré') }}</div>
-        </a>
-        <a routerLink="/rfid" class="bf-kpi-card patients">
-          <app-kpi-icon class="bf-kpi-icon" name="patients"></app-kpi-icon>
-          <div class="bf-kpi-label">CARTES RFID · INVENTAIRE ACTUEL</div>
-          <div class="bf-kpi-value">{{ moduleCount('rfid_cards') }}</div>
-          <div class="bf-kpi-sub">Actives {{ moduleCount('rfid_cards', 'active_count') }}</div>
-        </a>
-        <a routerLink="/packs" class="bf-kpi-card recettes">
-          <app-kpi-icon class="bf-kpi-icon" name="money"></app-kpi-icon>
-          <div class="bf-kpi-label">PAIEMENTS PACKS CONFIRMÉS</div>
-          <div class="bf-kpi-value">{{ moduleMoney('pack_payments', 'confirmed_amount') }}</div>
-          <div class="bf-kpi-sub">{{ moduleCount('pack_payments', 'confirmed_count') }} paiements · DT · registre confirmé</div>
-        </a>
-        <a routerLink="/facture" class="bf-kpi-card recettes">
-          <app-kpi-icon class="bf-kpi-icon" name="money"></app-kpi-icon>
-          <div class="bf-kpi-label">PAIEMENTS FACTURES CONFIRMÉS</div>
-          <div class="bf-kpi-value">{{ moduleMoney('invoice_payments', 'confirmed_amount') }}</div>
-          <div class="bf-kpi-sub">{{ moduleCount('invoice_payments', 'confirmed_count') }} paiements · DT · registre confirmé</div>
-        </a>
-        <a routerLink="/virements" class="bf-kpi-card depenses">
-          <app-kpi-icon class="bf-kpi-icon" name="money"></app-kpi-icon>
-          <div class="bf-kpi-label">VIREMENTS ENTRANTS CONFIRMÉS</div>
-          <div class="bf-kpi-value">{{ transferIncomingAmount() }}</div>
-          <div class="bf-kpi-sub">{{ moduleCount('transfers') }} virements · DT · source bf_bank_transfers</div>
-        </a>
-        <a routerLink="/recette" class="bf-kpi-card recettes">
-          <app-kpi-icon class="bf-kpi-icon" name="money"></app-kpi-icon>
-          <div class="bf-kpi-label">NOUVELLES RECETTES CONFIRMÉES</div>
-          <div class="bf-kpi-value">{{ ledgerFinanceAmount('receipts_confirmed') }}</div>
-          <div class="bf-kpi-sub">Registre transactionnel InnoDB · DT</div>
-        </a>
-        <a routerLink="/depense" class="bf-kpi-card depenses">
-          <app-kpi-icon class="bf-kpi-icon" name="money"></app-kpi-icon>
-          <div class="bf-kpi-label">NOUVELLES DÉPENSES CONFIRMÉES</div>
-          <div class="bf-kpi-value">{{ ledgerFinanceAmount('expenses_confirmed') }}</div>
-          <div class="bf-kpi-sub">En attente : {{ ledgerFinancePendingCount() }} · registre InnoDB</div>
-        </a>
-      </section>
-
-      <section class="bf-main-grid">
-        <div class="bf-card fill-card" routerLink="/recette" style="cursor:pointer;">
-          <div class="bf-card-head">
-            <h3>Revenus par centre — {{ selectedMonthName }} {{ selectedYear }}</h3>
-
-            <select [(ngModel)]="selectedMonthIndex" (click)="$event.stopPropagation()">
-              <option *ngFor="let month of months; let i = index" [ngValue]="i">
-                {{ month }}
-              </option>
-            </select>
-          </div>
-
-          <div class="fill-row tunis">
-            <div class="fill-head">
-              <span>🟣 Centre Tunis</span>
-              <b>{{ formatDashboardMoney(centerMonthlyRevenue('Tunis')) }} DT</b>
-            </div>
-            <div class="fill-bg">
-              <i [style.width.%]="centerRevenuePercent('Tunis')"></i>
-            </div>
-          </div>
-
-          <div class="fill-row sousse">
-            <div class="fill-head">
-              <span>🔵 Centre Sousse</span>
-              <b>{{ formatDashboardMoney(centerMonthlyRevenue('Sousse')) }} DT</b>
-            </div>
-            <div class="fill-bg">
-              <i [style.width.%]="centerRevenuePercent('Sousse')"></i>
-            </div>
-          </div>
-
-          <div class="fill-row sfax">
-            <div class="fill-head">
-              <span>🟡 Centre Sfax</span>
-              <b>{{ formatDashboardMoney(centerMonthlyRevenue('Sfax')) }} DT</b>
-            </div>
-            <div class="fill-bg">
-              <i [style.width.%]="centerRevenuePercent('Sfax')"></i>
-            </div>
-          </div>
-
-          <p class="muted">Les revenus sont calculés depuis la table recette.</p>
+      <article class="dashboard-card lower-card pack-breakdown-card">
+        <div class="card-heading"><div><h2>Répartition des packs</h2><p>Situation des packs documentés</p></div><a routerLink="/packs" aria-label="Ouvrir la gestion des packs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+        <div class="pack-breakdown" *ngIf="dashboardPacksAvailable; else packsUnavailable">
+          <div><span class="pack-dot active"></span><span>Actifs</span><strong>{{ dashboardPackSummary?.active }}</strong></div>
+          <div><span class="pack-dot depleted"></span><span>Épuisés</span><strong>{{ dashboardPackSummary?.depleted }}</strong></div>
+          <div><span class="pack-dot expired"></span><span>Expirés</span><strong>{{ dashboardPackSummary?.expired }}</strong></div>
+          <div class="pack-meter"><i class="active" [style.width.%]="dashboardPackSummary && dashboardPackSummary.total ? dashboardPackSummary.active / dashboardPackSummary.total * 100 : 0"></i><i class="depleted" [style.width.%]="dashboardPackSummary && dashboardPackSummary.total ? dashboardPackSummary.depleted / dashboardPackSummary.total * 100 : 0"></i><i class="expired" [style.width.%]="dashboardPackSummary && dashboardPackSummary.total ? dashboardPackSummary.expired / dashboardPackSummary.total * 100 : 0"></i></div>
         </div>
+        <ng-template #packsUnavailable><p class="empty-state">Données des packs indisponibles.</p></ng-template>
+      </article>
 
-        <div class="bf-card agenda-card" routerLink="/rendezvous" style="cursor:pointer;">
-          <h3>
-            Agenda du {{ todayAgendaLabel }}
-            <span>{{ filteredAgenda.length }} RDV</span>
-          </h3>
-
-          <div class="rdv-item" *ngFor="let rdv of filteredAgenda">
-            <b>{{ rdv.time }}</b>
-
-            <i
-              [class.dot-green]="rdv.status === 'Confirmé'"
-              [class.dot-orange]="rdv.status === 'En attente'"
-              [class.dot-blue]="rdv.status === 'Terminé'"
-              [class.dot-red]="rdv.status === 'Annulé'">
-            </i>
-
-            <div>
-              <strong>{{ rdv.patient }}</strong>
-              <small>{{ rdv.center }} · {{ rdv.detail }}</small>
-            </div>
-
-            <em
-              [class.st-confirmed]="rdv.status === 'Confirmé'"
-              [class.st-pending]="rdv.status === 'En attente'"
-              [class.st-done]="rdv.status === 'Terminé'"
-              [class.st-cancelled]="rdv.status === 'Annulé'">
-              {{ rdv.status }}
-            </em>
-          </div>
-
-          <p class="muted" *ngIf="filteredAgenda.length === 0">Aucun rendez-vous aujourd'hui.</p>
+      <article class="dashboard-card lower-card recent-card">
+        <div class="card-heading"><div><h2>Activité récente</h2><p>Rendez-vous terminés aujourd’hui</p></div><a routerLink="/rendezvous" aria-label="Voir l’activité des rendez-vous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+        <div class="recent-list" *ngIf="eventStatusesAvailable; else recentUnavailable">
+          <div class="recent-row" *ngFor="let event of recentCompletedAppointments"><span class="recent-check"><app-kpi-icon name="check"></app-kpi-icon></span><span><strong>{{ patientNameFromEvent(event) }}</strong><small>{{ eventCenter(event) || 'Centre non renseigné' }}</small></span><time>{{ formatAppointmentTime(event.start) }}</time></div>
+          <p class="empty-state" *ngIf="recentCompletedAppointments.length === 0">Aucune activité terminée aujourd’hui.</p>
         </div>
-      </section>
-
-      <section class="bf-chart-row">
-        <div class="bf-card bf-wide" *ngIf="financialAvailable; else financeChartUnavailable">
-  <div class="bf-card-head chart-head">
-
-  <h3>Revenus vs Dépenses — {{ selectedYear }}</h3>
-
-  <input
-      class="year-input"
-      type="number"
-      min="2020"
-      max="2100"
-      [(ngModel)]="selectedYear"
-      (change)="onYearChange()">
-
-</div>
-          <div class="chart-wrapper">
-            <div class="chart-y-axis">
-              <span>{{ formatDashboardMoney(maxMonthly()) }}</span>
-              <span>{{ formatDashboardMoney(maxMonthly() * 0.9) }}</span>
-              <span>{{ formatDashboardMoney(maxMonthly() * 0.8) }}</span>
-              <span>{{ formatDashboardMoney(maxMonthly() * 0.7) }}</span>
-              <span>{{ formatDashboardMoney(maxMonthly() * 0.6) }}</span>
-              <span>{{ formatDashboardMoney(maxMonthly() * 0.5) }}</span>
-              <span>{{ formatDashboardMoney(maxMonthly() * 0.4) }}</span>
-              <span>{{ formatDashboardMoney(maxMonthly() * 0.3) }}</span>
-              <span>{{ formatDashboardMoney(maxMonthly() * 0.2) }}</span>
-              <span>{{ formatDashboardMoney(maxMonthly() * 0.1) }}</span>
-              <span>0</span>
-            </div>
-
-            <div class="bf-bars">
-              <div class="bf-month" *ngFor="let month of months; let i = index">
-                <div class="bar-wrap">
-                  <div class="bar-box">
-                    <div
-                      class="bar revenue"
-                      [style.height.px]="revenueBarHeight(i)"
-                      [title]="month + ' ' + selectedYear + ' | Recettes: ' + (financialAvailable ? formatMoney(monthlyRevenue(i)) + ' DT' : 'Indisponible')">
-                    </div>
-                  </div>
-
-                  <div class="bar-box">
-                    <div
-                      class="bar expense"
-                      [style.height.px]="expenseBarHeight(i)"
-                      [title]="month + ' ' + selectedYear + ' | Dépenses: ' + (financialAvailable ? formatMoney(monthlyExpense(i)) + ' DT' : 'Indisponible')">
-                    </div>
-                  </div>
-                </div>
-
-                <span>{{ month }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-        <ng-template #financeChartUnavailable><div class="bf-card bf-wide"><p class="muted">Données financières indisponibles ou accès finance requis.</p></div></ng-template>
-
-        <div class="bf-card status-card">
-          <h3>Rendez-vous par statut</h3>
-
-          <div class="status-donut" [class.status-unavailable]="!eventStatusesAvailable" [style.background]="eventStatusesAvailable ? statusDonutGradient : null">
-            <div class="status-center">
-              <strong>{{ eventStatusesAvailable ? totalAppointments : '—' }}</strong>
-              <span>Total</span>
-            </div>
-          </div>
-
-          <div class="status-list" *ngIf="eventStatusesAvailable; else appointmentStatusesUnavailable">
-            <span [title]="statusTooltip('pending')"><i class="orange"></i> En attente: {{ pendingCount }}</span>
-            <span [title]="statusTooltip('confirmed')"><i class="teal"></i> Confirmé: {{ confirmedCount }}</span>
-            <span [title]="statusTooltip('done')"><i class="green"></i> Terminé: {{ doneCount }}</span>
-            <span [title]="statusTooltip('cancelled')"><i class="red"></i> Annulé: {{ cancelledCount }}</span>
-          </div>
-          <ng-template #appointmentStatusesUnavailable><p class="muted">Statuts indisponibles : attribution par centre incomplète.</p></ng-template>
-        </div>
-      </section>
-
-      <section class="bf-centers-grid">
-        <a routerLink="/recette" class="bf-center-card" *ngIf="selectedCenter === '' || selectedCenter === 'Tunis'">
-          <h3><app-kpi-icon name="patients"></app-kpi-icon>Centre Tunis</h3>
-          <p><span>Patients</span><b>{{ centerPatientCount('Tunis') ?? 'Indisponible' }}</b></p>
-          <p><span>RDV aujourd'hui</span><b>{{ centerRdvToday('Tunis') === null ? '—' : centerRdvToday('Tunis') }}</b></p>
-          <p><span>Recettes</span><b class="money">{{ financialAvailable ? formatMoney(centerRevenue('Tunis')) + ' DT' : 'Indisponible' }}</b></p>
-          <p><span>Dépenses</span><b class="warn-val">{{ financialAvailable ? formatMoney(centerExpense('Tunis')) + ' DT' : 'Indisponible' }}</b></p>
-          <p><span>Bénéfice net</span><b class="money">{{ financialAvailable ? formatMoney(centerRevenue('Tunis') - centerExpense('Tunis')) + ' DT' : 'Indisponible' }}</b></p>
-        </a>
-
-        <a routerLink="/recette" class="bf-center-card" *ngIf="selectedCenter === '' || selectedCenter === 'Sousse'">
-          <h3><app-kpi-icon name="patients"></app-kpi-icon>Centre Sousse</h3>
-          <p><span>Patients</span><b>{{ centerPatientCount('Sousse') ?? 'Indisponible' }}</b></p>
-          <p><span>RDV aujourd'hui</span><b>{{ centerRdvToday('Sousse') === null ? '—' : centerRdvToday('Sousse') }}</b></p>
-          <p><span>Recettes</span><b class="money">{{ financialAvailable ? formatMoney(centerRevenue('Sousse')) + ' DT' : 'Indisponible' }}</b></p>
-          <p><span>Dépenses</span><b class="warn-val">{{ financialAvailable ? formatMoney(centerExpense('Sousse')) + ' DT' : 'Indisponible' }}</b></p>
-          <p><span>Bénéfice net</span><b class="money">{{ financialAvailable ? formatMoney(centerRevenue('Sousse') - centerExpense('Sousse')) + ' DT' : 'Indisponible' }}</b></p>
-        </a>
-
-        <a routerLink="/recette" class="bf-center-card" *ngIf="selectedCenter === '' || selectedCenter === 'Sfax'">
-          <h3><app-kpi-icon name="patients"></app-kpi-icon>Centre Sfax</h3>
-          <p><span>Patients</span><b>{{ centerPatientCount('Sfax') ?? 'Indisponible' }}</b></p>
-          <p><span>RDV aujourd'hui</span><b>{{ centerRdvToday('Sfax') === null ? '—' : centerRdvToday('Sfax') }}</b></p>
-          <p><span>Recettes</span><b class="money">{{ financialAvailable ? formatMoney(centerRevenue('Sfax')) + ' DT' : 'Indisponible' }}</b></p>
-          <p><span>Dépenses</span><b class="warn-val">{{ financialAvailable ? formatMoney(centerExpense('Sfax')) + ' DT' : 'Indisponible' }}</b></p>
-          <p><span>Bénéfice net</span><b class="money">{{ financialAvailable ? formatMoney(centerRevenue('Sfax') - centerExpense('Sfax')) + ' DT' : 'Indisponible' }}</b></p>
-        </a>
-      </section>
-
-      <section class="bf-card top-card" routerLink="/patient" style="cursor:pointer;">
-        <h3>Top 5 patients actifs du {{ todayAgendaLabel }}</h3>
-
-        <div class="patient-row" *ngFor="let patient of topPatients">
-          <span class="rank">{{ patient.rank }}</span>
-          <span class="avatar" [style.background]="patient.color">{{ patient.initials }}</span>
-          <strong>{{ patient.name }}</strong>
-          <span>{{ patient.center }} · {{ patient.sessions }} séances</span>
-        </div>
-
-        <p class="muted" *ngIf="topPatients.length === 0">
-          Aucun patient actif aujourd'hui.
-        </p>
-      </section>
-    </main>
-
-
-
-
-
+        <ng-template #recentUnavailable><p class="empty-state">Le statut des rendez-vous est indisponible.</p></ng-template>
+      </article>
+    </section>
+  </main>
 </app-admin-layout>

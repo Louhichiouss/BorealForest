@@ -38,6 +38,30 @@ describe('AdminComponent', () => {
     expect(component.moduleCount('rfid_cards')).toBe('0');
   });
 
+  it('does not replace unavailable dashboard alert data with zero', () => {
+    expect(component.alertValue('low-packs')).toBe('Indisponible');
+    expect(component.alertValue('expiring-packs')).toBe('Indisponible');
+    expect(component.alertValue('follow-up')).toBe('Indisponible');
+    expect(component.activePatientsValue).toBe('Indisponible');
+    expect(component.activePacksValue).toBe('Indisponible');
+  });
+
+  it('derives patient, pack and center indicators from documented current treatment rows', () => {
+    component.dashboardPacksAvailable = true;
+    component.dashboardPacks = [{
+      pack_id: 14, patient_id: 21, treatment_type: 'pack', centre: 'Tunis', status: 'En cours',
+      remaining_sessions: 2, sessions_completed: 4, valid_until: component.todayISO(), next_appointment_at: null
+    }];
+    component.dashboardLegacyBalances = [];
+
+    expect(component.activePatientsValue).toBe('1');
+    expect(component.activePacksValue).toBe('1');
+    expect(component.alertValue('low-packs')).toBe('1');
+    expect(component.alertValue('expiring-packs')).toBe('1');
+    expect(component.alertValue('follow-up')).toBe('1');
+    expect(component.sessionCenterRows?.find(row => row.name === 'Tunis')?.value).toBe(4);
+  });
+
   it('formats confirmed transfer amount only when its metric is available', () => {
     component.moduleMetrics = { transfers: { available: false, confirmed_amounts: null } };
     expect(component.transferIncomingAmount()).toBe('Indisponible');
