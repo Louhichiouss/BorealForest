@@ -33,12 +33,12 @@ export class ReferringDoctorsApiService {
     }));
   }
 
-  listDoctors(filters: Record<string, string>): Observable<any> { return this.get('referring_doctors.php', { action: 'list', ...filters }); }
-  getDoctor(id: number): Observable<any> { return this.get('referring_doctors.php', { action: 'detail', id: String(id) }); }
+  listDoctors(filters: Record<string, string>): Observable<any> { return this.get('referring_doctors.php', filters); }
+  getDoctor(id: number): Observable<any> { return this.get('referring_doctors.php', { id: String(id) }); }
   createDoctor(draft: DoctorDraft): Observable<any> { return this.post('referring_doctors.php', { action: 'create', ...draft }); }
   updateDoctor(id: number, draft: DoctorDraft): Observable<any> { return this.post('referring_doctors.php', { action: 'update', id, ...draft }); }
   archiveDoctor(id: number): Observable<any> { return this.post('referring_doctors.php', { action: 'archive', id }); }
-  listReferrals(filters: Record<string, string>): Observable<any> { return this.get('doctor_referrals.php', { action: 'list', ...filters }); }
+  listReferrals(filters: Record<string, string>): Observable<any> { return this.get('doctor_referrals.php', filters); }
   createReferral(draft: ReferralDraft): Observable<any> { return this.post('doctor_referrals.php', { action: 'create', ...draft }); }
   updateReferral(id: number, draft: ReferralDraft): Observable<any> { return this.post('doctor_referrals.php', { action: 'update', id, ...draft }); }
   deleteReferral(id: number): Observable<any> { return this.post('doctor_referrals.php', { action: 'delete', id }); }
