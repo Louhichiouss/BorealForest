@@ -16,6 +16,7 @@ import { Subscription } from 'rxjs';
   styleUrls: ['./patient.component.css']
 })
 export class PatientComponent implements OnInit, OnDestroy {
+  treatmentType: 'none' | 'single' | 'pack' = 'none';
   patients: Patient[] = [];
   filteredPatients: Patient[] = [];
   totalPatients = 0;
@@ -237,13 +238,12 @@ photo = '';
   get canManageMedicalData(): boolean { return this.apiRole === 'admin' || this.apiRole === 'medical'; }
   get canAccessPatientMedicalRecords(): boolean { return this.apiAuthenticated; }
   get canReadHistoricalCounters(): boolean { return this.canManageMedicalData || this.historicalCountersUpdateEnabled; }
-  get treatmentMode(): string { return String(this.patientForm.get('treatment_mode')?.value || 'none'); }
-  onTreatmentModeChange(mode: 'none' | 'single' | 'pack'): void {
-    // Keep the visible choice and the reactive form value in sync explicitly.
-    // This control is intentionally independent of write capabilities so the
-    // treatment fields remain previewable while the backend is unavailable.
-    this.patientForm.get('treatment_mode')?.setValue(mode);
-    this.patientForm.get('treatment_type')?.setValue(mode === 'single' ? 'single' : 'pack');
+  get treatmentMode(): 'none' | 'single' | 'pack' { return this.treatmentType; }
+  selectTreatmentType(mode: 'none' | 'single' | 'pack'): void {
+    // Selection and field visibility are local UI state. Saving remains gated
+    // separately by the patient and pack mutation capabilities.
+    this.treatmentType = mode;
+    this.patientForm.patchValue({ treatment_mode: mode, treatment_type: mode === 'single' ? 'single' : 'pack' }, { emitEvent: true });
   }
   get treatmentRemaining(): number { return Math.max(0, Number(this.patientForm.get('treatment_sessions')?.value || 0) - Number(this.patientForm.get('treatment_done')?.value || 0)); }
   get treatmentBalance(): string { const rawPrice=this.patientForm.get('treatment_price')?.value; const rawPaid=this.patientForm.get('treatment_amount_paid')?.value; if(rawPrice===''||rawPrice===null||rawPrice===undefined||rawPaid===''||rawPaid===null||rawPaid===undefined)return 'Indisponible'; const paid=Number(rawPaid); return Number.isFinite(paid)?this.formatDinar(Math.max(0,this.treatmentPriceTotal-paid)):'Indisponible'; }
@@ -425,6 +425,7 @@ photo = '';
       P_n: 0,
     });
     this.patientForm.patchValue({ treatment_mode:'none', treatment_type:'pack', treatment_sessions:1, treatment_done:0, treatment_price:'', treatment_amount_paid:'0', treatment_started_on:this.localDateInput(), treatment_first_session:'', treatment_valid_until:'', treatment_card_uid:'', physician_name:'', physician_specialty:'', physician_phone:'', physician_prescribed_on:'', physician_facility:'' }, {emitEvent:false});
+    this.treatmentType = 'none';
     this.initialPackRequestId = null;
     this.initialPackRetryLocked = false;
     this.syncMutationFormControls();
@@ -458,6 +459,7 @@ photo = '';
       pack_base_sessions_total: patient.sessions_added ?? null, pack_base_sessions_completed: patient.done_sessions ?? null,
     });
     this.patientForm.patchValue({ treatment_mode:'none', treatment_type:'pack', treatment_sessions:1, treatment_done:0, treatment_price:'', treatment_amount_paid:'0', treatment_started_on:'', treatment_first_session:'', treatment_valid_until:'', treatment_card_uid:'', physician_name:'', physician_specialty:'', physician_phone:'', physician_prescribed_on:'', physician_facility:'' }, {emitEvent:false});
+    this.treatmentType = 'none';
     if (this.canManageMedicalData) {
       this.patientForm.get('P_c')?.enable();
       this.patientForm.get('P_notes')?.enable();
@@ -475,7 +477,7 @@ photo = '';
         if (!this.showFormModal || !this.isEditMode || Number(this.patientForm.get('P_id')?.value) !== Number(patient.P_id)) return;
         const pack = (result?.data || []).find((row: any) => Number(row.patient_id) === Number(patient.P_id) && row.metadata_available === true && row.status !== 'Historique');
         if (pack) { this.patchTreatmentFromPack(pack); this.patientForm.get('pack_base_sessions_total')?.setValue(Number(pack.sessions_total ?? pack.sessions_added ?? 0),{emitEvent:false}); this.patientForm.get('pack_base_sessions_completed')?.setValue(Number(pack.sessions_completed ?? pack.done_sessions ?? 0),{emitEvent:false}); }
-        else this.patientForm.patchValue({treatment_mode:'none',pack_id:null},{emitEvent:false});
+        else { this.patientForm.patchValue({treatment_mode:'none',pack_id:null},{emitEvent:false}); this.treatmentType = 'none'; }
       }, error: () => { this.treatmentLoading = false; }
     });
     this.patientPrescriber=null;
@@ -580,6 +582,7 @@ photo = '';
   private patchTreatmentFromPack(pack: any): void {
     this.selectedPatient = { ...this.selectedPatient, ...pack };
     const type = pack.treatment_type === 'single' ? 'single' : 'pack';
+    this.treatmentType = type;
     this.patientForm.patchValue({ treatment_mode:type, treatment_type:type, treatment_name:pack.pack_name || '', treatment_sessions:Number(pack.sessions_total ?? pack.sessions_added ?? 1), treatment_done:Number(pack.sessions_completed ?? pack.done_sessions ?? 0), treatment_price:type==='single' && Number(pack.sessions_total)>0 ? Number(pack.pack_price || 0)/Number(pack.sessions_total) : (pack.pack_price ?? ''), treatment_amount_paid:pack.amount_paid ?? '0', treatment_started_on:pack.started_on || '', treatment_first_session:pack.first_session_planned_at ? String(pack.first_session_planned_at).replace(' ','T').slice(0,16) : '', treatment_valid_until:pack.valid_until || '', treatment_card_uid:pack.card_uid || '', pack_id:pack.pack_id, pack_base_sessions_total:Number(pack.sessions_total ?? pack.sessions_added ?? 0), pack_base_sessions_completed:Number(pack.sessions_completed ?? pack.done_sessions ?? 0) },{emitEvent:false});
   }
 

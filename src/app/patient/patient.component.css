@@ -495,7 +495,8 @@ a { text-decoration: none; }
 .patient-form-fields input:not([type=checkbox]):not([type=radio]),.patient-form-fields select{min-height:44px;padding:10px 12px;box-sizing:border-box;border:1px solid #cfdde5;border-radius:9px;font:inherit;font-size:13px;}
 .patient-form-fields textarea{min-height:90px;padding:10px 12px;box-sizing:border-box;border:1px solid #cfdde5;border-radius:9px;font:inherit;font-size:13px;}
 .treatment-choice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;}
-.treatment-choice label{display:flex;min-height:46px;align-items:center;gap:9px;padding:9px 11px;border:1px solid #d5e3e9;border-radius:10px;background:#f7fbfc;color:#284a61;font-size:12px;font-weight:750;}
+.treatment-choice label{display:flex;min-height:46px;align-items:center;gap:9px;padding:9px 11px;border:1px solid #d5e3e9;border-radius:10px;background:#f7fbfc;color:#284a61;font-size:12px;font-weight:750;cursor:pointer;user-select:none;pointer-events:auto;}
+.treatment-choice label.selected{border-color:#159da6;background:#e8f8f7;box-shadow:0 0 0 2px rgba(21,157,166,.1);}
 .treatment-choice input[type=radio],.patient-form-fields input[type=checkbox]{width:20px;height:20px;min-width:20px;min-height:20px;flex:0 0 20px;margin:0;accent-color:#159da6;}
 .prescription-upload{display:grid;gap:8px;color:#516b7d;font-size:12px;font-weight:700;}
 .prescription-upload input,.replace-file input{min-height:42px;max-width:100%;font:inherit;font-size:12px;}
@@ -509,3 +510,27 @@ a { text-decoration: none; }
 .replace-file{display:flex;align-items:center;gap:5px;}
 .replace-file input{width:150px;min-width:0;}
 @media(max-width:620px){.treatment-choice{grid-template-columns:1fr;}.prescription-list li{align-items:stretch;flex-direction:column;}.prescription-list li>div{justify-content:flex-start;}.replace-file{flex:1;}.replace-file input{width:100%;}}
+.patient-modal-backdrop{align-items:start!important;overflow-y:auto!important;overscroll-behavior:contain;padding:clamp(12px,3vh,32px) 16px!important;}
+.patient-form-modal{align-self:start;width:min(980px,100%);max-height:calc(100dvh - clamp(24px,6vh,64px));margin:0 auto;}
+.patient-form-modal .patient-form-header{min-height:68px;flex-shrink:0;}
+.patient-form-header>button svg,.patient-details-header-actions .close-detail svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.patient-add-button .button-icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;}
+.bf-search-box .search-icon{width:18px;height:18px;flex:0 0 18px;fill:none;stroke:#71869a;stroke-width:1.8;stroke-linecap:round;}
+.bf-actions .action-icon{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.patient-prescription-editor{grid-template-columns:minmax(0,1fr);}
+.patient-prescription-editor .prescription-entry{min-width:0;padding:14px;border:1px solid #dce8ed;border-radius:12px;background:#f8fbfc;}
+.patient-prescription-editor .prescription-entry h4{margin:0 0 12px;color:#173b55;font-size:13px;}
+.prescription-entry-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.prescription-entry-fields .full{grid-column:1/-1;}
+.patient-prescription-editor input:not([type=file]),.patient-prescription-editor textarea{width:100%;min-height:44px;box-sizing:border-box;padding:10px 12px;border:1px solid #cfdde5;border-radius:9px;font:inherit;font-size:13px;}
+.patient-prescription-editor textarea{min-height:84px;resize:vertical;}
+.patient-prescription-editor input[type=file]{max-width:100%;min-height:44px;font:inherit;font-size:12px;}
+.medical-capability-note{margin:0;padding:12px;border:1px solid #f0d7a8;border-radius:10px;background:#fff9ec;color:#79530a;font-size:12px;line-height:1.5;}
+.pending-files{margin:0;color:#22767b;font-size:12px;}
+.add-prescriber,.remove-prescriber{display:inline-flex;min-height:42px;align-items:center;justify-content:center;gap:8px;padding:9px 13px;border:1px solid #bfd8df;border-radius:9px;background:#f0f9fa;color:#147f89;font:inherit;font-size:12px;font-weight:750;cursor:pointer;}
+.add-prescriber svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;}
+.remove-prescriber{justify-self:start;color:#9a4c45;background:#fff8f7;}
+.patient-form-footer button[type=submit]{background:#159da6!important;border-color:#159da6!important;color:#fff!important;}
+.patient-form-scroll{scroll-padding-top:16px;}
+@media(max-width:620px){.patient-modal-backdrop{padding:8px!important;}.patient-form-modal{width:100%;max-height:calc(100dvh - 16px);}.prescription-entry-fields{grid-template-columns:minmax(0,1fr);}.prescription-entry-fields .full{grid-column:auto;}}
+@media(max-height:560px) and (orientation:landscape){.patient-modal-backdrop{padding:6px 12px!important;}.patient-form-modal{max-height:calc(100dvh - 12px);}}

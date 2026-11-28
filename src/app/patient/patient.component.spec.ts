@@ -44,9 +44,11 @@ describe('PatientComponent', () => {
       const radio: HTMLInputElement = fixture.nativeElement.querySelector(`.treatment-choice input[value="${mode}"]`);
       expect(radio).withContext(`radio ${mode} should be rendered`).not.toBeNull();
       expect(radio.disabled).withContext(`radio ${mode} should stay interactive`).toBeFalse();
-      radio.checked = true;
-      radio.dispatchEvent(new Event('change', { bubbles: true }));
+      const card: HTMLLabelElement = radio.closest('label')!;
+      card.click();
       fixture.detectChanges();
+      expect(card.classList.contains('selected')).toBeTrue();
+      expect(radio.checked).toBeTrue();
     };
 
     choose('single');

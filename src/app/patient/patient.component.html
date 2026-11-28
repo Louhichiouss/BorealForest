@@ -113,21 +113,21 @@
         <fieldset class="patient-form-fields patient-form-section-block treatment-section" [disabled]="savingPatient || initialPackRetryLocked">
           <legend>Traitement</legend><h3 class="patient-section-heading">Traitement</h3>
           <div class="full treatment-choice" role="radiogroup" aria-label="Type de traitement">
-            <label><input type="radio" formControlName="treatment_mode" value="none" (change)="onTreatmentModeChange('none')" /> Sans traitement</label>
-            <label><input type="radio" formControlName="treatment_mode" value="single" (change)="onTreatmentModeChange('single')" /> Séances à l’unité</label>
-            <label><input type="radio" formControlName="treatment_mode" value="pack" (change)="onTreatmentModeChange('pack')" /> Pack de séances</label>
+            <label [class.selected]="treatmentType === 'none'" (click)="selectTreatmentType('none')"><input type="radio" name="treatment_type_choice" value="none" [checked]="treatmentType === 'none'" (change)="selectTreatmentType('none')" /> <span>Sans traitement</span></label>
+            <label [class.selected]="treatmentType === 'single'" (click)="selectTreatmentType('single')"><input type="radio" name="treatment_type_choice" value="single" [checked]="treatmentType === 'single'" (change)="selectTreatmentType('single')" /> <span>Séances à l’unité</span></label>
+            <label [class.selected]="treatmentType === 'pack'" (click)="selectTreatmentType('pack')"><input type="radio" name="treatment_type_choice" value="pack" [checked]="treatmentType === 'pack'" (change)="selectTreatmentType('pack')" /> <span>Pack de séances</span></label>
           </div>
-          <ng-container *ngIf="treatmentMode !== 'none'">
-            <label *ngIf="treatmentMode === 'pack'">Nom du pack<input type="text" formControlName="treatment_name" maxlength="120" /></label>
+          <ng-container *ngIf="treatmentType !== 'none'">
+            <label *ngIf="treatmentType === 'pack'">Nom du pack<input type="text" formControlName="treatment_name" maxlength="120" /></label>
             <label>Nombre de séances<input type="number" formControlName="treatment_sessions" min="1" max="1000" step="1" /></label>
             <label>Séances effectuées<input type="number" formControlName="treatment_done" min="0" [max]="patientForm.get('treatment_sessions')?.value ?? 1000" [readonly]="!isEditMode || !historicalCountersUpdateEnabled" /></label>
             <label>Séances restantes<input type="number" [value]="treatmentRemaining" readonly /></label>
-            <label>{{treatmentMode === 'single' ? 'Prix unitaire (DT)' : 'Prix global du pack (DT)'}}<input type="number" formControlName="treatment_price" min="0" step="0.001" [readonly]="isEditMode && !!patientForm.get('pack_id')?.value && !hasPackPaymentAccess" /></label><label *ngIf="treatmentMode === 'single'">Prix total calculé (DT)<input type="text" [value]="treatmentPriceTotalLabel()" readonly /></label>
+            <label>{{treatmentType === 'single' ? 'Prix unitaire (DT)' : 'Prix global du pack (DT)'}}<input type="number" formControlName="treatment_price" min="0" step="0.001" [readonly]="isEditMode && !!patientForm.get('pack_id')?.value && !hasPackPaymentAccess" /></label><label *ngIf="treatmentType === 'single'">Prix total calculé (DT)<input type="text" [value]="treatmentPriceTotalLabel()" readonly /></label>
             <label>Montant payé (DT)<input type="number" formControlName="treatment_amount_paid" min="0" step="0.001" [readonly]="(isEditMode && !!patientForm.get('pack_id')?.value && !canCorrectPatientPackPayments) || !hasPackPaymentAccess" /></label>
             <label>Reste à payer<input type="text" [value]="treatmentBalance" readonly /></label>
             <label>Date de début<input type="date" formControlName="treatment_started_on" /></label>
             <label>Première séance prévue<input type="datetime-local" formControlName="treatment_first_session" /></label>
-            <label>Date de fin <span *ngIf="treatmentMode === 'single'">(facultative)</span><input type="date" formControlName="treatment_valid_until" /></label>
+            <label>Date de fin <span *ngIf="treatmentType === 'single'">(facultative)</span><input type="date" formControlName="treatment_valid_until" /></label>
             <label>Carte RFID (facultative)<input type="text" formControlName="treatment_card_uid" maxlength="100" [readonly]="isEditMode || !rfidCardsEnabled" /><small *ngIf="!rfidCardsEnabled">L’association RFID est temporairement indisponible.</small></label>
             <p class="full" *ngIf="isEditMode">Les séances validées restent dans l’historique. Le montant payé affiché provient du journal des paiements.</p>
           </ng-container>
