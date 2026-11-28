@@ -1,0 +1,193 @@
+import { Component, OnInit } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ReferringDoctorsApiService } from './referring-doctors-api.service';
+import { DoctorDraft, DoctorReferral, DoctorStats, DoctorStatus, ReferringDoctor, ReferralCentre, ReferralDraft } from './referring-doctors.models';
+
+@Component({
+  selector: 'app-referring-doctors',
+  templateUrl: './referring-doctors.component.html',
+  styleUrls: ['./referring-doctors.component.scss']
+})
+export class ReferringDoctorsComponent implements OnInit {
+  readonly centres: ReferralCentre[] = ['Tunis', 'Sousse', 'Sfax'];
+  tab: 'doctors' | 'referrals' = 'doctors';
+  doctors: ReferringDoctor[] = [];
+  doctorOptions: ReferringDoctor[] = [];
+  referrals: DoctorReferral[] = [];
+  stats: DoctorStats | null = null;
+  selectedDoctor: ReferringDoctor | null = null;
+  doctorSearch = '';
+  referralSearch = '';
+  doctorOptionSearch = '';
+  centreFilter = '';
+  specialtyFilter = '';
+  statusFilter = '';
+  referralCentreFilter = '';
+  referralDoctorFilter = '';
+  referralFrom = '';
+  referralTo = '';
+  page = 1;
+  pageSize = 10;
+  total = 0;
+  loading = false;
+  unavailable = false;
+  error = '';
+  doctorModal = false;
+  referralModal = false;
+  detailModal = false;
+  editingDoctorId: number | null = null;
+  editingReferralId: number | null = null;
+  saving = false;
+  doctorDraft = this.emptyDoctor();
+  referralDraft = this.emptyReferral();
+
+  constructor(private readonly api: ReferringDoctorsApiService) {}
+
+  ngOnInit(): void { this.loadDoctorOptions(); this.refresh(); }
+
+  get specialties(): string[] {
+    return [...new Set(this.doctorOptions.map(doctor => doctor.specialty).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+  }
+  get filteredDoctorOptions(): ReferringDoctor[] {
+    const query = this.doctorOptionSearch.trim().toLocaleLowerCase('fr');
+    return query ? this.doctorOptions.filter(d => `${d.first_name} ${d.last_name} ${d.specialty}`.toLocaleLowerCase('fr').includes(query)) : this.doctorOptions;
+  }
+  get pageCount(): number { return Math.max(1, Math.ceil(this.total / this.pageSize)); }
+  get firstResult(): number { return this.total ? (this.page - 1) * this.pageSize + 1 : 0; }
+  get lastResult(): number { return Math.min(this.page * this.pageSize, this.total); }
+  get doctorName(): string { return this.selectedDoctor ? `Dr ${this.selectedDoctor.first_name} ${this.selectedDoctor.last_name}`.trim() : ''; }
+
+  refresh(): void {
+    this.loadStats();
+    if (this.tab === 'doctors') this.loadDoctors(); else this.loadReferrals();
+  }
+  setTab(tab: 'doctors' | 'referrals'): void { this.tab = tab; this.page = 1; this.error = ''; if (tab === 'referrals') this.loadDoctorOptions(); this.refresh(); }
+  onDoctorFiltersChanged(): void { this.page = 1; this.loadDoctors(); }
+  onReferralFiltersChanged(): void { this.page = 1; this.loadReferrals(); }
+  resetFilters(): void {
+    this.doctorSearch = this.referralSearch = this.centreFilter = this.specialtyFilter = this.statusFilter = '';
+    this.referralCentreFilter = this.referralDoctorFilter = this.referralFrom = this.referralTo = '';
+    this.page = 1; this.refresh();
+  }
+  previousPage(): void { if (this.page > 1) { this.page--; this.refreshCurrentList(); } }
+  nextPage(): void { if (this.page < this.pageCount) { this.page++; this.refreshCurrentList(); } }
+  refreshCurrentList(): void { this.tab === 'doctors' ? this.loadDoctors() : this.loadReferrals(); }
+
+  private loadStats(): void {
+    this.api.stats(this.centreFilter).subscribe({
+      next: response => { this.stats = response?.data ?? response?.stats ?? null; this.unavailable = false; },
+      error: error => { this.stats = null; this.handleUnavailable(error); }
+    });
+  }
+  private loadDoctors(): void {
+    this.loading = true; this.error = '';
+    const filters = { search: this.doctorSearch.trim(), centre: this.centreFilter, specialty: this.specialtyFilter, status: this.statusFilter, page: String(this.page), per_page: String(this.pageSize) };
+    this.api.listDoctors(filters).subscribe({
+      next: response => {
+        this.doctors = response?.data?.items ?? response?.doctors ?? response?.data ?? [];
+        this.total = Number(response?.data?.total ?? response?.total ?? this.doctors.length);
+        this.loading = false; this.unavailable = false;
+      }, error: error => { this.doctors = []; this.total = 0; this.loading = false; this.handleUnavailable(error); }
+    });
+  }
+  private loadReferrals(doctorId?: number, allForDoctor = false): void {
+    this.loading = true; this.error = '';
+    const filters = {
+      search: this.referralSearch.trim(), doctor_id: doctorId ? String(doctorId) : this.referralDoctorFilter,
+      centre: this.referralCentreFilter || this.centreFilter, date_from: this.referralFrom,
+      date_to: this.referralTo, page: allForDoctor ? '1' : String(this.page), per_page: allForDoctor ? '500' : String(this.pageSize)
+    };
+    this.api.listReferrals(filters).subscribe({
+      next: response => {
+        this.referrals = response?.data?.items ?? response?.referrals ?? response?.data ?? [];
+        this.total = Number(response?.data?.total ?? response?.total ?? this.referrals.length);
+        this.loading = false; this.unavailable = false;
+      }, error: error => { this.referrals = []; this.total = 0; this.loading = false; this.handleUnavailable(error); }
+    });
+  }
+  private handleUnavailable(error: unknown): void {
+    const status = error instanceof HttpErrorResponse ? error.status : 0;
+    this.unavailable = true;
+    this.error = status === 401 ? 'Session expirée. Reconnectez-vous pour accéder à ce module.'
+      : status === 403 ? 'Votre compte n’est pas autorisé pour ce périmètre.'
+      : 'Le service Médecins référents est temporairement indisponible. Les endpoints VPS ne sont pas encore accessibles.';
+  }
+
+  openDoctorCreate(): void { this.editingDoctorId = null; this.doctorDraft = this.emptyDoctor(); this.doctorModal = true; this.error = ''; }
+  openDoctorEdit(doctor: ReferringDoctor): void {
+    this.editingDoctorId = doctor.id;
+    this.doctorDraft = { first_name: doctor.first_name, last_name: doctor.last_name, specialty: doctor.specialty, phone: doctor.phone, whatsapp: doctor.whatsapp, email: doctor.email, office_address: doctor.office_address, establishment: doctor.establishment, city: doctor.city, centre: doctor.centre, status: doctor.status, notes: doctor.notes };
+    this.doctorModal = true; this.error = '';
+  }
+  saveDoctor(): void {
+    if (this.saving) return;
+    this.saving = true; this.error = '';
+    const request = this.editingDoctorId ? this.api.updateDoctor(this.editingDoctorId, this.doctorDraft) : this.api.createDoctor(this.doctorDraft);
+    request.subscribe({ next: () => { this.saving = false; this.doctorModal = false; this.refresh(); }, error: e => { this.saving = false; this.error = this.backendMessage(e); } });
+  }
+  archiveDoctor(doctor: ReferringDoctor): void {
+    if (!confirm(`Archiver le médecin ${doctor.first_name} ${doctor.last_name} ?`)) return;
+    this.api.archiveDoctor(doctor.id).subscribe({ next: () => this.refresh(), error: e => this.error = this.backendMessage(e) });
+  }
+  openDoctorDetail(doctor: ReferringDoctor): void {
+    this.selectedDoctor = doctor; this.detailModal = true; this.page = 1; this.loadReferrals(doctor.id, true);
+  }
+  closeDoctorDetail(): void { this.detailModal = false; this.selectedDoctor = null; }
+  showReferralHistory(): void { this.setTab('referrals'); }
+
+  openReferralCreate(doctor?: ReferringDoctor): void {
+    this.editingReferralId = null;
+    this.referralDraft = this.emptyReferral();
+    if (doctor) { this.referralDraft.doctor_id = doctor.id; this.selectedDoctor = doctor; }
+    this.referralModal = true; this.error = ''; this.loadDoctorOptions();
+  }
+  openReferralEdit(referral: DoctorReferral): void {
+    this.editingReferralId = referral.id;
+    this.referralDraft = { patient_name: referral.patient_name, doctor_id: referral.doctor_id, referral_date: referral.referral_date, centre: referral.centre, observation: referral.observation || '' };
+    this.referralModal = true; this.error = ''; this.loadDoctorOptions();
+  }
+  saveReferral(): void {
+    if (this.saving) return;
+    this.saving = true; this.error = '';
+    const request = this.editingReferralId ? this.api.updateReferral(this.editingReferralId, this.referralDraft) : this.api.createReferral(this.referralDraft);
+    request.subscribe({ next: () => { this.saving = false; this.referralModal = false; this.refresh(); if (this.detailModal && this.selectedDoctor) this.refreshSelectedDoctor(); }, error: e => { this.saving = false; this.error = this.backendMessage(e); } });
+  }
+  deleteReferral(referral: DoctorReferral): void {
+    if (!confirm(`Supprimer l’orientation de ${referral.patient_name} ?`)) return;
+    this.api.deleteReferral(referral.id).subscribe({ next: () => { this.refresh(); if (this.detailModal && this.selectedDoctor) this.refreshSelectedDoctor(); }, error: e => this.error = this.backendMessage(e) });
+  }
+  private loadDoctorOptions(): void {
+    this.api.listDoctors({ page: '1', per_page: '500' }).subscribe({
+      next: response => { this.doctorOptions = response?.data?.items ?? response?.doctors ?? response?.data ?? []; },
+      error: () => { this.doctorOptions = []; }
+    });
+  }
+  private refreshSelectedDoctor(): void {
+    if (!this.selectedDoctor) return;
+    this.api.getDoctor(this.selectedDoctor.id).subscribe({
+      next: response => { const updated = response?.data?.doctor ?? response?.doctor ?? response?.data; if (updated) this.selectedDoctor = updated; if (this.selectedDoctor) this.loadReferrals(this.selectedDoctor.id, true); this.loadStats(); },
+      error: () => { if (this.selectedDoctor) this.loadReferrals(this.selectedDoctor.id, true); }
+    });
+  }
+  contactDoctor(doctor: ReferringDoctor): void {
+    const phone = (doctor.whatsapp || doctor.phone).replace(/[^\d+]/g, '');
+    if (phone) window.open(`https://wa.me/${phone.replace(/^\+/, '')}`, '_blank', 'noopener');
+  }
+  whatsappUrl(doctor: ReferringDoctor): string { return `https://wa.me/${(doctor.whatsapp || doctor.phone).replace(/[^\d]/g, '')}`; }
+  doctorForReferral(referral: DoctorReferral): void {
+    const doctor = this.doctors.find(item => item.id === referral.doctor_id) || this.doctorOptions.find(item => item.id === referral.doctor_id);
+    if (doctor) { this.openDoctorDetail(doctor); return; }
+    this.api.getDoctor(referral.doctor_id).subscribe({
+      next: response => { const loaded = response?.data?.doctor ?? response?.doctor ?? response?.data; if (loaded) this.openDoctorDetail(loaded); },
+      error: error => this.error = this.backendMessage(error)
+    });
+  }
+  mailto(doctor: ReferringDoctor): string { return doctor.email ? `mailto:${doctor.email}` : ''; }
+  formatDate(date: string | null | undefined): string { return date ? new Intl.DateTimeFormat('fr-FR').format(new Date(`${date.slice(0, 10)}T12:00:00`)) : '—'; }
+  fullName(doctor: ReferringDoctor): string { return `${doctor.first_name} ${doctor.last_name}`.trim(); }
+  trackDoctor(_index: number, item: ReferringDoctor): number { return item.id; }
+  trackReferral(_index: number, item: DoctorReferral): number { return item.id; }
+  private emptyDoctor(): DoctorDraft { return { first_name: '', last_name: '', specialty: '', phone: '', whatsapp: '', email: '', office_address: '', establishment: '', city: '', centre: 'Tunis', status: 'active', notes: '' }; }
+  private emptyReferral(): ReferralDraft { return { patient_name: '', doctor_id: null, referral_date: new Date().toISOString().slice(0, 10), centre: 'Tunis', observation: '' }; }
+  private backendMessage(error: any): string { return error?.error?.message || error?.error?.error || (error?.status === 0 ? 'Service VPS injoignable.' : `Opération refusée (HTTP ${error?.status || 'inconnu'}).`); }
+}

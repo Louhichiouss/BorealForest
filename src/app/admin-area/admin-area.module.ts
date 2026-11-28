@@ -29,6 +29,7 @@ import { ApiAuthPanelComponent } from '../shared/api-auth-panel/api-auth-panel.c
 import { RapportsComponent } from '../rapports/rapports.component';
 import { AdminEntryComponent } from './admin-entry.component';
 import { AdminSessionGuard } from './admin-session.guard';
+import { ReferringDoctorsComponent } from '../medecins-referents/referring-doctors.component';
 
 const routes: Routes = [
   // The fixed password-only Admin entry must remain reachable without a session.
@@ -63,6 +64,7 @@ const routes: Routes = [
       { path: 'packs', component: PacksComponent },
       { path: 'facture', component: FactureComponent },
       { path: 'virements', component: VirementsComponent },
+      { path: 'medecins-referents', component: ReferringDoctorsComponent },
       { path: 'rapports', component: RapportsComponent }
     ]
   }
@@ -89,6 +91,7 @@ const routes: Routes = [
     PacksComponent,
     VirementsComponent,
     RapportsComponent,
+    ReferringDoctorsComponent,
     ApiAuthPanelComponent,
     AdminLayoutComponent,
     OhbBannerComponent,

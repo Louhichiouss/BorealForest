@@ -14,7 +14,7 @@ export class AppComponent implements OnInit {
   private readonly adminRoutes = new Set([
     'admin', 'medecin', 'patient', 'ajoutepatient', 'matriel', 'rendezvous',
     'recette', 'parametre', 'parametres', 'pinterface', 'profil', 'notification', 'depense',
-    'marketing', 'rfid', 'packs', 'facture', 'virements', 'rapports'
+    'marketing', 'rfid', 'packs', 'facture', 'virements', 'medecins-referents', 'rapports'
   ]);
 
   seoData: any = {
