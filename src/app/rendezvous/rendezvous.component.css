@@ -170,6 +170,8 @@ a { text-decoration: none; }
   clear: both;
 }
 
+.calendar-agenda-nav { display:none; }
+
 .cal-appt-list {
   display: grid;
   grid-template-columns: 1fr;
@@ -208,6 +210,32 @@ a { text-decoration: none; }
     grid-template-columns: 1fr;
     align-items: flex-start;
   }
+}
+
+@media (max-width: 767px) {
+  .calendar-container { padding: 12px; }
+  .calendar-header { gap: 8px; margin-bottom: 12px; }
+  .cal-month-title { min-width: 0; flex: 1 1 auto; font-size: 16px; text-align: center; }
+  .cal-nav-btn { width: 44px; height: 44px; flex: 0 0 44px; }
+  .calendar-filter { width: 100%; margin: 0; }
+  .calendar-agenda-nav { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 10px; padding:8px 10px; border:1px solid var(--grey-border); border-radius:12px; background:#f7fbfd; }
+  .calendar-agenda-nav strong { min-width:0; color:var(--navy); font-size:14px; text-align:center; }
+  .calendar-header .cal-nav-btn,.calendar-header .cal-month-title { display:none; }
+  .calendar-grid-scroll { display:none; }
+  .cal-day-names,
+  .cal-days { width: 100%; min-width: 308px; grid-template-columns: repeat(7, minmax(44px, 1fr)); gap: 3px; }
+  .calendar-grid-scroll { width: 100%; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+  .cal-cell { min-width: 44px; min-height: 50px; padding: 5px 3px; border-radius: 7px; }
+  .cal-day-name { padding: 5px 0; font-size: 9px; }
+  .cal-date-num { text-align: center; font-size: 11px; }
+  .cal-appt-dot { width: 8px; height: 8px; margin: 2px auto 0; padding: 0; border-radius: 50%; font-size: 0; }
+  .cal-more { display: none; }
+  .cal-day-detail { padding: 14px; }
+  .cal-day-detail-header { align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .cal-day-detail-header h3 { flex: 1 1 100%; }
+  .cal-appt-item { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 9px; }
+  .cal-appt-info { grid-column: 1 / -1; }
+  .cal-appt-item > button { min-height: 44px; }
 }
 
 
@@ -271,3 +299,7 @@ a { text-decoration: none; }
 
 
 :host .rdv-write-note{margin:0 0 14px;padding:11px 14px;border:1px solid #d5e5eb;border-radius:11px;background:#fff;color:#536d80;font-size:12px;line-height:1.5}
+:host .appointment-correction-warning{margin:0;padding:10px 12px;border:1px solid #efd59d;border-radius:9px;background:#fff9e9;color:#775719;font-size:11px;line-height:1.45}
+
+.bf-kpi-grid.small .bf-kpi-card { text-align: center !important; }
+.bf-kpi-grid.small .bf-kpi-card > span, .bf-kpi-grid.small .bf-kpi-card > strong, .bf-kpi-grid.small .bf-kpi-card > small { display: block; text-align: center !important; width: 100%; }

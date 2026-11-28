@@ -4,6 +4,8 @@ import { AppComponent } from '../app.component';
 import { ServiceService } from '../model/service.service';
 import { AdminCenterContextService } from '../shared/admin-center-context.service';
 import { AuthSessionStateService } from '../shared/auth-session-state.service';
+import { AdminPopupService } from '../shared/admin-popup.service';
+import { ActivatedRoute } from '@angular/router';
 
 type ViewMode = 'list' | 'calendar';
 
@@ -23,7 +25,11 @@ interface CalendarDay {
 export class RendezvousComponent implements OnInit, OnDestroy {
   am = 0;
   apiAuthenticated = false;
-  appointmentMutationsEnabled = false;
+  appointmentCreateEnabled = false;
+  appointmentUpdateEnabled = false;
+  appointmentCancelEnabled = false;
+  sessionValidationEnabled = false;
+  sessionCutoverEventId = 0;
   eventsLoadError = '';
 
 patientSuggestions: any[] = [];
@@ -41,6 +47,7 @@ showPatientSuggestions = false;
   searchText = '';
   centerFilter = '';
   statusFilter = '';
+  private requestedPatientId: number | null = null;
 
   currentMonthDate = new Date();
   selectedDate = '';
@@ -78,11 +85,14 @@ photo = '';
     private appcomponent: AppComponent,
     private service: ServiceService,
     private centerContext: AdminCenterContextService,
-    private authState: AuthSessionStateService
+    private authState: AuthSessionStateService,
+    private popup: AdminPopupService,
+    private route: ActivatedRoute
   ) {}
 
 private centerSubscription?: Subscription;
 private authSubscription?: Subscription;
+private originalAppointment: { patientId: number | null; patientName: string; center: string; date: string; time: string; duration: number; status: string } | null = null;
 loadPatientsAndEvents(): void {
   // Events and patient search are served independently with their own permissions.
   // Do not preload a partial patient page or unnecessary medical records here.
@@ -117,6 +127,8 @@ getSessionProgress(ev: any): string {
   return `${done}/${total} séances`;
 }
   ngOnInit(): void {
+   const requestedPatientId=Number(this.route.snapshot.queryParamMap.get('patient_id'));
+   this.requestedPatientId=Number.isInteger(requestedPatientId)&&requestedPatientId>0?requestedPatientId:null;
    this.authSubscription = this.authState.user$.subscribe(user => {
      if (user) { this.onApiAuthenticated(); this.loadMutationCapabilities(); }
      else this.onApiLoggedOut();
@@ -145,13 +157,21 @@ getSessionProgress(ev: any): string {
   }
 
   onApiAuthenticated(): void { this.apiAuthenticated = true; this.loadPatientsAndEvents(); }
-  onApiLoggedOut(): void { this.apiAuthenticated = false; this.appointmentMutationsEnabled = false; this.events = []; this.patients = []; this.filteredEvents = []; this.selectedPatient = null; this.patientSuggestions = []; this.showPatientSuggestions = false; this.showModal = false; }
+  onApiLoggedOut(): void { this.apiAuthenticated = false; this.appointmentCreateEnabled = false; this.appointmentUpdateEnabled = false; this.appointmentCancelEnabled = false; this.sessionValidationEnabled = false; this.sessionCutoverEventId = 0; this.events = []; this.patients = []; this.filteredEvents = []; this.selectedPatient = null; this.patientSuggestions = []; this.showPatientSuggestions = false; this.showModal = false; }
 
   private loadMutationCapabilities(): void {
-    this.appointmentMutationsEnabled = false;
+    this.appointmentCreateEnabled = this.appointmentUpdateEnabled = this.appointmentCancelEnabled = this.sessionValidationEnabled = false;
+    this.sessionCutoverEventId = 0;
     this.service.getMutationCapabilities().subscribe({
-      next: (response: any) => { this.appointmentMutationsEnabled = Number(response?.success) === 1 && response?.capabilities?.appointments === true; },
-      error: () => { this.appointmentMutationsEnabled = false; }
+      next: (response: any) => {
+        const caps = Number(response?.success) === 1 ? response?.capabilities || {} : {};
+        this.appointmentCreateEnabled = caps.appointmentsCreate === true;
+        this.appointmentUpdateEnabled = caps.appointmentsUpdate === true;
+        this.appointmentCancelEnabled = caps.appointmentsCancel === true;
+        this.sessionValidationEnabled = caps.sessionValidation === true;
+        this.sessionCutoverEventId = this.sessionValidationEnabled ? Number(caps.sessionCutoverEventId) || 0 : 0;
+      },
+      error: () => { this.appointmentCreateEnabled = this.appointmentUpdateEnabled = this.appointmentCancelEnabled = this.sessionValidationEnabled = false; }
     });
   }
 
@@ -182,6 +202,7 @@ selectPatient(patient: any): void {
   const fullName = `${patient.P_nom || ''} ${patient.P_prenom || ''}`.trim();
 
   this.selectedPatient = patient;
+  this.formData.patient_id = Number(patient.P_id) || null;
   this.formData.text = fullName;
   this.formData.center = patient.P_region || 'Tunis';
 this.formData.phone = patient.P_tel || '';
@@ -277,6 +298,10 @@ extractPatient(text: string): string {
     return `${minutes} minutes`;
   }
 
+  durationMinutes(value: any): number {
+    return Math.max(1, parseInt(String(value || '80'), 10) || 80);
+  }
+
 colorToStatus(color: string): string {
   const c = String(color || '').toLowerCase();
 
@@ -317,7 +342,28 @@ colorToStatus(color: string): string {
 
   switchView(mode: ViewMode): void {
     this.viewMode = mode;
+    if (mode === 'calendar' && window.matchMedia('(max-width: 767px)').matches && !this.selectedDate) {
+      this.selectedDate = this.localDateKey(new Date());
+      this.currentMonthDate = new Date(`${this.selectedDate}T12:00:00`);
+    }
     this.buildCalendar();
+  }
+
+  moveAgendaDay(offset: number): void {
+    const selected = this.selectedDate ? new Date(`${this.selectedDate}T12:00:00`) : new Date();
+    selected.setDate(selected.getDate() + offset);
+    this.selectedDate = this.localDateKey(selected);
+    this.currentMonthDate = new Date(selected.getFullYear(), selected.getMonth(), 1);
+    this.buildCalendar();
+  }
+
+  private localDateKey(date: Date): string {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+
+  formatAgendaDate(value: string): string {
+    if (!value) return '';
+    return new Date(`${value}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   }
 
   get monthTitle(): string {
@@ -341,7 +387,7 @@ colorToStatus(color: string): string {
   buildCalendar(): void {
     const year = this.currentMonthDate.getFullYear();
     const month = this.currentMonthDate.getMonth();
-    const today = new Date().toISOString().split('T')[0];
+    const today = this.localDateKey(new Date());
 
     const firstDay = new Date(year, month, 1).getDay();
     const startOffset = (firstDay + 6) % 7;
@@ -402,6 +448,7 @@ colorToStatus(color: string): string {
   }
 
   openAddModal(date?: string): void {
+  if (!this.appointmentCreateEnabled) return;
   this.isEditMode = false;
   this.selectedPatient = null;
   this.patientSuggestions = [];
@@ -421,88 +468,269 @@ colorToStatus(color: string): string {
     duration: '80 minutes',
     status: 'Pending'
   };
+  this.originalAppointment = null;
 
   this.showModal = true;
+  if(this.requestedPatientId){
+    this.service.getSignlePatient(this.requestedPatientId).subscribe({
+      next:(response:any)=>{
+        const patient=response?.data||response?.patient||response;
+        if(patient?.P_id&&Number(patient.P_id)===this.requestedPatientId)this.selectPatient(patient);
+      },
+      error:()=>{this.popup.notify('Impossible de charger le dossier patient sélectionné.','error','Rendez-vous');}
+    });
+  }
 }
 
   openEditModal(ev: any): void {
+    if (!this.appointmentUpdateEnabled) return;
     this.isEditMode = true;
-    this.formData = { ...ev };
+    this.selectedPatient = null;
+this.patientSuggestions = [];
+this.showPatientSuggestions = false;
+const patientName = String(ev.patient || this.extractPatient(String(ev.text || ''))).trim();
+this.formData = { ...ev, text: patientName, center: ev.center || this.extractCenter(String(ev.text || '')), originalStatus: ev.status };
+this.originalAppointment = {
+  patientId: Number(ev.patient_id) > 0 ? Number(ev.patient_id) : null,
+  patientName,
+  center: String(ev.center || this.extractCenter(String(ev.text || '')) || ''),
+  date: String(ev.date || ''),
+  time: String(ev.time || ''),
+  duration: this.durationMinutes(ev.duration),
+  status: String(ev.status || 'Pending')
+};
     this.showModal = true;
   }
 
   closeModal(): void {
     this.showModal = false;
+    this.originalAppointment = null;
   }
 extractPhone(text: string): string {
   const parts = String(text || '').split('|');
   return parts.length > 1 ? parts[1].trim() : '';
 }
-  saveAppointment(): void {
-    if (!this.appointmentMutationsEnabled) {
-      alert('Les écritures des rendez-vous historiques sont suspendues jusqu’à validation de leur activation.');
+  appointmentSaving = false;
+
+  private appointmentChanges(): { details: boolean; patient: boolean; status: boolean } {
+    if (!this.isEditMode || !this.originalAppointment) return { details: true, patient: false, status: false };
+    const original = this.originalAppointment;
+    const currentPatientId = Number(this.selectedPatient?.P_id || this.formData.patient_id) || null;
+    const patient = currentPatientId !== original.patientId || String(this.formData.text || '').trim() !== original.patientName;
+    const details = patient
+      || String(this.formData.center || '') !== original.center
+      || String(this.formData.date || '') !== original.date
+      || String(this.formData.time || '') !== original.time
+      || this.durationMinutes(this.formData.duration) !== original.duration;
+    return { details, patient, status: String(this.formData.status || '') !== original.status };
+  }
+
+  private appointmentPayload(status = this.formData.status): any {
+    const duration = this.durationMinutes(this.formData.duration);
+    const startDate = new Date(`${this.formData.date}T${this.formData.time}:00`);
+    const endDate = new Date(startDate.getTime() + duration * 60000);
+    return {
+      id: this.formData.id,
+      patient_id: this.selectedPatient?.P_id || this.formData.patient_id || null,
+      crm_appointment_id: this.formData.crm_appointment_id || null,
+      centre: this.formData.center,
+      status,
+      text: `${this.formData.center}: ${this.formData.text}`,
+      start: `${this.formData.date}T${this.formData.time}:00`,
+      end: `${this.formData.date}T${String(endDate.getHours()).padStart(2,'0')}:${String(endDate.getMinutes()).padStart(2,'0')}:00`,
+      barColor: this.statusToColor(status),
+      patient_phone: this.formData.phone || '',
+      seances_faites: this.formData.seancesFaites || 0,
+      seances_prevues: this.formData.seancesPrevues || 0
+    };
+  }
+
+  private correctionUnavailable(): void {
+    this.popup.notify(
+      'Le backend actuel ne fournit pas de correction sécurisée pour un rendez-vous terminé, annulé ou déjà validé. Aucun changement n’a été envoyé.',
+      'error',
+      'Correction sécurisée requise'
+    );
+  }
+
+  private completeAppointmentFromForm(id: number): void {
+    this.service.completeEvent(id).subscribe({
+      next: (result: any) => {
+        this.appointmentSaving = false;
+        if (Number(result?.success) !== 1) {
+          this.popup.notify(result?.message || 'La validation sécurisée de la séance a échoué.', 'error', 'Séance non validée');
+          this.loadEvents();
+          return;
+        }
+        this.closeModal();
+        this.popup.notify(result?.duplicate ? 'Cette séance était déjà comptabilisée; aucun second crédit n’a été ajouté.' : 'Séance validée et rendez-vous terminé.', 'success', 'Rendez-vous mis à jour');
+        this.loadEvents();
+      },
+      error: (error: any) => {
+        this.appointmentSaving = false;
+        this.popup.notify(error?.error?.message || 'La validation sécurisée de la séance a échoué.', 'error', 'Séance non validée');
+        this.loadEvents();
+      }
+    });
+  }
+
+  async saveAppointment(): Promise<void> {
+    if (this.appointmentSaving) return;
+    const allowed = this.isEditMode ? this.appointmentUpdateEnabled : this.appointmentCreateEnabled;
+    if (!allowed) {
+      this.popup.notify('Cette action sur le rendez-vous n’est pas autorisée.', 'error', 'Action indisponible');
       return;
     }
     if (!this.formData.text || !this.formData.date || !this.formData.time) {
-      alert('Veuillez remplir tous les champs obligatoires.');
+      this.popup.notify('Veuillez renseigner le patient, la date et l’heure du rendez-vous.', 'error', 'Champs obligatoires');
+      return;
+    }
+    if (this.isEditMode && this.originalAppointment) {
+      const original = this.originalAppointment;
+      const currentPatientId = Number(this.selectedPatient?.P_id || this.formData.patient_id) || null;
+      const nameChanged = String(this.formData.text || '').trim() !== original.patientName;
+      if (nameChanged && !this.selectedPatient) {
+        this.popup.notify('Sélectionnez le patient dans les résultats afin de relier le rendez-vous au bon dossier.', 'error', 'Patient à confirmer');
+        return;
+      }
+      if ((nameChanged || String(this.formData.center || '') !== original.center) && !this.selectedPatient) {
+        this.popup.notify('Sélectionnez le patient dans les résultats pour vérifier la cohérence avec son centre.', 'error', 'Patient à confirmer');
+        return;
+      }
+      if (this.selectedPatient && String(this.selectedPatient.P_region || 'Tunis') !== String(this.formData.center || '')) {
+        this.popup.notify('Le centre du rendez-vous doit correspondre au centre du patient sélectionné.', 'error', 'Centre incohérent');
+        return;
+      }
+      if (!nameChanged && currentPatientId !== original.patientId && !this.selectedPatient) {
+        this.popup.notify('Sélectionnez le patient dans les résultats pour confirmer le changement de dossier.', 'error', 'Patient à confirmer');
+        return;
+      }
+    }
+
+    const changes = this.appointmentChanges();
+    if (this.isEditMode && !changes.details && !changes.status) {
+      this.closeModal();
       return;
     }
 
-    const durationMinutes = parseInt(String(this.formData.duration || '80'), 10) || 80;
-    const startDate = new Date(`${this.formData.date}T${this.formData.time}:00`);
-    const endDate = new Date(startDate.getTime() + durationMinutes * 60000);
+    if (!this.isEditMode && !['Pending', 'Confirmed'].includes(String(this.formData.status))) {
+      this.popup.notify('Un nouveau rendez-vous doit être créé en attente ou confirmé. Terminer et annuler utilisent leurs actions sécurisées.', 'error', 'Statut indisponible');
+      return;
+    }
 
-const payload: any = {
-  id: this.formData.id,
-  patient_id: this.selectedPatient?.P_id || this.formData.patient_id || null,
-  crm_appointment_id: this.formData.crm_appointment_id || null,
-  status: this.formData.status,
-  text: `${this.formData.center}: ${this.formData.text}`,
-  start: `${this.formData.date}T${this.formData.time}:00`,
-  end: `${this.formData.date}T${String(endDate.getHours()).padStart(2,'0')}:${String(endDate.getMinutes()).padStart(2,'0')}:00`,
-  barColor: this.statusToColor(this.formData.status),
-  patient_phone: this.formData.phone || '',
-  seances_faites: this.formData.seancesFaites || 0,
-  seances_prevues: this.formData.seancesPrevues || 0
-};
+    const originalStatus = String(this.originalAppointment?.status || this.formData.originalStatus || 'Pending');
+    if (this.isEditMode && ['Completed', 'Cancelled'].includes(originalStatus)) {
+      if (changes.patient || changes.status) {
+        const confirmed = await this.popup.confirm(
+          'Cette modification peut affecter le lien patient et les compteurs historiques. Continuer vers la vérification sécurisée ?',
+          'Rendez-vous historique',
+          'Continuer'
+        );
+        if (!confirmed) return;
+      }
+      this.correctionUnavailable();
+      return;
+    }
 
-    // For now we create new appointments. Later we can add API update/edit.
+    const eventId = Number(this.formData.id) || 0;
+    if (this.formData.status === 'Completed') {
+      if (!this.isEditMode || !this.sessionValidationEnabled || eventId <= this.sessionCutoverEventId) {
+        this.popup.notify('Cette séance ne peut être terminée que par la validation sécurisée autorisée par le serveur.', 'error', 'Validation indisponible');
+        return;
+      }
+      if (changes.details) {
+        this.popup.notify('Enregistrez d’abord les changements de patient, centre, date, heure ou durée. Vous pourrez ensuite valider la séance avec le bouton Terminer.', 'error', 'Enregistrement en deux étapes');
+        return;
+      }
+      if (!await this.popup.confirm('Valider cette séance et la déduire une seule fois du traitement du patient ?', 'Terminer le rendez-vous', 'Confirmer')) return;
+      this.appointmentSaving = true;
+      this.completeAppointmentFromForm(eventId);
+      return;
+    }
+
+    if (this.formData.status === 'Cancelled') {
+      if (!this.isEditMode || !this.appointmentCancelEnabled) {
+        this.popup.notify('L’annulation nécessite la permission dédiée du serveur.', 'error', 'Annulation indisponible');
+        return;
+      }
+      if (changes.details) {
+        this.popup.notify('Enregistrez d’abord les autres changements, puis annulez le rendez-vous séparément.', 'error', 'Enregistrement en deux étapes');
+        return;
+      }
+      if (!await this.popup.confirm('Annuler ce rendez-vous ? Aucune séance ne sera comptabilisée par cette action.', 'Annuler le rendez-vous', 'Confirmer')) return;
+      this.appointmentSaving = true;
+      this.service.deleteEvent(eventId).subscribe({
+        next: () => { this.appointmentSaving = false; this.closeModal(); this.popup.notify('Le rendez-vous a été annulé.', 'success', 'Rendez-vous annulé'); this.loadEvents(); },
+        error: (error: any) => { this.appointmentSaving = false; this.popup.notify(error?.error?.message || 'Annulation impossible.', 'error'); }
+      });
+      return;
+    }
+
+    const payload = this.appointmentPayload();
+
+    this.appointmentSaving = true;
     const request = this.isEditMode
   ? this.service.updateEvent(payload)
   : this.service.createEvent(payload);
 
 request.subscribe({
-      next: () => {
-        alert(this.isEditMode ? 'Rendez-vous enregistré.' : 'Rendez-vous ajouté.');
+      next: (result: any) => {
+        this.appointmentSaving = false;
+        if (Number(result?.success) !== 1 && result?.result !== 'OK') {
+          this.popup.notify(result?.message || 'Enregistrement impossible.', 'error', 'Erreur');
+          return;
+        }
+        const title = this.isEditMode ? 'Rendez-vous modifié' : 'Rendez-vous ajouté';
         this.closeModal();
+        this.popup.notify('Les informations ont \u00e9t\u00e9 enregistr\u00e9es avec succ\u00e8s.', 'success', title);
         this.loadEvents();
       },
-      error: () => alert('Erreur sauvegarde rendez-vous.')
+      error: (error: any) => {
+        this.appointmentSaving = false;
+        this.popup.notify(error?.error?.message || 'Enregistrement impossible.', 'error', 'Erreur');
+      }
     });
   }
 
-deleteAppointment(ev?: any): void {
-  if (!this.appointmentMutationsEnabled) {
-    alert('L’annulation des rendez-vous est suspendue jusqu’à validation des écritures sécurisées.');
+async deleteAppointment(ev?: any): Promise<void> {
+  if (!this.appointmentCancelEnabled) {
+    this.popup.notify('Cette action sur le rendez-vous n’est pas autorisée.', 'error', 'Action indisponible');
     return;
   }
   const id = ev?.id || this.formData.id;
 
   if (!id) {
-    alert('ID rendez-vous manquant');
+    this.popup.notify('Identifiant de rendez-vous manquant.', 'error');
     return;
   }
 
-  if (confirm('Supprimer ce rendez-vous ?')) {
+  if (await this.popup.confirm('Le rendez-vous sera archiv\u00e9. Les s\u00e9ances effectu\u00e9es resteront conserv\u00e9es.', 'Supprimer le rendez-vous ?', 'Supprimer')) {
     this.service.deleteEvent(id).subscribe({
       next: () => {
-        alert('Rendez-vous supprimé');
+        this.popup.notify('Le rendez-vous a bien \u00e9t\u00e9 archiv\u00e9.', 'success', 'Rendez-vous supprim\u00e9');
         this.closeModal();
         this.loadEvents();
       },
-      error: () => alert('Erreur suppression rendez-vous')
+      error: (error: any) => this.popup.notify(error?.error?.message || `Annulation impossible (HTTP ${error?.status || 'inconnu'}).`, 'error')
     });
   }
+}
+
+async completeAppointment(ev: any): Promise<void> {
+  if (!this.sessionValidationEnabled) {
+    this.popup.notify('La validation de séance n’est pas autorisée.', 'error', 'Action indisponible');
+    return;
+  }
+  const id = Number(ev?.id);
+  if (!Number.isInteger(id) || id < 1 || id <= this.sessionCutoverEventId || ['Completed','Cancelled'].includes(String(ev?.status))) return;
+  if (!await this.popup.confirm('Valider cette séance et la déduire une seule fois du pack ?', 'Terminer le rendez-vous', 'Confirmer')) return;
+  this.service.completeEvent(id).subscribe({
+    next: (result: any) => {
+      this.popup.notify(result?.duplicate ? 'Cette séance avait déjà été validée.' : 'Séance validée et rendez-vous terminé.', 'success');
+      this.loadEvents();
+    },
+    error: (error: any) => this.popup.notify(error?.error?.message || `Validation impossible (HTTP ${error?.status || 'inconnu'}).`, 'error')
+  });
 }
 
   getCenterClass(center: string): string {

@@ -1,7 +1,6 @@
 <app-admin-layout title="Rendez-vous" subtitle="Planification et suivi des séances">
   <main class="bf-page-content">
-      <app-ohb-banner title="Rendez-vous" description="Organisation des rendez-vous et suivi des séances OHB." image="assets/img/ohb3.png" icon="calendar"><button banner-actions type="button" (click)="openAddModal()" [disabled]="!appointmentMutationsEnabled" title="Création suspendue jusqu’à l’activation des écritures sécurisées">+ Nouveau rendez-vous</button></app-ohb-banner>
-      <div class="rdv-write-note" *ngIf="apiAuthenticated && !appointmentMutationsEnabled" role="status">Les modifications des rendez-vous sont indisponibles pour le moment.</div>
+      <app-ohb-banner title="Rendez-vous" description="Organisation des rendez-vous et suivi des séances OHB." image="assets/img/ohb3.png" icon="calendar"><button banner-actions type="button" (click)="openAddModal()" [disabled]="!appointmentCreateEnabled">+ Nouveau rendez-vous</button></app-ohb-banner>
       <section class="bf-page-head">
         <h1>Rendez-vous</h1>
 
@@ -27,7 +26,7 @@
 
           <div class="view-toggle">
             <button class="view-btn" [class.active]="viewMode === 'list'" type="button" (click)="switchView('list')" title="Vue liste">☰</button>
-            <button class="view-btn" [class.active]="viewMode === 'calendar'" type="button" (click)="switchView('calendar')" title="Vue calendrier">📅</button>
+            <button class="view-btn" [class.active]="viewMode === 'calendar'" type="button" (click)="switchView('calendar')" title="Vue calendrier" aria-label="Vue calendrier"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor"/><path d="M16 3v4M8 3v4M3 10h18" fill="none" stroke="currentColor"/></svg></button>
           </div>
 
         </div>
@@ -72,8 +71,9 @@
               <td>{{ev.duration}}</td>
               <td><span class="bf-badge" [ngClass]="getStatusClass(ev.status)">{{statusLabel(ev.status)}}</span></td>
               <td class="bf-actions">
-                <button type="button" title="Modification suspendue jusqu’à l’activation des écritures" (click)="openEditModal(ev)" [disabled]="!appointmentMutationsEnabled">✏️</button>
-                <button type="button" title="Annulation suspendue jusqu’à l’activation des écritures" class="danger" (click)="deleteAppointment(ev)" [disabled]="!appointmentMutationsEnabled">Annuler</button>
+                <button type="button" class="finance-action-btn" title="Modifier" aria-label="Modifier le rendez-vous" (click)="openEditModal(ev)" [disabled]="!appointmentUpdateEnabled"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+                <button type="button" *ngIf="ev.status !== 'Completed' && ev.status !== 'Cancelled'" (click)="completeAppointment(ev)" [disabled]="!sessionValidationEnabled || ev.id <= sessionCutoverEventId" [title]="ev.id <= sessionCutoverEventId ? 'Ancien rendez-vous : validation manuelle requise' : 'Valider la séance'">Terminer</button>
+                <button type="button" title="Supprimer" aria-label="Supprimer le rendez-vous" class="danger" (click)="deleteAppointment(ev)" [disabled]="!appointmentCancelEnabled"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7"/></svg></button>
               </td>
             </tr>
 
@@ -99,11 +99,18 @@
             </select>
           </div>
 
-          <div class="cal-day-names">
-            <div class="cal-day-name" *ngFor="let day of dayLabels">{{day}}</div>
+          <div class="calendar-agenda-nav" aria-label="Navigation par jour">
+            <button type="button" class="cal-nav-btn" (click)="moveAgendaDay(-1)" aria-label="Jour précédent">‹</button>
+            <strong>{{formatAgendaDate(selectedDate)}}</strong>
+            <button type="button" class="cal-nav-btn" (click)="moveAgendaDay(1)" aria-label="Jour suivant">›</button>
           </div>
 
-          <div class="cal-days">
+          <div class="calendar-grid-scroll">
+            <div class="cal-day-names">
+              <div class="cal-day-name" *ngFor="let day of dayLabels">{{day}}</div>
+            </div>
+
+            <div class="cal-days">
             <button
               type="button"
               class="cal-cell"
@@ -124,13 +131,14 @@
 
               <div class="cal-more" *ngIf="day.appointments.length > 3">+{{day.appointments.length - 3}} autres</div>
             </button>
+            </div>
           </div>
         </div>
 
         <div class="cal-day-detail" *ngIf="selectedDate">
           <div class="cal-day-detail-header">
             <h3>Rendez-vous du {{selectedDate}}</h3>
-            <button class="bf-btn bf-btn-primary" type="button" (click)="openAddModal(selectedDate)" [disabled]="!appointmentMutationsEnabled">+ Ajouter</button>
+            <button class="bf-btn bf-btn-primary" type="button" (click)="openAddModal(selectedDate)" [disabled]="!appointmentCreateEnabled">+ Ajouter</button>
           </div>
 
           <div class="cal-appt-list" *ngIf="selectedDayAppointments.length > 0; else noDayAppointments">
@@ -151,8 +159,9 @@
   </span>
 </div>
               <span class="bf-badge" [ngClass]="getStatusClass(appt.status)">{{statusLabel(appt.status)}}</span>
-              <button type="button" class="btn-icon" (click)="openEditModal(appt)" [disabled]="!appointmentMutationsEnabled" title="Modification suspendue">✏️</button>
-              <button type="button" class="btn-icon danger" (click)="deleteAppointment(appt)" [disabled]="!appointmentMutationsEnabled" title="Annulation suspendue">Annuler</button>
+              <button type="button" class="btn-icon finance-action-btn" (click)="openEditModal(appt)" [disabled]="!appointmentUpdateEnabled" title="Modifier" aria-label="Modifier le rendez-vous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+              <button type="button" *ngIf="appt.status !== 'Completed' && appt.status !== 'Cancelled'" (click)="completeAppointment(appt)" [disabled]="!sessionValidationEnabled || appt.id <= sessionCutoverEventId" [title]="appt.id <= sessionCutoverEventId ? 'Ancien rendez-vous : validation manuelle requise' : 'Valider la séance'">Terminer</button>
+              <button type="button" class="btn-icon danger" (click)="deleteAppointment(appt)" [disabled]="!appointmentCancelEnabled" title="Supprimer" aria-label="Supprimer le rendez-vous"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7"/></svg></button>
             </div>
           </div>
 
@@ -172,6 +181,9 @@
     </div>
 
     <form class="bf-form-grid" (ngSubmit)="saveAppointment()">
+      <p class="full appointment-correction-warning" *ngIf="isEditMode && ['Completed','Cancelled'].includes(formData.originalStatus)">
+        Ce rendez-vous est déjà {{formData.originalStatus === 'Completed' ? 'terminé et potentiellement validé' : 'annulé'}}. Ses champs sont consultables et modifiables, mais le backend doit fournir une correction sécurisée avant d’enregistrer un changement.
+      </p>
       <label class="patient-search-wrap">Nom patient
   <input
     type="text"
@@ -225,16 +237,16 @@
 
       <label>Statut
         <select [(ngModel)]="formData.status" name="status">
-          <option value="Pending">En attente</option>
-          <option value="Confirmed">Confirmé</option>
-          <option value="Completed">Terminé</option>
-          <option value="Cancelled">Annulé</option>
-        </select>
+  <option value="Pending" style="color:#d97706">En attente</option>
+  <option value="Confirmed" style="color:#2563eb">Confirm&eacute;</option>
+  <option value="Completed" style="color:#16a34a">Termin&eacute;</option>
+  <option value="Cancelled" style="color:#dc2626">Annul&eacute;</option>
+</select>
       </label>
 
       <div class="bf-modal-actions full">
         <button class="bf-btn" type="button" (click)="closeModal()">Annuler</button>
-        <button class="bf-btn bf-btn-primary" type="submit" [disabled]="!appointmentMutationsEnabled">{{isEditMode ? 'Enregistrer' : 'Écriture suspendue'}}</button>
+        <button class="bf-btn bf-btn-primary" type="submit" [disabled]="appointmentSaving || (isEditMode ? !appointmentUpdateEnabled : !appointmentCreateEnabled)">{{appointmentSaving ? "Enregistrement..." : "Enregistrer"}}</button>
       </div>
     </form>
   </div>
