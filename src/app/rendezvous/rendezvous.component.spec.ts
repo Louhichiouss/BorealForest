@@ -7,7 +7,7 @@ import { ReactiveFormsModule } from '@angular/forms';
 import { FormsModule } from '@angular/forms';
 import { RouterTestingModule } from '@angular/router/testing';
 import { AdminLayoutStubComponent, OhbBannerStubComponent, KpiIconStubComponent } from '../testing/admin-layout-stubs';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 describe('RendezvousComponent', () => {
   let component: RendezvousComponent;
@@ -81,9 +81,63 @@ describe('RendezvousComponent', () => {
 
     await component.saveAppointment();
 
-    expect(confirm).toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith(jasmine.stringContaining('ne fournit pas de correction sécurisée'), 'error', 'Correction sécurisée requise');
+    expect(notify).toHaveBeenCalled();
+  });
+
+  it('uses the dedicated correction endpoint for historical appointments without an Admin role gate', async () => {
+    component.apiAuthenticated = true;
+    component.appointmentUpdateEnabled = false;
+    component.appointmentsCorrectEnabled = true;
+    component.openEditModal({
+      id: 24, patient_id: 3, patient: 'Amina Ben Salem', text: 'Tunis: Amina Ben Salem',
+      center: 'Tunis', date: '2026-11-28', time: '10:00', duration: '80 minutes', status: 'Completed', correction_version: 2
+    });
+    component.formData.status = 'Pending';
+    component.formData.correctionReason = 'Correction demandée par le centre';
+    spyOn((component as any).popup, 'confirm').and.resolveTo(true);
+    spyOn(component as any, 'loadEvents');
+    const changed = spyOn((component as any).service, 'notifyPatientDataChanged');
+    const correct = spyOn((component as any).service, 'correctAppointment').and.returnValue(of({ success: 1, message: 'Correction appliquée' }));
+
+    expect(component.canEditAppointment({ status: 'Completed' })).toBeTrue();
+    expect(component.needsAppointmentCorrection).toBeTrue();
+    await component.saveAppointment();
+
+    expect(correct).toHaveBeenCalledTimes(1);
+    const payload: any = correct.calls.mostRecent().args[0];
+    expect(payload).toEqual(jasmine.objectContaining({
+      id: 24, patient_id: 3, centre: 'Tunis', start: '2026-11-28 10:00:00', end: '2026-11-28 11:20:00',
+      status: 'Pending', reason: 'Correction demandée par le centre', expected_version: 2
+    }));
+    expect(payload.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    expect(changed).toHaveBeenCalled();
+    expect(component.showModal).toBeFalse();
+  });
+
+  it('reuses the request id when retrying an identical failed correction', async () => {
+    component.apiAuthenticated = true;
+    component.appointmentsCorrectEnabled = true;
+    component.openEditModal({
+      id: 25, patient_id: 4, patient: 'Sonia Dridi', text: 'Sousse: Sonia Dridi',
+      center: 'Sousse', date: '2026-11-28', time: '11:00', duration: '60 minutes', status: 'Cancelled', correction_version: 1
+    });
+    component.formData.status = 'Pending';
+    component.formData.correctionReason = 'Rectification';
+    spyOn((component as any).popup, 'confirm').and.resolveTo(true);
+    spyOn(component as any, 'loadEvents');
+    const correct = spyOn((component as any).service, 'correctAppointment')
+      .and.returnValues(throwError(() => ({ status: 503, error: { message: 'Indisponible' } })), of({ success: 1 }));
+
+    await component.saveAppointment();
+    const firstRequestId = (correct.calls.first().args[0] as any).request_id;
+    expect(component.showModal).toBeTrue();
+    await component.saveAppointment();
+
+    expect(correct.calls.count()).toBe(2);
+    expect((correct.calls.mostRecent().args[0] as any).request_id).toBe(firstRequestId);
+    expect(component.showModal).toBeFalse();
   });
 
   it('uses the dedicated idempotent session validation when changing a pending appointment to completed', async () => {

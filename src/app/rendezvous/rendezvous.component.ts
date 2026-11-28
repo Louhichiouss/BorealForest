@@ -28,6 +28,7 @@ export class RendezvousComponent implements OnInit, OnDestroy {
   appointmentCreateEnabled = false;
   appointmentUpdateEnabled = false;
   appointmentCancelEnabled = false;
+  appointmentsCorrectEnabled = false;
   sessionValidationEnabled = false;
   sessionCutoverEventId = 0;
   eventsLoadError = '';
@@ -92,7 +93,8 @@ photo = '';
 
 private centerSubscription?: Subscription;
 private authSubscription?: Subscription;
-private originalAppointment: { patientId: number | null; patientName: string; center: string; date: string; time: string; duration: number; status: string } | null = null;
+private originalAppointment: { patientId: number | null; patientName: string; center: string; date: string; time: string; duration: number; status: string; correctionVersion: number | null } | null = null;
+private correctionRetry: { fingerprint: string; requestId: string } | null = null;
 loadPatientsAndEvents(): void {
   // Events and patient search are served independently with their own permissions.
   // Do not preload a partial patient page or unnecessary medical records here.
@@ -157,10 +159,10 @@ getSessionProgress(ev: any): string {
   }
 
   onApiAuthenticated(): void { this.apiAuthenticated = true; this.loadPatientsAndEvents(); }
-  onApiLoggedOut(): void { this.apiAuthenticated = false; this.appointmentCreateEnabled = false; this.appointmentUpdateEnabled = false; this.appointmentCancelEnabled = false; this.sessionValidationEnabled = false; this.sessionCutoverEventId = 0; this.events = []; this.patients = []; this.filteredEvents = []; this.selectedPatient = null; this.patientSuggestions = []; this.showPatientSuggestions = false; this.showModal = false; }
+  onApiLoggedOut(): void { this.apiAuthenticated = false; this.appointmentCreateEnabled = false; this.appointmentUpdateEnabled = false; this.appointmentCancelEnabled = false; this.appointmentsCorrectEnabled = false; this.sessionValidationEnabled = false; this.sessionCutoverEventId = 0; this.events = []; this.patients = []; this.filteredEvents = []; this.selectedPatient = null; this.patientSuggestions = []; this.showPatientSuggestions = false; this.showModal = false; this.correctionRetry = null; }
 
   private loadMutationCapabilities(): void {
-    this.appointmentCreateEnabled = this.appointmentUpdateEnabled = this.appointmentCancelEnabled = this.sessionValidationEnabled = false;
+    this.appointmentCreateEnabled = this.appointmentUpdateEnabled = this.appointmentCancelEnabled = this.appointmentsCorrectEnabled = this.sessionValidationEnabled = false;
     this.sessionCutoverEventId = 0;
     this.service.getMutationCapabilities().subscribe({
       next: (response: any) => {
@@ -168,10 +170,11 @@ getSessionProgress(ev: any): string {
         this.appointmentCreateEnabled = caps.appointmentsCreate === true;
         this.appointmentUpdateEnabled = caps.appointmentsUpdate === true;
         this.appointmentCancelEnabled = caps.appointmentsCancel === true;
+        this.appointmentsCorrectEnabled = caps.appointmentsCorrect === true;
         this.sessionValidationEnabled = caps.sessionValidation === true;
         this.sessionCutoverEventId = this.sessionValidationEnabled ? Number(caps.sessionCutoverEventId) || 0 : 0;
       },
-      error: () => { this.appointmentCreateEnabled = this.appointmentUpdateEnabled = this.appointmentCancelEnabled = this.sessionValidationEnabled = false; }
+      error: () => { this.appointmentCreateEnabled = this.appointmentUpdateEnabled = this.appointmentCancelEnabled = this.appointmentsCorrectEnabled = this.sessionValidationEnabled = false; }
     });
   }
 
@@ -253,6 +256,7 @@ console.log('Sessions:', this.formData.seancesFaites, this.formData.seancesPrevu
   phone: e.patient_phone || this.extractPhone(text),
   seances_faites: e.seances_faites || 0,
   seances_prevues: e.seances_prevues || 0,
+  correction_version: e.correction_version === null || e.correction_version === undefined ? null : Number(e.correction_version),
   center: e.center || e.centre || this.extractCenter(text),
   date: this.extractDate(start),
   time: this.extractTime(start),
@@ -483,13 +487,13 @@ colorToStatus(color: string): string {
 }
 
   openEditModal(ev: any): void {
-    if (!this.appointmentUpdateEnabled) return;
+    if (!this.canEditAppointment(ev)) return;
     this.isEditMode = true;
     this.selectedPatient = null;
 this.patientSuggestions = [];
 this.showPatientSuggestions = false;
 const patientName = String(ev.patient || this.extractPatient(String(ev.text || ''))).trim();
-this.formData = { ...ev, text: patientName, center: ev.center || this.extractCenter(String(ev.text || '')), originalStatus: ev.status };
+this.formData = { ...ev, text: patientName, center: ev.center || this.extractCenter(String(ev.text || '')), originalStatus: ev.status, correctionReason: '' };
 this.originalAppointment = {
   patientId: Number(ev.patient_id) > 0 ? Number(ev.patient_id) : null,
   patientName,
@@ -497,9 +501,29 @@ this.originalAppointment = {
   date: String(ev.date || ''),
   time: String(ev.time || ''),
   duration: this.durationMinutes(ev.duration),
-  status: String(ev.status || 'Pending')
+  status: String(ev.status || 'Pending'),
+  correctionVersion: ev.correction_version === null || ev.correction_version === undefined ? null : Number(ev.correction_version)
 };
     this.showModal = true;
+  }
+
+  isEventHistoricalCorrection(ev: any): boolean {
+    return ['Completed', 'Cancelled'].includes(String(ev?.status || '')) || Number(ev?.correction_version) > 0;
+  }
+
+  canEditAppointment(ev: any): boolean {
+    return this.appointmentUpdateEnabled || (this.appointmentsCorrectEnabled && this.isEventHistoricalCorrection(ev));
+  }
+
+  get needsAppointmentCorrection(): boolean {
+    return !!this.isEditMode && !!this.originalAppointment
+      && (['Completed', 'Cancelled'].includes(this.originalAppointment.status)
+        || (this.originalAppointment.correctionVersion !== null && this.originalAppointment.correctionVersion > 0));
+  }
+
+  get canSaveAppointment(): boolean {
+    if (!this.isEditMode) return this.appointmentCreateEnabled;
+    return this.appointmentUpdateEnabled || (this.appointmentsCorrectEnabled && this.needsAppointmentCorrection);
   }
 
   closeModal(): void {
@@ -545,9 +569,39 @@ extractPhone(text: string): string {
     };
   }
 
+  private sqlDateTime(value: Date): string {
+    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')} ${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}:${String(value.getSeconds()).padStart(2, '0')}`;
+  }
+
+  private appointmentCorrectionPayload(): { id: number; patient_id: number; centre: string; start: string; end: string; status: 'Pending' | 'Confirmed' | 'Completed' | 'Cancelled'; reason: string; expected_version: number } | null {
+    const id = Number(this.formData.id);
+    const patientId = Number(this.selectedPatient?.P_id || this.formData.patient_id);
+    const expectedVersion = this.originalAppointment?.correctionVersion;
+    const center = String(this.formData.center || '');
+    const reason = String(this.formData.correctionReason || '').trim();
+    const status = String(this.formData.status || '') as 'Pending' | 'Confirmed' | 'Completed' | 'Cancelled';
+    if (!Number.isInteger(id) || id < 1 || !Number.isInteger(patientId) || patientId < 1
+      || !['Tunis', 'Sousse', 'Sfax'].includes(center)
+      || !['Pending', 'Confirmed', 'Completed', 'Cancelled'].includes(status)
+      || !Number.isInteger(expectedVersion) || Number(expectedVersion) < 0 || !reason) return null;
+
+    const start = new Date(`${this.formData.date}T${this.formData.time}:00`);
+    if (Number.isNaN(start.getTime())) return null;
+    const end = new Date(start.getTime() + this.durationMinutes(this.formData.duration) * 60000);
+    return { id, patient_id: patientId, centre: center, start: this.sqlDateTime(start), end: this.sqlDateTime(end), status, reason, expected_version: Number(expectedVersion) };
+  }
+
+  private correctionRequestId(payload: Record<string, unknown>): string {
+    const fingerprint = JSON.stringify(payload);
+    if (!this.correctionRetry || this.correctionRetry.fingerprint !== fingerprint) {
+      this.correctionRetry = { fingerprint, requestId: this.service.newAppointmentCorrectionRequestId() };
+    }
+    return this.correctionRetry.requestId;
+  }
+
   private correctionUnavailable(): void {
     this.popup.notify(
-      'Le backend actuel ne fournit pas de correction sécurisée pour un rendez-vous terminé, annulé ou déjà validé. Aucun changement n’a été envoyé.',
+      'La capacité de correction sécurisée des rendez-vous n’est pas disponible. Aucun changement n’a été envoyé.',
       'error',
       'Correction sécurisée requise'
     );
@@ -576,7 +630,7 @@ extractPhone(text: string): string {
 
   async saveAppointment(): Promise<void> {
     if (this.appointmentSaving) return;
-    const allowed = this.isEditMode ? this.appointmentUpdateEnabled : this.appointmentCreateEnabled;
+    const allowed = this.canSaveAppointment;
     if (!allowed) {
       this.popup.notify('Cette action sur le rendez-vous n’est pas autorisée.', 'error', 'Action indisponible');
       return;
@@ -618,17 +672,42 @@ extractPhone(text: string): string {
       return;
     }
 
-    const originalStatus = String(this.originalAppointment?.status || this.formData.originalStatus || 'Pending');
-    if (this.isEditMode && ['Completed', 'Cancelled'].includes(originalStatus)) {
-      if (changes.patient || changes.status) {
-        const confirmed = await this.popup.confirm(
-          'Cette modification peut affecter le lien patient et les compteurs historiques. Continuer vers la vérification sécurisée ?',
-          'Rendez-vous historique',
-          'Continuer'
-        );
-        if (!confirmed) return;
+    if (this.needsAppointmentCorrection) {
+      if (!this.appointmentsCorrectEnabled) {
+        this.correctionUnavailable();
+        return;
       }
-      this.correctionUnavailable();
+      const confirmed = await this.popup.confirm(
+        'Le backend va vérifier et régulariser le traitement et les compteurs liés à ce rendez-vous. Continuer ?',
+        'Confirmer la correction',
+        'Continuer'
+      );
+      if (!confirmed) return;
+      const correction = this.appointmentCorrectionPayload();
+      if (!correction) {
+        this.popup.notify('Sélectionnez le patient, vérifiez les champs et saisissez un motif de correction.', 'error', 'Correction incomplète');
+        return;
+      }
+      const requestId = this.correctionRequestId(correction);
+      this.appointmentSaving = true;
+      this.service.correctAppointment({ ...correction, request_id: requestId }).subscribe({
+        next: (result: any) => {
+          this.appointmentSaving = false;
+          if (Number(result?.success) !== 1 && result?.result !== 'OK') {
+            this.popup.notify(result?.message || 'Le backend a refusé la correction.', 'error', 'Correction refusée');
+            return;
+          }
+          this.correctionRetry = null;
+          this.closeModal();
+          this.popup.notify(result?.message || 'Le rendez-vous et les données liées ont été corrigés.', 'success', 'Correction enregistrée');
+          this.service.notifyPatientDataChanged();
+          this.loadEvents();
+        },
+        error: (error: any) => {
+          this.appointmentSaving = false;
+          this.popup.notify(error?.error?.message || `Correction impossible (HTTP ${error?.status || 'inconnu'}).`, 'error', 'Correction refusée');
+        }
+      });
       return;
     }
 

@@ -71,7 +71,7 @@
               <td>{{ev.duration}}</td>
               <td><span class="bf-badge" [ngClass]="getStatusClass(ev.status)">{{statusLabel(ev.status)}}</span></td>
               <td class="bf-actions">
-                <button type="button" class="finance-action-btn" title="Modifier" aria-label="Modifier le rendez-vous" (click)="openEditModal(ev)" [disabled]="!appointmentUpdateEnabled"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+                <button type="button" class="finance-action-btn" title="Modifier" aria-label="Modifier le rendez-vous" (click)="openEditModal(ev)" [disabled]="!canEditAppointment(ev)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
                 <button type="button" *ngIf="ev.status !== 'Completed' && ev.status !== 'Cancelled'" (click)="completeAppointment(ev)" [disabled]="!sessionValidationEnabled || ev.id <= sessionCutoverEventId" [title]="ev.id <= sessionCutoverEventId ? 'Ancien rendez-vous : validation manuelle requise' : 'Valider la séance'">Terminer</button>
                 <button type="button" title="Supprimer" aria-label="Supprimer le rendez-vous" class="danger" (click)="deleteAppointment(ev)" [disabled]="!appointmentCancelEnabled"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7"/></svg></button>
               </td>
@@ -159,7 +159,7 @@
   </span>
 </div>
               <span class="bf-badge" [ngClass]="getStatusClass(appt.status)">{{statusLabel(appt.status)}}</span>
-              <button type="button" class="btn-icon finance-action-btn" (click)="openEditModal(appt)" [disabled]="!appointmentUpdateEnabled" title="Modifier" aria-label="Modifier le rendez-vous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+              <button type="button" class="btn-icon finance-action-btn" (click)="openEditModal(appt)" [disabled]="!canEditAppointment(appt)" title="Modifier" aria-label="Modifier le rendez-vous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
               <button type="button" *ngIf="appt.status !== 'Completed' && appt.status !== 'Cancelled'" (click)="completeAppointment(appt)" [disabled]="!sessionValidationEnabled || appt.id <= sessionCutoverEventId" [title]="appt.id <= sessionCutoverEventId ? 'Ancien rendez-vous : validation manuelle requise' : 'Valider la séance'">Terminer</button>
               <button type="button" class="btn-icon danger" (click)="deleteAppointment(appt)" [disabled]="!appointmentCancelEnabled" title="Supprimer" aria-label="Supprimer le rendez-vous"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7"/></svg></button>
             </div>
@@ -181,9 +181,12 @@
     </div>
 
     <form class="bf-form-grid" (ngSubmit)="saveAppointment()">
-      <p class="full appointment-correction-warning" *ngIf="isEditMode && ['Completed','Cancelled'].includes(formData.originalStatus)">
-        Ce rendez-vous est déjà {{formData.originalStatus === 'Completed' ? 'terminé et potentiellement validé' : 'annulé'}}. Ses champs sont consultables et modifiables, mais le backend doit fournir une correction sécurisée avant d’enregistrer un changement.
+      <p class="full appointment-correction-warning" *ngIf="needsAppointmentCorrection && !appointmentsCorrectEnabled">
+        Ce rendez-vous a déjà été terminé, annulé ou corrigé. La capacité de correction sécurisée est indisponible ; aucun changement historique ne peut être enregistré.
       </p>
+      <label class="full correction-reason-field" *ngIf="needsAppointmentCorrection && appointmentsCorrectEnabled">Motif de correction
+        <input type="text" [(ngModel)]="formData.correctionReason" name="correctionReason" required maxlength="500" placeholder="Expliquez la correction apportée" />
+      </label>
       <label class="patient-search-wrap">Nom patient
   <input
     type="text"
@@ -246,7 +249,7 @@
 
       <div class="bf-modal-actions full">
         <button class="bf-btn" type="button" (click)="closeModal()">Annuler</button>
-        <button class="bf-btn bf-btn-primary" type="submit" [disabled]="appointmentSaving || (isEditMode ? !appointmentUpdateEnabled : !appointmentCreateEnabled)">{{appointmentSaving ? "Enregistrement..." : "Enregistrer"}}</button>
+        <button class="bf-btn bf-btn-primary" type="submit" [disabled]="appointmentSaving || !canSaveAppointment">{{appointmentSaving ? "Enregistrement..." : "Enregistrer"}}</button>
       </div>
     </form>
   </div>
