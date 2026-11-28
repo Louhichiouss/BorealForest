@@ -2,19 +2,6 @@
   <main class="report-page">
     <app-ohb-banner eyebrow="BOREALFOREST · PILOTAGE DES CENTRES" title="Rapports & Statistiques" description="Analyse des activités, patients, séances, finances et packs." image="assets/img/ohb3.png" icon="medical"></app-ohb-banner>
 
-    <section class="report-heading" aria-label="Rapports et statistiques">
-      <div class="report-heading-icon" aria-hidden="true">
-        <svg viewBox="0 0 48 48"><path d="M12 7h18l7 7v27H12z"/><path d="M29 7v8h8M18 31v-6m7 6V19m7 12v-9"/></svg>
-      </div>
-      <div class="report-heading-copy"><p class="eyebrow">ANALYSE COMPLÈTE</p><h1>Rapports &amp; Statistiques</h1><p>Suivez les indicateurs disponibles dans votre périmètre d’accès.</p></div>
-      <div class="report-heading-actions">
-        <button type="button" class="export-button" (click)="exportCsv()" [disabled]="!data" aria-label="Exporter le rapport au format CSV">CSV</button>
-        <button type="button" class="export-button" (click)="exportExcel()" [disabled]="!data" aria-label="Exporter le rapport au format Excel">Excel</button>
-        <button type="button" class="export-button" (click)="printPdf()" [disabled]="!data" aria-label="Exporter ou imprimer le rapport en PDF">PDF / Imprimer</button>
-        <button type="button" class="refresh-button" (click)="load()" [disabled]="loading" aria-label="Actualiser les rapports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 9a7 7 0 0 1 12-3l2 6M4 12l2 6a7 7 0 0 0 12-3"/></svg></button>
-      </div>
-    </section>
-
     <section class="report-toolbar" aria-label="Filtres du rapport">
       <label class="filter-control centre-control"><span>Centre</span><select [(ngModel)]="centre" (ngModelChange)="applyFilters()" aria-label="Filtrer par centre"><option value="">Tous les centres</option><option value="Tunis">Tunis</option><option value="Sousse">Sousse</option><option value="Sfax">Sfax</option></select></label>
       <div class="period-control"><span class="control-label">Période</span><div class="period-segment" role="group" aria-label="Période du rapport">
@@ -27,6 +14,7 @@
       <label class="filter-control report-type-control"><span>Type de rapport</span><select [ngModel]="tab" (ngModelChange)="selectTab($event)" aria-label="Choisir le type de rapport"><option *ngFor="let item of tabs" [value]="item.id">{{item.label}}</option></select></label>
       <ng-container *ngIf="period === 'custom'"><label class="filter-control date-control"><span>Du</span><input type="date" [(ngModel)]="from" aria-label="Date de début"></label><label class="filter-control date-control"><span>Au</span><input type="date" [(ngModel)]="to" aria-label="Date de fin"></label></ng-container>
       <button type="button" class="generate-button" (click)="applyFilters()" [disabled]="loading"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>{{loading ? 'Chargement…' : 'Générer le rapport'}}</button>
+      <div class="report-export-actions" aria-label="Exporter le rapport"><button type="button" class="export-button" (click)="exportCsv()" [disabled]="!data" aria-label="Exporter le rapport CSV">CSV</button><button type="button" class="export-button" (click)="exportExcel()" [disabled]="!data" aria-label="Exporter le rapport Excel">Excel</button><button type="button" class="export-button" (click)="printPdf()" [disabled]="!data" aria-label="Imprimer ou exporter le rapport en PDF">PDF / Imprimer</button><button type="button" class="refresh-button" (click)="load()" [disabled]="loading" aria-label="Actualiser"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 9a7 7 0 0 1 12-3l2 6M4 12l2 6a7 7 0 0 0 12-3"/></svg></button></div>
     </section>
     <div class="custom-period-toggle" *ngIf="period !== 'custom'"><button type="button" [class.active]="period==='custom'" (click)="period='custom';error='';">Période personnalisée <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg></button></div>
 
@@ -39,6 +27,7 @@
 
     <ng-container *ngIf="data">
       <header class="print-report-heading"><img src="assets/img/logo.png" alt="BorealForest"><div><h1>Rapports &amp; Statistiques</h1><p>{{tab}} · {{centerLabel}} · {{periodLabel}}</p></div></header>
+      <p class="api-missing-fields" *ngIf="missingApiFields.length"><strong>Champs absents de la réponse JSON :</strong> <code *ngFor="let field of missingApiFields">{{field}}</code></p>
       <section class="metric-grid professional-kpis" aria-label="Indicateurs clés"><article class="metric-card" *ngFor="let kpi of kpis; let i = index; trackBy: trackKpi" [style.--card-index]="i"><span class="metric-icon"><app-kpi-icon [name]="kpiIcon(kpi.label)"></app-kpi-icon></span><span class="metric-label">{{kpi.label}}</span><strong>{{kpi.value}}</strong><small>{{kpi.variation || kpi.note}}</small></article></section>
 
       <ng-container *ngIf="tab === 'overview'; else detailReport">

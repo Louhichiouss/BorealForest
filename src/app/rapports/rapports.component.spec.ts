@@ -405,6 +405,46 @@ describe('RapportsComponent', () => {
     expect(component.appointmentStatusNote({ available: true, count: 4, sum: null, by_centre: [], status_available: false })).toBe('Statuts indisponibles pour ce périmètre');
   });
 
+  it('reads V6.2 chart paths and preserves confirmed zero values as available data', () => {
+    const component = fixture.componentInstance;
+    httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php').flush({
+      success: 1, source: 'users', tab: 'overview', centre: 'Tous les centres',
+      period: { from: '2026-11-01', to: '2026-11-28' }, generated_at: new Date().toISOString(),
+      metrics: {
+        patients_total: { available: true, count: 0, by_centre: [] },
+        patients: { available: true, count: 0, by_centre: [] },
+        events: { available: true, count: 0, status_available: true, by_status: [{ label: 'Pending', total: 0 }] },
+        validated_sessions: { available: true, count: 0, by_centre: [] },
+        packs_current: { available: true, count: 0 },
+        centre_summary: [{ centre: 'Tunis', patients_total: 0, new_patients: 0, appointments: 0, validated_sessions: 0, packs_current: 0 }],
+        payment_totals: {
+          recettes: { available: true, active_amount: 0, active_count: 0, confirmed_amount: 0 },
+          depenses: { available: true, active_amount: 0, active_count: 0, confirmed_amount: 0 }
+        }
+      },
+      charts: {
+        pack_distribution: [{ label: '5 sessions', count: 0 }],
+        validated_sessions_by_centre: [{ centre: 'Tunis', sessions: 0 }],
+        patient_registrations_by_day: [{ date: '2026-11-28', count: 0 }],
+        finance_effective_by_day: [{ date: '2026-11-28', recettes: { active_amount: 0 }, depenses: { active_amount: 0 } }]
+      }
+    });
+    fixture.detectChanges();
+
+    expect(component.activePackMetric().count).toBe(0);
+    expect(component.packTypeRows[0].value).toBe(0);
+    expect(component.hasPackTypeSeries).toBeTrue();
+    expect(component.hasSessionsByCentre).toBeTrue();
+    expect(component.hasPatientGrowthSeries).toBeTrue();
+    expect(component.hasFinanceSeries).toBeTrue();
+    expect(component.financeSeries('recettes').values).toEqual([0]);
+    expect(component.distributionRows[0].value).toBe(0);
+    expect(component.reportCenterRows[0]).toEqual(jasmine.objectContaining({
+      patients: '0', newPatients: '0', appointments: '0', sessions: '0', packs: '0'
+    }));
+    expect(component.missingApiFields).toEqual([]);
+  });
+
   it('rejects oversized report responses before JSON parsing or chart rendering', () => {
     const request = httpTesting.expectOne(req => req.url === 'http://127.0.0.1:8080/borealforest-api/api/reports.php');
     const oversizedBody = JSON.stringify({ success: 1, source: 'users', metrics: {} }) + ' '.repeat(512 * 1024);

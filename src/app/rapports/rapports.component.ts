@@ -441,25 +441,107 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       confirmed_balance: (this.metric('financial_balance') as any)?.confirmed
     };
   }
+  private chartRows(value: any): any[] {
+    if (Array.isArray(value)) return value;
+    if (value?.available === false) return [];
+    if (Array.isArray(value?.data)) return value.data;
+    if (Array.isArray(value?.items)) return value.items;
+    if (Array.isArray(value?.rows)) return value.rows;
+    if (Array.isArray(value?.by_centre)) return value.by_centre;
+    if (Array.isArray(value?.by_center)) return value.by_center;
+    if (Array.isArray(value?.by_status)) return value.by_status;
+    if (Array.isArray(value?.by_type)) return value.by_type;
+    if (value && typeof value === 'object' && value.available !== true) {
+      return Object.entries(value).filter(([, row]) => typeof row === 'number' || (row && typeof row === 'object'))
+        .map(([label, row]) => typeof row === 'number' ? { label, count: row } : { label, ...(row as any) });
+    }
+    return [];
+  }
+  private centreSummaryRows(): any[] {
+    const value: any = this.data?.metrics?.['centre_summary'] ?? this.data?.charts?.['centre_summary'] ?? (this.data as any)?.centre_summary;
+    if (Array.isArray(value)) return value;
+    if (Array.isArray(value?.items)) return value.items;
+    if (Array.isArray(value?.data)) return value.data;
+    if (Array.isArray(value?.by_centre)) return value.by_centre;
+    if (Array.isArray(value?.by_center)) return value.by_center;
+    if (value && typeof value === 'object') {
+      return Object.entries(value).filter(([, row]) => !!row && typeof row === 'object')
+        .map(([centre, row]) => ({ centre, ...(row as any) }));
+    }
+    return [];
+  }
+  private summaryNumber(row: any, fields: string[]): number | null {
+    for (const field of fields) {
+      let value = row?.[field];
+      if (value && typeof value === 'object') value = value.count ?? value.total ?? value.value ?? value.row_count;
+      if (value === null || value === undefined || value === '') continue;
+      const number = Number(value);
+      if (Number.isFinite(number)) return number;
+    }
+    return null;
+  }
+  private centreSummaryMetric(fields: string[]): ReportMetric | null {
+    const source = this.centreSummaryRows();
+    const byCentre = source.map(row => ({
+      centre: String(row?.centre ?? row?.center ?? row?.name ?? ''),
+      row_count: this.summaryNumber(row, fields), amount: null
+    })).filter((row): row is { centre: string; row_count: number; amount: null } => !!row.centre && row.row_count !== null);
+    if (!byCentre.length) return null;
+    return { available: true, count: byCentre.reduce((sum, row) => sum + Number(row.row_count), 0), sum: null, by_centre: byCentre };
+  }
+  private metricOrCentreSummary(metricName: string, fields: string[]): ReportMetric | null {
+    const metric = this.metric(metricName);
+    if (metric?.available !== false && metric && metric.count !== null && metric.count !== undefined) return metric;
+    return this.centreSummaryMetric(fields) || metric;
+  }
+  get missingApiFields(): string[] {
+    const metrics: any = this.data?.metrics || {};
+    const charts: any = this.data?.charts || {};
+    const missing: string[] = [];
+    const hasCentreSummary = metrics.centre_summary !== undefined || charts.centre_summary !== undefined || (this.data as any)?.centre_summary !== undefined;
+    if (!hasCentreSummary) missing.push('metrics.centre_summary');
+    if (metrics.packs_current === undefined) missing.push('metrics.packs_current');
+    if (charts.pack_distribution === undefined) missing.push('charts.pack_distribution');
+    if (charts.validated_sessions_by_centre === undefined) missing.push('charts.validated_sessions_by_centre');
+    if (charts.patient_registrations_by_day === undefined && charts.patient_registrations_by_month === undefined) {
+      missing.push('charts.patient_registrations_by_day | charts.patient_registrations_by_month');
+    }
+    if (charts.finance_effective_by_day === undefined && charts.finance_by_month === undefined) {
+      missing.push('charts.finance_effective_by_day | charts.finance_by_month');
+    }
+    const events: any = metrics.events;
+    if ((!Array.isArray(events?.by_status) || events?.status_available === false)
+      && charts.appointments_by_status === undefined && charts.appointment_status_distribution === undefined) {
+      missing.push('metrics.events.by_status | charts.appointments_by_status');
+    }
+    return missing;
+  }
+  private packsCurrentMetric(): any {
+    const source: any = this.data?.metrics?.['packs_current'];
+    if (source === null || source === undefined) return { available: false, count: null, reason: 'metrics.packs_current absent de la réponse API.' };
+    if (typeof source === 'number' || typeof source === 'string') {
+      const count = Number(source);
+      return Number.isFinite(count) ? { available: true, count } : { available: false, count: null };
+    }
+    if (source.available === false) return { ...source, count: null };
+    const count = this.summaryNumber(source, ['count', 'total', 'current_count', 'active_count', 'packs_current', 'value']);
+    return count === null ? { ...source, available: false, count: null, reason: source.reason || 'metrics.packs_current ne contient pas de compteur exploitable.' }
+      : { ...source, available: true, count };
+  }
   activePackMetric(): any {
-    const metric: any = this.metric('packs');
-    if (!metric || metric.available === false || metric.status_available !== true || !Array.isArray(metric.by_status)) return {
-      available: false, count: null, reason: metric?.reason || 'Le stock actif actuel n’est pas fourni dans cette réponse.'
-    };
-    const active = metric.by_status.find((row: any) => /^(actif|active)$/i.test(String(row?.label || '').trim()));
-    if (!active || active.total === null || active.total === undefined || !Number.isFinite(Number(active.total))) return {
-      available: false, count: null, reason: 'Le statut des packs actifs est indisponible.'
-    };
-    return { available: true, count: Number(active.total) };
+    return this.packsCurrentMetric();
   }
   get appointmentStatusRows(): Array<{ label: string; total: number; color: string }> {
     const metric: any = this.metric('events');
-    if (!metric?.available || metric.status_available !== true || !Array.isArray(metric.by_status)) return [];
+    const chartStatuses: any = this.data?.charts?.['appointments_by_status'] ?? this.data?.charts?.['appointment_status_distribution'];
+    const rows = metric?.available !== false && metric?.status_available !== false && Array.isArray(metric?.by_status) ? metric.by_status : this.chartRows(chartStatuses);
+    if (!rows.length) return [];
     const colorByStatus: Record<string, string> = { pending: '#e9a52b', confirmed: '#3985e8', completed: '#10aaa7', cancelled: '#e45e6f' };
     const labels: Record<string, string> = { pending: 'En attente', confirmed: 'Confirmé', completed: 'Terminé', cancelled: 'Annulé' };
-    return metric.by_status.map((row: any) => {
-      const key = String(row.label || '').toLowerCase();
-      return { label: labels[key] || String(row.label), total: Number(row.total), color: colorByStatus[key] || '#8c9aa5' };
+    return rows.map((row: any) => {
+      const key = String(row.label ?? row.status ?? '').toLowerCase();
+      const total = row.total ?? row.count ?? row.value;
+      return { label: labels[key] || String(row.label ?? row.status ?? 'Autre'), total: Number(total), color: colorByStatus[key] || '#8c9aa5' };
     }).filter((row: any) => Number.isFinite(row.total));
   }
   private reportRows(value: any): Array<{ label:string; value:number; percent:number }> {
@@ -481,54 +563,76 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
   get hasPackTypeSeries(): boolean {
     const metrics: any = this.data?.metrics || {}; const charts: any = this.data?.charts || {};
-    const rows = charts.packs_by_type || charts.pack_types || metrics.pack_types?.by_type || metrics.pack_types;
-    return !!(rows?.available !== false && (Array.isArray(rows) || Array.isArray(rows?.data) || Array.isArray(rows?.by_type)));
+    const rows = charts.pack_distribution || charts.packs_by_type || charts.pack_types || metrics.pack_types?.by_type || metrics.pack_types;
+    return this.chartRows(rows).length > 0;
   }
   get packTypeRows(): Array<{ label:string; value:number; color:string }> {
     const metrics: any = this.data?.metrics || {}; const charts: any = this.data?.charts || {};
-    const raw = charts.packs_by_type || charts.pack_types || metrics.pack_types?.by_type || metrics.pack_types;
-    return this.reportRows(raw).map((row, index) => ({ ...row, color: ['#10aaa7','#3985e8','#8b5cf6','#eaa62c'][index % 4] }));
+    const raw = charts.pack_distribution || charts.packs_by_type || charts.pack_types || metrics.pack_types?.by_type || metrics.pack_types;
+    const normalized = this.chartRows(raw).map((row: any) => ({ ...row, label: row?.label ?? row?.pack_name ?? row?.type ?? row?.name, count: row?.count ?? row?.total_packs ?? row?.packs ?? row?.value }));
+    return this.reportRows(normalized).map((row, index) => ({ ...row, color: ['#10aaa7','#3985e8','#8b5cf6','#eaa62c'][index % 4] }));
   }
   private patientGrowthSeries(): { labels:string[]; values:Array<number|null> } {
     const charts: any = this.data?.charts || {};
-    const series = charts.patient_registrations_by_day || charts.patient_registrations_by_month || charts.patients_by_day || charts.patients_by_month;
-    if (series?.available !== true || !Array.isArray(series.data)) return { labels: [], values: [] };
+    const day = charts.patient_registrations_by_day;
+    const month = charts.patient_registrations_by_month;
+    const series = this.data?.report_metadata?.granularity === 'day' ? (day ?? month) : (month ?? day);
+    const rows = this.chartRows(series);
+    if (series?.available === false || !rows.length) return { labels: [], values: [] };
     return {
-      labels: series.data.map((row: any) => String(row.period || '')).filter(Boolean),
-      values: series.data.map((row: any) => {
-        const value = row.count ?? row.total ?? row.patients;
+      labels: rows.map((row: any) => String(row.period ?? row.date ?? row.month ?? '')).filter(Boolean),
+      values: rows.map((row: any) => {
+        const value = row.count ?? row.total ?? row.patients ?? row.new_patients ?? row.value;
         return value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value);
       })
     };
   }
   get hasPatientGrowthSeries(): boolean {
-    const charts: any = this.data?.charts || {};
-    return ['patient_registrations_by_day','patient_registrations_by_month','patients_by_day','patients_by_month']
-      .some(key => charts[key]?.available === true && Array.isArray(charts[key].data) && charts[key].data.length > 0);
+    return this.patientGrowthSeries().labels.length > 0;
   }
   get hasSessionsByCentre(): boolean {
-    const metric: any = this.metric('validated_sessions');
-    return !!metric?.available && Array.isArray(metric.by_centre) && metric.by_centre.length > 0;
+    return this.sessionCentreRows().length > 0;
+  }
+  private sessionCentreRows(): Array<{ centre: string; row_count: number }> {
+    const raw: any = this.data?.charts?.['validated_sessions_by_centre'];
+    const chartRows = this.chartRows(raw).map((row: any) => ({
+      centre: String(row?.centre ?? row?.center ?? row?.label ?? ''),
+      row_count: this.summaryNumber(row, ['count','sessions','validated_sessions','row_count','total','value'])
+    })).filter(row => !!row.centre && row.row_count !== null);
+    if (chartRows.length) return chartRows as Array<{ centre: string; row_count: number }>;
+    const metric = this.metricOrCentreSummary('validated_sessions', ['validated_sessions','sessions_validated','sessions','sessions_count']);
+    return metric?.available !== false && !!metric && Array.isArray(metric.by_centre)
+      ? metric.by_centre.filter(row => row.row_count !== null && row.row_count !== undefined).map(row => ({ centre: row.centre, row_count: Number(row.row_count) }))
+      : [];
   }
   get reportCenterRows(): Array<{ centre:string; patients:string; newPatients:string; appointments:string; sessions:string; packs:string; receipts:string; expenses:string; result:string }> {
     const centers = this.centres;
-    const patientMetric: any = this.metric('patients_total');
-    const newMetric: any = this.metric('patients');
-    const eventMetric: any = this.metric('events');
-    const sessionMetric: any = this.metric('validated_sessions');
+    const patientMetric: any = this.metricOrCentreSummary('patients_total', ['patients_total','total_patients','patient_count','patients']);
+    const newMetric: any = this.metricOrCentreSummary('patients', ['new_patients','patients_new','new_patient_count','patients_created']);
+    const eventMetric: any = this.metricOrCentreSummary('events', ['appointments','appointments_count','rendezvous','rdv_count']);
+    const sessionMetric: any = this.metricOrCentreSummary('validated_sessions', ['validated_sessions','sessions_validated','sessions','sessions_count']);
+    const summaryRows = this.centreSummaryRows();
     const finance: any[] = Array.isArray(this.data?.charts?.['finance_effective_by_centre']) ? this.data!.charts!['finance_effective_by_centre'] : [];
-    const findCount = (metric: any, centre: string): string => {
+    const findCount = (metric: any, centre: string, summary: any, fields: string[]): string => {
+      const summaryCount = this.summaryNumber(summary, fields);
+      if (summaryCount !== null) return this.formatNumber(summaryCount);
       if (!metric?.available || !Array.isArray(metric.by_centre)) return '—';
       const row = metric.by_centre.find((item: any) => item.centre === centre);
       return !row || row.row_count === null || row.row_count === undefined ? '—' : this.formatNumber(Number(row.row_count));
     };
     const rows = centers.map(centre => {
       const money = finance.find((row: any) => row?.centre === centre);
+      const summary = summaryRows.find((row: any) => String(row?.centre ?? row?.center ?? row?.name) === centre);
       const receipts = money?.recettes?.active_amount;
       const expenses = money?.depenses?.active_amount;
+      const packs = this.summaryNumber(summary, ['packs_current','active_packs','packs_active','pack_count','packs']);
       return {
-        centre, patients: findCount(patientMetric, centre), newPatients: findCount(newMetric, centre),
-        appointments: findCount(eventMetric, centre), sessions: findCount(sessionMetric, centre), packs: '—',
+        centre,
+        patients: findCount(patientMetric, centre, summary, ['patients_total','total_patients','patient_count','patients']),
+        newPatients: findCount(newMetric, centre, summary, ['new_patients','patients_new','new_patient_count','patients_created']),
+        appointments: findCount(eventMetric, centre, summary, ['appointments','appointments_count','rendezvous','rdv_count']),
+        sessions: findCount(sessionMetric, centre, summary, ['validated_sessions','sessions_validated','sessions','sessions_count']),
+        packs: packs === null ? '—' : this.formatNumber(packs),
         receipts: receipts === null || receipts === undefined ? '—' : this.formatMoney(Number(receipts)),
         expenses: expenses === null || expenses === undefined ? '—' : this.formatMoney(Number(expenses)),
         result: receipts === null || receipts === undefined || expenses === null || expenses === undefined ? '—' : this.formatMoney(Number(receipts) - Number(expenses))
@@ -553,21 +657,31 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   financeSeries(kind: 'recettes' | 'depenses'): { labels: string[]; values: Array<number | null>; source: 'effective-day' | 'day' | 'month' | null } {
     const charts: any = this.data?.charts || {};
     const daily = charts.finance_effective_by_day;
-    if (Array.isArray(daily)) {
-      const values = daily.map((row: any) => {
-        const value = row?.[kind]?.active_amount;
+    const dailyRows = this.chartRows(daily);
+    if (daily?.available !== false && dailyRows.length) {
+      const values = dailyRows.map((row: any) => {
+        const value = row?.[kind]?.active_amount ?? row?.[kind]?.amount ?? row?.[kind];
         return value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value);
       });
-      return { labels: daily.map((row: any) => String(row?.period || '')).filter(Boolean), values, source: 'effective-day' };
+      return { labels: dailyRows.map((row: any) => String(row?.period ?? row?.date ?? '')).filter(Boolean), values, source: 'effective-day' };
     }
     const preferDay = this.data?.report_metadata?.granularity === 'day';
     const chart = preferDay ? (charts.finance_by_day || charts.finance_by_month) : (charts.finance_by_month || charts.finance_by_day);
-    const key = kind === 'recettes' ? 'recette' : 'depense';
-    const series = chart?.[key];
-    if (!series?.available || !Array.isArray(series.data)) return { labels: [], values: [], source: null };
+    const keys = kind === 'recettes' ? ['recette','recettes','revenue','revenues'] : ['depense','depenses','expense','expenses'];
+    let series: any = keys.map(key => chart?.[key]).find(value => value !== undefined);
+    let rows = this.chartRows(series);
+    if (!rows.length && chart && (Array.isArray(chart) || Array.isArray(chart.data))) {
+      series = chart;
+      rows = this.chartRows(chart).filter((row: any) => row?.[kind] !== undefined || row?.[keys[0]] !== undefined);
+    }
+    if (!rows.length || series?.available === false) return { labels: [], values: [], source: null };
     return {
-      labels: series.data.map((row: any) => String(row?.period || '')).filter(Boolean),
-      values: series.data.map((row: any) => row?.amount === null || row?.amount === undefined || !Number.isFinite(Number(row.amount)) ? null : Number(row.amount)),
+      labels: rows.map((row: any) => String(row?.period ?? row?.month ?? row?.date ?? '')).filter(Boolean),
+      values: rows.map((row: any) => {
+        const raw = row?.amount ?? row?.[kind] ?? row?.[keys[0]] ?? row?.value;
+        const value = raw && typeof raw === 'object' ? raw.amount ?? raw.active_amount ?? raw.confirmed_amount : raw;
+        return value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value);
+      }),
       source: chart === charts.finance_by_day ? 'day' : 'month'
     };
   }
@@ -649,9 +763,9 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     const totals = this.paymentTotals() || {};
     if (this.tab === 'overview') {
       const patients = this.metric('patients_total');
-      const newPatients = this.metric('patients');
-      const appointments = this.metric('events');
-      const sessions = this.metric('validated_sessions');
+      const newPatients = this.metricOrCentreSummary('patients', ['new_patients','patients_new','new_patient_count','patients_created']);
+      const appointments = this.metricOrCentreSummary('events', ['appointments','appointments_count','rendezvous','rdv_count']);
+      const sessions = this.metricOrCentreSummary('validated_sessions', ['validated_sessions','sessions_validated','sessions','sessions_count']);
       const packs = this.activePackMetric();
       const receipts = totals.recettes;
       const expenses = totals.depenses;
@@ -744,17 +858,19 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     }
     if (this.tab === 'recettes' || this.tab === 'depenses') {
       const kind = this.tab === 'recettes' ? 'recettes' : 'depenses';
-      const effectiveByCentre: any[] = (this.data?.charts?.['finance_effective_by_centre'] as any[]) || [];
+      const effectiveByCentre: any[] = this.chartRows(this.data?.charts?.['finance_effective_by_centre']);
       return effectiveByCentre.map((row, index) => {
         const amount = row?.[kind]?.active_amount;
         const label = String(row?.centre || 'Autre');
         return { label, value: amount == null ? Number.NaN : Number(amount), color: this.centerColors[label] || ['#6679bb','#30a37c','#d46a79'][index % 3] };
       }).filter(row => Number.isFinite(row.value));
     }
-    const metric: any = this.tab === 'overview' || this.tab === 'patients' ? this.metric('patients_total')
+    if (this.tab === 'packs') return this.packTypeRows;
+    const patientsMetric: any = this.metric('patients_total');
+    const metric: any = this.tab === 'overview' || this.tab === 'patients' ? (patientsMetric?.by_centre?.length ? patientsMetric : this.centreSummaryMetric(['patients_total','total_patients','patient_count','patients']))
       : this.tab === 'billing' ? this.metric('factures')
-      : this.tab === 'packs' ? this.metric('packs') : null;
-    const rows = this.tab === 'billing' || this.tab === 'packs' ? (metric?.by_status || []) : (metric?.by_centre || []);
+      : null;
+    const rows = this.tab === 'billing' ? (metric?.by_status || []) : (metric?.by_centre || []);
     return rows.map((row: any, index: number) => {
       const label = String(row.centre || row.label || 'Autre');
       const value = Number(row.amount ?? row.row_count ?? row.total);
@@ -780,8 +896,9 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     }
     if (this.tab === 'overview' || this.tab === 'sessions') {
       if (this.tab === 'overview' && charts.appointments_by_day?.available && Array.isArray(charts.appointments_by_day.data)) return charts.appointments_by_day.data.length > 0;
+      if (this.tab === 'sessions' && this.sessionCentreRows().length) return true;
       const series = this.tab === 'sessions' ? (charts.validated_sessions_by_day || charts.validated_sessions_by_month) : (charts.sessions_by_day || charts.sessions_by_month);
-      return !!(series?.available && series.data?.length);
+      return this.chartRows(series).length > 0 && series?.available !== false;
     }
     if (this.tab === 'patients') return !!this.metric('patients_total')?.by_centre?.length;
     if (this.tab === 'billing') return !!this.metric('factures')?.by_centre?.length;
@@ -793,6 +910,7 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       return `${this.tab === 'recettes' ? 'Recettes' : 'Dépenses'} par ${unit}`;
     }
     if (this.tab === 'overview') return `Rendez-vous par ${this.data?.charts?.['appointments_by_day']?.available ? 'jour' : 'mois'}`;
+    if (this.tab === 'sessions' && this.sessionCentreRows().length) return 'Séances validées par centre';
     if (this.tab === 'sessions') return `Séances validées par ${this.data?.report_metadata?.granularity || 'mois'}`;
     const titles: Record<string,string> = { overview: 'Rendez-vous au fil du temps', patients: 'Patients par centre', sessions: 'Séances validées au fil du temps', billing: 'Factures par centre', recettes: 'Recettes au fil du temps', depenses: 'Dépenses au fil du temps', packs: 'Statut des packs documentés', transfers: 'Virements confirmés par type', rfid: 'Activité RFID' };
     return titles[this.tab] || 'Indicateurs sélectionnés';
@@ -891,15 +1009,19 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       const noun = this.tab === 'recettes' ? 'Recettes' : 'Dépenses';
       const qualifier = series.source === 'month' ? 'historiques / confirmées' : 'actives';
       this.mainChart = makeLine(main, series.labels, [{ label: `${noun} ${qualifier} (DT)`, data: series.values, color: this.tab === 'recettes' ? '#10a7a2' : '#e59a38' }]);
+    } else if (main && this.tab === 'sessions' && this.sessionCentreRows().length) {
+      const rows = this.sessionCentreRows();
+      this.mainChart = new Chart(main, { type: 'bar', data: { labels: rows.map(row => row.centre), datasets: [{ label: 'Séances validées', data: rows.map(row => row.row_count), backgroundColor: rows.map(row => this.centerColors[row.centre] || '#10aaa7'), borderRadius: 8, borderSkipped: false }] }, options: { responsive: true, maintainAspectRatio: false, animation, plugins: { legend: { display: false }, tooltip: { enabled: true } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#edf2f5' } } } } } as any);
     } else if (main && (this.tab === 'overview' || this.tab === 'sessions')) {
       const series = this.tab === 'overview' && charts.appointments_by_day?.available
         ? charts.appointments_by_day
         : this.tab === 'sessions'
           ? (this.data.report_metadata?.granularity === 'day' ? charts.validated_sessions_by_day || charts.validated_sessions_by_month : charts.validated_sessions_by_month)
           : (this.data.report_metadata?.granularity === 'day' ? charts.sessions_by_day || charts.sessions_by_month : charts.sessions_by_month);
-      if (series?.available && Array.isArray(series.data)) {
+      const seriesRows = this.chartRows(series);
+      if (series?.available !== false && seriesRows.length) {
         const field = this.tab === 'sessions' ? 'sessions' : 'appointments';
-        this.mainChart = makeLine(main, series.data.map((row: any) => String(row.period)), [{ label: this.tab === 'sessions' ? 'Séances OHB validées' : 'Rendez-vous', data: series.data.map((row: any) => Number(row[field])), color: '#11a7a0' }]);
+        this.mainChart = makeLine(main, seriesRows.map((row: any) => String(row.period ?? row.date ?? row.month)), [{ label: this.tab === 'sessions' ? 'Séances OHB validées' : 'Rendez-vous', data: seriesRows.map((row: any) => { const value = row[field] ?? row.count ?? row.total ?? row.value; return value === null || value === undefined ? null : Number(value); }), color: '#11a7a0' }]);
       }
     } else if (main && (this.tab === 'patients' || this.tab === 'billing')) {
       const metric = this.tab === 'patients' ? this.metric('patients_total') : this.metric('factures');
@@ -935,10 +1057,9 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       ]);
 
       const sessionCanvas = this.sessionsCentreChartCanvas?.nativeElement;
-      const sessionMetric: any = this.metric('validated_sessions');
-      const sessionRows = sessionMetric?.available && Array.isArray(sessionMetric.by_centre) ? sessionMetric.by_centre.filter((row: any) => row?.row_count !== null && row?.row_count !== undefined) : [];
+      const sessionRows = this.sessionCentreRows();
       if (sessionCanvas && sessionRows.length) this.overviewCharts.push(new Chart(sessionCanvas, {
-        type: 'bar', data: { labels: sessionRows.map((row: any) => String(row.centre)), datasets: [{ label: 'Séances validées', data: sessionRows.map((row: any) => Number(row.row_count)), backgroundColor: sessionRows.map((row: any) => this.centerColors[String(row.centre)] || '#10aaa7'), borderRadius: 7, borderSkipped: false }] },
+        type: 'bar', data: { labels: sessionRows.map(row => row.centre), datasets: [{ label: 'Séances validées', data: sessionRows.map(row => row.row_count), backgroundColor: sessionRows.map(row => this.centerColors[row.centre] || '#10aaa7'), borderRadius: 7, borderSkipped: false }] },
         options: { responsive: true, maintainAspectRatio: false, animation, plugins: { legend: { display: false }, tooltip: { enabled: true } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#edf2f5' } } } }
       } as any));
 
