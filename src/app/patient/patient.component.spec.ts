@@ -41,14 +41,14 @@ describe('PatientComponent', () => {
     fixture.detectChanges();
 
     const choose = (mode: 'none' | 'single' | 'pack') => {
-      const radio: HTMLInputElement = fixture.nativeElement.querySelector(`.treatment-choice input[value="${mode}"]`);
-      expect(radio).withContext(`radio ${mode} should be rendered`).not.toBeNull();
-      expect(radio.disabled).withContext(`radio ${mode} should stay interactive`).toBeFalse();
-      const card: HTMLLabelElement = radio.closest('label')!;
-      card.click();
+      const option: HTMLButtonElement | null = Array.from(fixture.nativeElement.querySelectorAll('.treatment-choice button'))
+        .find((candidate: any) => candidate.textContent.trim().toLocaleLowerCase('fr').includes(mode === 'none' ? 'sans traitement' : mode === 'single' ? 'unit' : 'pack')) as HTMLButtonElement | undefined || null;
+      expect(option).withContext(`option ${mode} should be rendered`).not.toBeNull();
+      expect(option!.disabled).withContext(`option ${mode} should stay interactive`).toBeFalse();
+      option!.click();
       fixture.detectChanges();
-      expect(card.classList.contains('selected')).toBeTrue();
-      expect(radio.checked).toBeTrue();
+      expect(option!.classList.contains('selected')).toBeTrue();
+      expect(option!.getAttribute('aria-pressed')).toBe('true');
     };
 
     choose('single');
@@ -65,6 +65,11 @@ describe('PatientComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Date de fin');
     expect(fixture.nativeElement.textContent).toContain('Carte RFID (facultative)');
 
+    component.patientForm.patchValue({ treatment_sessions: 12, treatment_done: 3, treatment_price: '10', treatment_amount_paid: '50' });
+    fixture.detectChanges();
+    expect(component.treatmentRemaining).toBe(9);
+    expect(component.treatmentPriceTotal).toBe(120);
+
     choose('pack');
     expect(component.patientForm.get('treatment_mode')?.value).toBe('pack');
     expect(fixture.nativeElement.textContent).toContain('Nom du pack');
@@ -79,10 +84,83 @@ describe('PatientComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Date de fin');
     expect(fixture.nativeElement.textContent).toContain('Carte RFID (facultative)');
     expect(fixture.nativeElement.querySelector('.patient-form-footer button[type="submit"]')?.disabled).toBeTrue();
+    component.patientForm.patchValue({ treatment_sessions: 8, treatment_done: 2, treatment_price: '240', treatment_amount_paid: '100' });
+    fixture.detectChanges();
+    expect(component.treatmentRemaining).toBe(6);
+    expect(component.treatmentPriceTotal).toBe(240);
 
     choose('none');
     expect(component.patientForm.get('treatment_mode')?.value).toBe('none');
     expect(fixture.nativeElement.textContent).not.toContain('Nom du pack');
+    choose('single');
+    expect(component.patientForm.get('treatment_sessions')?.value).toBe(12);
+    expect(component.patientForm.get('treatment_price')?.value).toBe('10');
+    choose('none');
+    choose('pack');
+    expect(component.patientForm.get('treatment_sessions')?.value).toBe(8);
+    expect(component.patientForm.get('treatment_price')?.value).toBe('240');
+    choose('none');
+  });
+
+  it('keeps the detail modal close button available and removes its edit action', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.showDetailsModal = true;
+    component.selectedPatient = { P_id: 1, P_nom: 'Test', P_prenom: 'Patient', P_region: 'Tunis' } as any;
+    fixture.detectChanges();
+
+    const modal: HTMLElement = fixture.nativeElement.querySelector('.patient-details-modal');
+    expect(modal.querySelector('.patient-detail-header-actions button:not(.assign-pack-button):not(.close-detail)')).toBeNull();
+    expect(modal.querySelector('.assign-pack-button')?.textContent).toContain('Attribuer un pack');
+    expect(getComputedStyle(modal.querySelector('.patient-details-header') as HTMLElement).position).toBe('sticky');
+    const close = modal.querySelector<HTMLButtonElement>('.close-detail');
+    expect(close?.querySelector('svg')).not.toBeNull();
+    close?.click();
+    fixture.detectChanges();
+    expect(component.showDetailsModal).toBeFalse();
+  });
+
+  it('restores the loaded pack values and payment when an edit changes back to its original type', () => {
+    component.showFormModal = true;
+    component.isEditMode = true;
+    (component as any).patchTreatmentFromPack({
+      pack_id: 17, treatment_type: 'pack', pack_name: 'OHB 14',
+      sessions_total: 14, sessions_completed: 6, pack_price: 1400,
+      amount_paid: 900, started_on: '2026-01-10', valid_until: '2026-12-31'
+    });
+    fixture.detectChanges();
+
+    const option = (mode: string) => Array.from(fixture.nativeElement.querySelectorAll('.treatment-choice button'))
+      .find((candidate: any) => candidate.textContent.trim().toLocaleLowerCase('fr').includes(mode === 'single' ? 'unit' : mode)) as HTMLButtonElement;
+    option('single').click();
+    fixture.detectChanges();
+    component.patientForm.patchValue({ treatment_sessions: 8, treatment_price: '100', treatment_amount_paid: '50' });
+    option('pack').click();
+    fixture.detectChanges();
+
+    expect(component.treatmentType).toBe('pack');
+    expect(component.patientForm.get('treatment_sessions')?.value).toBe(14);
+    expect(component.patientForm.get('treatment_done')?.value).toBe(6);
+    expect(Number(component.patientForm.get('treatment_price')?.value)).toBe(1400);
+    expect(Number(component.patientForm.get('treatment_amount_paid')?.value)).toBe(900);
+  });
+
+  it('refuses an unsupported treatment type change before sending patient updates', () => {
+    component.apiAuthenticated = true;
+    component.patientUpdateEnabled = true;
+    component.isEditMode = true;
+    component.selectedPatient = { P_id: 42, pack_id: 17, treatment_type: 'pack' };
+    (component as any).originalTreatmentType = 'pack';
+    component.treatmentType = 'single';
+    (component.patientForm as any).patchValue({
+      P_id: 42, P_nom: 'Test', P_prenom: 'Patient', P_tel: '20123456',
+      P_email: 'test@example.test', P_region: 'Tunis', P_sexe: 'Autre',
+      treatment_mode: 'single', treatment_type: 'single'
+    });
+
+    component.savePatient();
+
+    expect(component.saveError).toContain('ne permet pas encore de changer le type');
   });
 
   it('blocks a historical counter correction when completed exceeds assigned', () => {

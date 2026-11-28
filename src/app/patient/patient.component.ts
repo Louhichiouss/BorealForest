@@ -17,6 +17,9 @@ import { Subscription } from 'rxjs';
 })
 export class PatientComponent implements OnInit, OnDestroy {
   treatmentType: 'none' | 'single' | 'pack' = 'none';
+  private originalTreatmentType: 'none' | 'single' | 'pack' = 'none';
+  private treatmentTypeTouched = false;
+  private treatmentDrafts: Partial<Record<'none' | 'single' | 'pack', Record<string, unknown>>> = {};
   patients: Patient[] = [];
   filteredPatients: Patient[] = [];
   totalPatients = 0;
@@ -141,6 +144,7 @@ photo = '';
 
   ngOnInit(): void {
     this.initialPackChangesSubscription = this.patientForm.valueChanges.subscribe(() => {
+      if (this.showFormModal) this.treatmentDrafts[this.treatmentType] = this.currentTreatmentDraft();
       if (!this.savingPatient) {
         this.initialPackRequestId = null;
         this.initialPackRetryLocked = false;
@@ -242,8 +246,33 @@ photo = '';
   selectTreatmentType(mode: 'none' | 'single' | 'pack'): void {
     // Selection and field visibility are local UI state. Saving remains gated
     // separately by the patient and pack mutation capabilities.
+    if (this.initialPackRetryLocked) {
+      this.treatmentType = mode;
+      return;
+    }
+    this.treatmentDrafts[this.treatmentType] = this.currentTreatmentDraft();
+    const targetDraft = this.treatmentDrafts[mode];
     this.treatmentType = mode;
-    this.patientForm.patchValue({ treatment_mode: mode, treatment_type: mode === 'single' ? 'single' : 'pack' }, { emitEvent: true });
+    this.treatmentTypeTouched = true;
+    this.patientForm.patchValue({
+      ...(targetDraft || {}),
+      treatment_mode: mode,
+      treatment_type: mode
+    }, { emitEvent: true });
+  }
+  private currentTreatmentDraft(): Record<string, unknown> {
+    const value = this.patientForm.getRawValue();
+    return {
+      treatment_name: value.treatment_name,
+      treatment_sessions: value.treatment_sessions,
+      treatment_done: value.treatment_done,
+      treatment_price: value.treatment_price,
+      treatment_amount_paid: value.treatment_amount_paid,
+      treatment_started_on: value.treatment_started_on,
+      treatment_first_session: value.treatment_first_session,
+      treatment_valid_until: value.treatment_valid_until,
+      treatment_card_uid: value.treatment_card_uid
+    };
   }
   get treatmentRemaining(): number { return Math.max(0, Number(this.patientForm.get('treatment_sessions')?.value || 0) - Number(this.patientForm.get('treatment_done')?.value || 0)); }
   get treatmentBalance(): string { const rawPrice=this.patientForm.get('treatment_price')?.value; const rawPaid=this.patientForm.get('treatment_amount_paid')?.value; if(rawPrice===''||rawPrice===null||rawPrice===undefined||rawPaid===''||rawPaid===null||rawPaid===undefined)return 'Indisponible'; const paid=Number(rawPaid); return Number.isFinite(paid)?this.formatDinar(Math.max(0,this.treatmentPriceTotal-paid)):'Indisponible'; }
@@ -404,6 +433,9 @@ photo = '';
   openAddModal(): void {
     if (!this.patientCreateEnabled || !this.canWritePatients) return;
     this.isEditMode = false;
+    this.originalTreatmentType = 'none';
+    this.treatmentTypeTouched = false;
+    this.treatmentDrafts = {};
     this.selectedPatient = null;
     this.patientPrescriber = null;
     this.prescriptionEntries = [{doctor_name:'',doctor_specialty:'',doctor_phone:'',doctor_establishment:'',prescription_date:'',notes:'',pendingFiles:[]}];
@@ -424,7 +456,7 @@ photo = '';
       P_nbs: 0,
       P_n: 0,
     });
-    this.patientForm.patchValue({ treatment_mode:'none', treatment_type:'pack', treatment_sessions:1, treatment_done:0, treatment_price:'', treatment_amount_paid:'0', treatment_started_on:this.localDateInput(), treatment_first_session:'', treatment_valid_until:'', treatment_card_uid:'', physician_name:'', physician_specialty:'', physician_phone:'', physician_prescribed_on:'', physician_facility:'' }, {emitEvent:false});
+    this.patientForm.patchValue({ treatment_mode:'none', treatment_type:'none', treatment_sessions:1, treatment_done:0, treatment_price:'', treatment_amount_paid:'0', treatment_started_on:this.localDateInput(), treatment_first_session:'', treatment_valid_until:'', treatment_card_uid:'', physician_name:'', physician_specialty:'', physician_phone:'', physician_prescribed_on:'', physician_facility:'' }, {emitEvent:false});
     this.treatmentType = 'none';
     this.initialPackRequestId = null;
     this.initialPackRetryLocked = false;
@@ -437,6 +469,13 @@ photo = '';
     if (!this.patientUpdateEnabled || !this.canWritePatients) return;
     this.isEditMode = true;
     this.selectedPatient = patient;
+    this.originalTreatmentType = patient?.pack_id
+      ? (patient?.treatment_type === 'single' ? 'single' : 'pack')
+      : 'none';
+    this.treatmentTypeTouched = false;
+    this.treatmentDrafts = {};
+    this.initialPackRequestId = null;
+    this.initialPackRetryLocked = false;
 
     this.patientForm.patchValue({
       P_id: patient.P_id,
@@ -458,8 +497,8 @@ photo = '';
       pack_started_on: patient.started_on || '', pack_valid_until: patient.valid_until || '',
       pack_base_sessions_total: patient.sessions_added ?? null, pack_base_sessions_completed: patient.done_sessions ?? null,
     });
-    this.patientForm.patchValue({ treatment_mode:'none', treatment_type:'pack', treatment_sessions:1, treatment_done:0, treatment_price:'', treatment_amount_paid:'0', treatment_started_on:'', treatment_first_session:'', treatment_valid_until:'', treatment_card_uid:'', physician_name:'', physician_specialty:'', physician_phone:'', physician_prescribed_on:'', physician_facility:'' }, {emitEvent:false});
-    this.treatmentType = 'none';
+    this.patientForm.patchValue({ treatment_mode:this.originalTreatmentType, treatment_type:this.originalTreatmentType, treatment_sessions:1, treatment_done:0, treatment_price:'', treatment_amount_paid:'0', treatment_started_on:'', treatment_first_session:'', treatment_valid_until:'', treatment_card_uid:'', physician_name:'', physician_specialty:'', physician_phone:'', physician_prescribed_on:'', physician_facility:'' }, {emitEvent:false});
+    this.treatmentType = this.originalTreatmentType;
     if (this.canManageMedicalData) {
       this.patientForm.get('P_c')?.enable();
       this.patientForm.get('P_notes')?.enable();
@@ -477,8 +516,14 @@ photo = '';
         if (!this.showFormModal || !this.isEditMode || Number(this.patientForm.get('P_id')?.value) !== Number(patient.P_id)) return;
         const pack = (result?.data || []).find((row: any) => Number(row.patient_id) === Number(patient.P_id) && row.metadata_available === true && row.status !== 'Historique');
         if (pack) { this.patchTreatmentFromPack(pack); this.patientForm.get('pack_base_sessions_total')?.setValue(Number(pack.sessions_total ?? pack.sessions_added ?? 0),{emitEvent:false}); this.patientForm.get('pack_base_sessions_completed')?.setValue(Number(pack.sessions_completed ?? pack.done_sessions ?? 0),{emitEvent:false}); }
-        else { this.patientForm.patchValue({treatment_mode:'none',pack_id:null},{emitEvent:false}); this.treatmentType = 'none'; }
-      }, error: () => { this.treatmentLoading = false; }
+        else {
+          if (!this.treatmentTypeTouched && !this.patientForm.get('pack_id')?.value) this.treatmentType = this.originalTreatmentType = 'none';
+          this.patientForm.patchValue({treatment_mode:this.treatmentType,treatment_type:this.treatmentType},{emitEvent:false});
+        }
+      }, error: () => {
+        this.treatmentLoading = false;
+        if (!this.treatmentTypeTouched) this.treatmentType = this.originalTreatmentType;
+      }
     });
     this.patientPrescriber=null;
     if(this.canAccessPatientMedicalRecords)this.loadMedicalRecordLists(Number(patient.P_id));
@@ -582,8 +627,10 @@ photo = '';
   private patchTreatmentFromPack(pack: any): void {
     this.selectedPatient = { ...this.selectedPatient, ...pack };
     const type = pack.treatment_type === 'single' ? 'single' : 'pack';
-    this.treatmentType = type;
-    this.patientForm.patchValue({ treatment_mode:type, treatment_type:type, treatment_name:pack.pack_name || '', treatment_sessions:Number(pack.sessions_total ?? pack.sessions_added ?? 1), treatment_done:Number(pack.sessions_completed ?? pack.done_sessions ?? 0), treatment_price:type==='single' && Number(pack.sessions_total)>0 ? Number(pack.pack_price || 0)/Number(pack.sessions_total) : (pack.pack_price ?? ''), treatment_amount_paid:pack.amount_paid ?? '0', treatment_started_on:pack.started_on || '', treatment_first_session:pack.first_session_planned_at ? String(pack.first_session_planned_at).replace(' ','T').slice(0,16) : '', treatment_valid_until:pack.valid_until || '', treatment_card_uid:pack.card_uid || '', pack_id:pack.pack_id, pack_base_sessions_total:Number(pack.sessions_total ?? pack.sessions_added ?? 0), pack_base_sessions_completed:Number(pack.sessions_completed ?? pack.done_sessions ?? 0) },{emitEvent:false});
+    this.originalTreatmentType = type;
+    if (!this.treatmentTypeTouched) this.treatmentType = type;
+    this.patientForm.patchValue({ treatment_mode:this.treatmentType, treatment_type:this.treatmentType, treatment_name:pack.pack_name || '', treatment_sessions:Number(pack.sessions_total ?? pack.sessions_added ?? 1), treatment_done:Number(pack.sessions_completed ?? pack.done_sessions ?? 0), treatment_price:type==='single' && Number(pack.sessions_total)>0 ? Number(pack.pack_price || 0)/Number(pack.sessions_total) : (pack.pack_price ?? ''), treatment_amount_paid:pack.amount_paid ?? '0', treatment_started_on:pack.started_on || '', treatment_first_session:pack.first_session_planned_at ? String(pack.first_session_planned_at).replace(' ','T').slice(0,16) : '', treatment_valid_until:pack.valid_until || '', treatment_card_uid:pack.card_uid || '', pack_id:pack.pack_id, pack_base_sessions_total:Number(pack.sessions_total ?? pack.sessions_added ?? 0), pack_base_sessions_completed:Number(pack.sessions_completed ?? pack.done_sessions ?? 0) },{emitEvent:false});
+    this.treatmentDrafts[type] = this.currentTreatmentDraft();
   }
 
   closeFormModal(): void {
@@ -784,6 +831,10 @@ photo = '';
     }
 
     const formValue: any = this.patientForm.getRawValue();
+    if (this.isEditMode && this.treatmentMode !== this.originalTreatmentType) {
+      this.saveError = 'Le serveur ne permet pas encore de changer le type du traitement existant. Revenez au type initial pour conserver le pack, ses paiements et ses validations.';
+      return;
+    }
     const payload: any = { ...formValue };
     payload.P_c = this.isOtherPathology ? String(formValue.P_c_other || '').trim() : formValue.pathologyChoice === this.legacyPathologyChoice ? String(this.selectedPatient?.P_c || '') : String(formValue.pathologyChoice || '');
     if (this.isOtherPathology && !payload.P_c) { this.saveError = 'Précisez la pathologie ou le motif.'; this.patientForm.get('P_c_other')?.markAsTouched(); return; }

@@ -110,13 +110,14 @@
           <label class="full" *ngIf="canManageMedicalData">Notes<textarea formControlName="P_notes" rows="3"></textarea></label>
         </fieldset>
 
-        <fieldset class="patient-form-fields patient-form-section-block treatment-section" [disabled]="savingPatient || initialPackRetryLocked">
-          <legend>Traitement</legend><h3 class="patient-section-heading">Traitement</h3>
-          <div class="full treatment-choice" role="radiogroup" aria-label="Type de traitement">
-            <label [class.selected]="treatmentType === 'none'" (click)="selectTreatmentType('none')"><input type="radio" name="treatment_type_choice" value="none" [checked]="treatmentType === 'none'" (change)="selectTreatmentType('none')" /> <span>Sans traitement</span></label>
-            <label [class.selected]="treatmentType === 'single'" (click)="selectTreatmentType('single')"><input type="radio" name="treatment_type_choice" value="single" [checked]="treatmentType === 'single'" (change)="selectTreatmentType('single')" /> <span>Séances à l’unité</span></label>
-            <label [class.selected]="treatmentType === 'pack'" (click)="selectTreatmentType('pack')"><input type="radio" name="treatment_type_choice" value="pack" [checked]="treatmentType === 'pack'" (change)="selectTreatmentType('pack')" /> <span>Pack de séances</span></label>
+        <section class="patient-form-section-block treatment-section">
+          <h3 class="patient-section-heading">Traitement</h3>
+          <div class="treatment-choice" role="group" aria-label="Type de traitement">
+            <button type="button" [disabled]="savingPatient" [attr.aria-pressed]="treatmentType === 'none'" [class.selected]="treatmentType === 'none'" (click)="selectTreatmentType('none')">Sans traitement</button>
+            <button type="button" [disabled]="savingPatient" [attr.aria-pressed]="treatmentType === 'single'" [class.selected]="treatmentType === 'single'" (click)="selectTreatmentType('single')">Séances à l’unité</button>
+            <button type="button" [disabled]="savingPatient" [attr.aria-pressed]="treatmentType === 'pack'" [class.selected]="treatmentType === 'pack'" (click)="selectTreatmentType('pack')">Pack de séances</button>
           </div>
+          <fieldset class="patient-form-fields treatment-fields" [disabled]="savingPatient || initialPackRetryLocked">
           <ng-container *ngIf="treatmentType !== 'none'">
             <label *ngIf="treatmentType === 'pack'">Nom du pack<input type="text" formControlName="treatment_name" maxlength="120" /></label>
             <label>Nombre de séances<input type="number" formControlName="treatment_sessions" min="1" max="1000" step="1" /></label>
@@ -131,7 +132,9 @@
             <label>Carte RFID (facultative)<input type="text" formControlName="treatment_card_uid" maxlength="100" [readonly]="isEditMode || !rfidCardsEnabled" /><small *ngIf="!rfidCardsEnabled">L’association RFID est temporairement indisponible.</small></label>
             <p class="full" *ngIf="isEditMode">Les séances validées restent dans l’historique. Le montant payé affiché provient du journal des paiements.</p>
           </ng-container>
-        </fieldset>
+          </fieldset>
+          <p class="treatment-retry-note" *ngIf="initialPackRetryLocked" role="status">Une réponse du serveur à la tentative précédente est incertaine. L’enregistrement reste verrouillé pour éviter un doublon ; fermez le formulaire et vérifiez la liste avant de recommencer.</p>
+        </section>
 
         <fieldset class="patient-form-fields patient-form-section-block patient-prescription-editor" *ngIf="canAccessPatientMedicalRecords" [disabled]="!canMutateCurrentPatientForm || savingPatient || !patientMedicalDocumentsEnabled">
           <legend>Médecins et ordonnances (facultatif)</legend><h3 class="patient-section-heading">Médecins et ordonnances</h3>
@@ -166,7 +169,7 @@
         </div>
         <div class="bf-modal-actions patient-form-footer">
           <button class="bf-btn" type="button" (click)="closeFormModal()" [disabled]="savingPatient">Fermer</button>
-          <button class="bf-btn bf-btn-primary" type="submit" [disabled]="savingPatient || treatmentLoading || !canMutateCurrentPatientForm || patientForm.invalid">{{treatmentLoading ? 'Chargement du traitement…' : savingPatient ? 'Enregistrement…' : 'Enregistrer'}}</button>
+          <button class="bf-btn bf-btn-primary" type="submit" [disabled]="savingPatient || treatmentLoading || initialPackRetryLocked || !canMutateCurrentPatientForm || patientForm.invalid">{{treatmentLoading ? 'Chargement du traitement…' : savingPatient ? 'Enregistrement…' : 'Enregistrer'}}</button>
         </div>
       </form>
     </section>
@@ -177,7 +180,7 @@
       <header class="patient-details-header" *ngIf="selectedPatient">
         <div class="patient-detail-avatar" aria-hidden="true">{{(selectedPatient.P_prenom || selectedPatient.P_nom || 'P').slice(0,1)}}</div>
         <div class="patient-detail-heading"><span class="modal-eyebrow">DOSSIER PATIENT</span><h2 id="patient-details-title">{{selectedPatient.P_nom}} {{selectedPatient.P_prenom}}</h2><div><span class="bf-badge" [ngClass]="'badge-' + (selectedPatient.P_region || 'autre').toLowerCase()">{{selectedPatient.P_region || 'Centre non renseigné'}}</span><span class="detail-status">Dossier consultable</span></div></div>
-        <div class="patient-detail-header-actions"><button type="button" [disabled]="!patientUpdateEnabled || !canWritePatients" title="Modifier le dossier" (click)="openEditModal(selectedPatient)">Modifier</button><button type="button" (click)="preparePackForPatient(selectedPatient)" *ngIf="selectedPatient && ['admin','manager','medical'].includes(apiRole)">Attribuer un pack</button><button type="button" class="close-detail" (click)="closeDetailsModal()" aria-label="Fermer"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+        <div class="patient-detail-header-actions"><button type="button" class="assign-pack-button" (click)="preparePackForPatient(selectedPatient)" *ngIf="selectedPatient && ['admin','manager','medical'].includes(apiRole)">Attribuer un pack</button><button type="button" class="close-detail" (click)="closeDetailsModal()" aria-label="Fermer" title="Fermer le dossier"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
       </header>
       <div class="patient-details-body" *ngIf="selectedPatient">
         <section class="detail-section"><h3>Informations</h3><div class="bf-details detail-grid"><p><span>Téléphone</span><strong>{{selectedPatient.P_tel || 'Non renseigné'}}</strong></p><p><span>E-mail</span><strong>{{selectedPatient.P_email || 'Non renseigné'}}</strong></p><p><span>Sexe</span><strong>{{selectedPatient.P_sexe || 'Non renseigné'}}</strong></p><p *ngIf="canManageMedicalData"><span>Pathologie</span><strong>{{selectedPatient.P_c || 'Non renseigné'}}</strong></p><p class="wide" *ngIf="canManageMedicalData"><span>Notes</span><strong>{{selectedPatient.P_notes || 'Non renseigné'}}</strong></p></div></section>

@@ -443,7 +443,7 @@ a { text-decoration: none; }
 .detail-status{padding:4px 9px;border-radius:20px;background:#eaf7ef;color:#28734b;font-size:10px;font-weight:750;}
 .patient-detail-header-actions{display:flex;align-items:center;gap:7px;}
 .patient-detail-header-actions button{padding:8px 11px;border:1px solid #d0dfe7;border-radius:9px;background:#fff;color:#28465d;font:inherit;font-size:11px;font-weight:750;white-space:nowrap;}
-.patient-detail-header-actions button:nth-child(2){border-color:#148b96;background:#148b96;color:#fff;}
+.patient-detail-header-actions .assign-pack-button{border-color:#148b96;background:#148b96;color:#fff;}
 .patient-detail-header-actions button:disabled{opacity:.5;cursor:not-allowed;}
 .patient-detail-header-actions .close-detail{width:34px;height:34px;padding:0;border:0;background:transparent;color:#637b8c;font-size:24px;}
 .patient-details-body{min-height:0;overflow-y:auto;padding:18px 24px 24px;overscroll-behavior:contain;}
@@ -534,3 +534,16 @@ a { text-decoration: none; }
 .patient-form-scroll{scroll-padding-top:16px;}
 @media(max-width:620px){.patient-modal-backdrop{padding:8px!important;}.patient-form-modal{width:100%;max-height:calc(100dvh - 16px);}.prescription-entry-fields{grid-template-columns:minmax(0,1fr);}.prescription-entry-fields .full{grid-column:auto;}}
 @media(max-height:560px) and (orientation:landscape){.patient-modal-backdrop{padding:6px 12px!important;}.patient-form-modal{max-height:calc(100dvh - 12px);}}
+
+/* Treatment choices use real buttons so mouse, touch and keyboard share one state path. */
+.treatment-choice button{display:flex;min-height:46px;align-items:center;justify-content:center;padding:9px 11px;border:1px solid #d5e3e9;border-radius:10px;background:#f7fbfc;color:#284a61;font:inherit;font-size:12px;font-weight:750;cursor:pointer;user-select:none;}
+.treatment-choice button:hover{border-color:#7bbdc2;background:#f0faf9;}
+.treatment-choice button:focus-visible{outline:3px solid rgba(21,157,166,.35);outline-offset:2px;}
+.treatment-choice button.selected{border-color:#159da6;background:#e8f8f7;box-shadow:0 0 0 2px rgba(21,157,166,.1);color:#116f78;}
+.treatment-choice button[disabled]{opacity:.6;cursor:not-allowed;}
+.patient-details-header{position:sticky;top:0;z-index:5;}
+.patient-detail-header-actions .assign-pack-button{border-color:#148b96;background:#148b96;color:#fff;}
+.patient-detail-header-actions .close-detail{display:grid;flex:0 0 36px;place-items:center;width:36px;height:36px;}
+.patient-detail-header-actions .close-detail:hover{background:#eaf2f5;color:#173b55;}
+@media(max-width:900px){.patient-details-header{position:sticky;top:0;z-index:5;}.patient-detail-header-actions{width:100%;}}
+.treatment-retry-note{margin:10px 0 0;padding:10px 12px;border:1px solid #f0d7a8;border-radius:9px;background:#fff9ec;color:#79530a;font-size:12px;line-height:1.45;}
