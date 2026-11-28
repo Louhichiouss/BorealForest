@@ -420,7 +420,7 @@ a { text-decoration: none; }
 .patient-pagination{flex-wrap:wrap;}
 .patient-modal-backdrop{overflow-y:auto;}
 .patient-form-modal,.patient-details-modal{width:min(980px,100%);max-height:min(92vh,900px);overflow:hidden;border:1px solid #dce7ed;border-radius:20px;}
-.patient-form-modal{overflow-y:auto;}
+.patient-form-modal{display:flex;flex-direction:column;overflow:hidden;}
 .patient-form-modal .bf-modal-head{align-items:flex-start;}
 .patient-form-modal .bf-modal-head p{margin:5px 0 0;color:#71869a;font-size:12px;}
 .modal-eyebrow{display:block;margin-bottom:5px;color:#148b96;font-size:9px;font-weight:900;letter-spacing:.16em;}
@@ -469,5 +469,43 @@ a { text-decoration: none; }
 .patient-pack-history p{margin:5px 0;color:#637b8c;font-size:11px;line-height:1.5;}
 .patient-pack-history ul,.history-list ul{margin:8px 0 0;padding-left:18px;color:#637b8c;font-size:11px;line-height:1.7;}
 .history-list{margin-top:12px;padding-top:12px;border-top:1px solid #e5edf1;}
+.patient-form-header{position:sticky;top:0;z-index:3;flex:0 0 auto;background:#0a2342!important;color:#fff!important;border-radius:18px 18px 0 0;}
+.patient-form-header h2{margin:0;color:#fff!important;font-size:20px;font-weight:800;}
+.patient-form-header .modal-eyebrow{color:#b7e9ea;}
+.patient-form-header>button{display:grid;place-items:center;width:44px;height:44px;border:1px solid #ffffff55;border-radius:10px;background:transparent!important;color:#fff!important;font-size:27px;}
+.patient-form-container{display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden;padding:0;}
+.patient-form-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:18px 22px;}
+.patient-form-section-block{margin:0 0 14px;padding:15px;border:1px solid #dce8ed;border-radius:13px;background:#fff;}
+.patient-section-heading{grid-column:1/-1;margin:0 0 2px;color:#143653;font-size:14px;font-weight:850;}
+.patient-form-fields.patient-history-counters{background:#f7fafc;}
+.patient-history-counters input{background:#eef3f6!important;color:#536a7c!important;}
+.patient-initial-pack-toggle{display:flex;flex-direction:column;gap:10px;}
+.patient-checkbox-row{display:flex;min-height:44px;align-items:center;gap:10px;color:#345166;font-size:13px;font-weight:700;}
+.patient-checkbox-row input{width:20px;height:20px;accent-color:#159da6;}
+.patient-pack-preview{display:grid;grid-template-columns:1fr auto;gap:8px 14px;align-items:center;padding:12px 14px;border-radius:10px;background:#eef8f8;color:#456273;font-size:12px;}
+.patient-pack-preview strong{color:#087f85;font-size:15px;text-align:right;}
+.patient-form-footer{position:sticky;bottom:0;z-index:2;display:flex;flex:0 0 auto;justify-content:flex-end;gap:10px;margin:0!important;padding:12px 20px max(12px,env(safe-area-inset-bottom))!important;border-top:1px solid #e1eaef;background:#fff;}
+.patient-form-footer button{min-height:44px;padding:0 18px;border-radius:10px;font-weight:750;}
+.patient-form-footer button[type=submit]{border-color:#159da6;background:#159da6;color:#fff;}
+.patient-form-footer button:disabled{opacity:.55;cursor:not-allowed;}
+@media(max-width:620px){.patient-form-modal{width:100%;max-height:calc(100dvh - 16px);border-radius:16px;}.patient-modal-backdrop{align-items:center;padding:8px;}.patient-form-scroll{padding:12px;}.patient-form-fields{grid-template-columns:minmax(0,1fr);}.patient-form-fields label.full{grid-column:auto;}.patient-form-section-block{padding:12px;}.patient-form-footer{justify-content:stretch;padding:10px 12px max(10px,env(safe-area-inset-bottom))!important;}.patient-form-footer button{flex:1;min-width:0;}.patient-section-heading{grid-column:auto;}}
 @media(max-width:900px){.patient-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;}.patient-details-header{align-items:flex-start;flex-wrap:wrap;}.patient-detail-header-actions{width:100%;justify-content:flex-end;}.patient-details-modal{max-height:94vh;}}
 @media(max-width:620px){.patient-kpis{grid-template-columns:1fr!important;}.patient-filters{align-items:stretch;}.bf-search-box{min-width:0;width:100%;}.patient-filter-label,.patient-filter-label .bf-select{width:100%;}.bf-table-head{align-items:flex-start;flex-direction:column;}.page-size-control{margin-left:0;}.patient-form-fields,.detail-grid{grid-template-columns:minmax(0,1fr);}.patient-form-section,.detail-grid p.wide{grid-column:auto;}.detail-kpis{grid-template-columns:1fr;}.patient-details-header{padding:16px;gap:11px;}.patient-detail-avatar{width:44px;height:44px;flex-basis:44px;border-radius:13px;}.patient-detail-heading h2{font-size:17px;}.patient-details-body{padding:12px;}.detail-section{padding:13px;}.patient-detail-header-actions{justify-content:flex-start;}.patient-detail-header-actions button{flex:1 1 auto;}.patient-detail-header-actions .close-detail{flex:0 0 34px;}}
+
+.patient-form-fields input:not([type=checkbox]):not([type=radio]),.patient-form-fields select{min-height:44px;padding:10px 12px;box-sizing:border-box;border:1px solid #cfdde5;border-radius:9px;font:inherit;font-size:13px;}
+.patient-form-fields textarea{min-height:90px;padding:10px 12px;box-sizing:border-box;border:1px solid #cfdde5;border-radius:9px;font:inherit;font-size:13px;}
+.treatment-choice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;}
+.treatment-choice label{display:flex;min-height:46px;align-items:center;gap:9px;padding:9px 11px;border:1px solid #d5e3e9;border-radius:10px;background:#f7fbfc;color:#284a61;font-size:12px;font-weight:750;}
+.treatment-choice input[type=radio],.patient-form-fields input[type=checkbox]{width:20px;height:20px;min-width:20px;min-height:20px;flex:0 0 20px;margin:0;accent-color:#159da6;}
+.prescription-upload{display:grid;gap:8px;color:#516b7d;font-size:12px;font-weight:700;}
+.prescription-upload input,.replace-file input{min-height:42px;max-width:100%;font:inherit;font-size:12px;}
+.prescription-list{display:grid;gap:9px;margin:13px 0 0;padding:0;list-style:none;}
+.prescription-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:11px;border:1px solid #e0e9ee;border-radius:10px;}
+.prescription-list li>span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;color:#28465d;font-size:12px;}
+.prescription-list small{color:#788c9b;font-size:10px;}
+.prescription-list li>div{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;}
+.prescription-list button,.replace-file{min-height:36px;padding:7px 10px;border:1px solid #d4e0e7;border-radius:8px;background:#fff;color:#315166;font:inherit;font-size:11px;cursor:pointer;}
+.prescription-list button.danger{color:#9a4c45;}
+.replace-file{display:flex;align-items:center;gap:5px;}
+.replace-file input{width:150px;min-width:0;}
+@media(max-width:620px){.treatment-choice{grid-template-columns:1fr;}.prescription-list li{align-items:stretch;flex-direction:column;}.prescription-list li>div{justify-content:flex-start;}.replace-file{flex:1;}.replace-file input{width:100%;}}

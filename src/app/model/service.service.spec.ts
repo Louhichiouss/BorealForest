@@ -58,6 +58,65 @@ describe('ServiceService', () => {
     request.flush([{ id: 9, text: 'Synthetic appointment', start: '2026-11-23 09:00:00', end: '2026-11-23 10:00:00', barColor: '#3c78d8' }]);
   });
 
+  it('binds each RFID validation mutation to the explicitly selected appointment', () => {
+    service.rfidValidateSession('CARD-01', 'rfid-request-0001', 8462).subscribe();
+    const request = http.expectOne(service.baseUrl + 'api/rfid_validate_session_modern.php');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.withCredentials).toBeTrue();
+    expect(request.request.headers.get('X-CSRF-Token')).not.toBeNull();
+    expect(request.request.headers.get('X-Request-ID')).toBe('rfid-request-0001');
+    expect(request.request.body).toEqual({ card_uid: 'CARD-01', request_id: 'rfid-request-0001', event_id: 8462, centre: '' });
+    request.flush({ success: 1, event_id: 8462, duplicate: false });
+  });
+
+  it('loads the selected patient’s current RFID card through a credentialed read', () => {
+    service.getRfidCardOptions(555).subscribe();
+    const request = http.expectOne(req => req.url === service.baseUrl + 'api/rfid_card_options.php'
+      && req.params.get('patient_id') === '555');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.withCredentials).toBeTrue();
+    request.flush({ success: 1, current_card: { card_uid: 'CARD-01', active: true } });
+  });
+
+  it('loads patient prescriptions, doctors and files with authenticated cookies', () => {
+    service.getPatientMedicalRecord(44).subscribe();
+    const request = http.expectOne(req => req.url === service.baseUrl + 'api/patient_prescriptions.php'
+      && req.params.get('patient_id') === '44');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.withCredentials).toBeTrue();
+    request.flush({ success: 1, prescriptions: [], doctors: [] });
+  });
+
+  it('uses the VPS download contract and includes cookies for prescription files', () => {
+    service.downloadPatientPrescription(82).subscribe();
+    const request = http.expectOne(req => req.url === service.baseUrl + 'api/patient_prescriptions.php'
+      && req.params.get('action') === 'download' && req.params.get('file_id') === '82');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.withCredentials).toBeTrue();
+    request.flush(new Blob(['file']));
+  });
+
+  it('sends prescription actions and multipart uploads with CSRF and cookies', () => {
+    (service as any).csrfToken = 'test-csrf-token';
+    service.updatePatientPrescriptions('archive_file', { patient_id: 44, prescription_id: 6, file_id: 82 }).subscribe();
+    const archive = http.expectOne(service.baseUrl + 'api/patient_prescriptions.php');
+    expect(archive.request.withCredentials).toBeTrue();
+    expect(archive.request.headers.get('X-CSRF-Token')).toBe('test-csrf-token');
+    expect(archive.request.body).toEqual({ patient_id: 44, prescription_id: 6, file_id: 82, action: 'archive_file' });
+    archive.flush({ success: 1 });
+
+    service.uploadPatientPrescription(44, new File(['pdf'], 'ordonnance.pdf', { type: 'application/pdf' }), 6).subscribe();
+    const upload = http.expectOne(service.baseUrl + 'api/patient_prescriptions.php');
+    expect(upload.request.method).toBe('POST');
+    expect(upload.request.withCredentials).toBeTrue();
+    expect(upload.request.headers.get('X-CSRF-Token')).toBe('test-csrf-token');
+    expect(upload.request.body.get('action')).toBe('upload');
+    expect(upload.request.body.get('patient_id')).toBe('44');
+    expect(upload.request.body.get('prescription_id')).toBe('6');
+    expect(upload.request.body.get('file')).toBeTruthy();
+    upload.flush({ success: 1 });
+  });
+
   it('sends campaign mutations only to the guarded API with CSRF and an idempotency key', () => {
     (service as any).csrfToken = 'test-csrf-token';
     service.addMarketingCampaign({ name: 'Campaign', centre: 'Tunis' }).subscribe();

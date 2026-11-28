@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import {DayPilot} from "@daypilot/daypilot-lite-angular";
-import {Observable, catchError, map, switchMap, tap, throwError} from 'rxjs';
+import {Observable, Subject, catchError, map, switchMap, tap, throwError} from 'rxjs';
 import { AdminCenterContextService } from '../shared/admin-center-context.service';
 import { AuthSessionStateService } from '../shared/auth-session-state.service';
 import { environment } from '../../environments/environment';
@@ -18,6 +18,10 @@ export class ServiceService {
   readonly baseUrl = environment.apiBaseUrl;
   get url(): string { return this.baseUrl; }
   private csrfToken = '';
+  private readonly financeRefreshSubject = new Subject<void>();
+  readonly financeRefresh$ = this.financeRefreshSubject.asObservable();
+  private readonly patientDataRefreshSubject = new Subject<void>();
+  readonly patientDataRefresh$ = this.patientDataRefreshSubject.asObservable();
   apiUser: any = null;
  user:User []=[]
  med:Med []=[]
@@ -31,6 +35,25 @@ export class ServiceService {
       this.apiUser = user;
       if (!user) this.csrfToken = '';
     });
+    if (typeof BroadcastChannel !== 'undefined') {
+      const financeChannel = new BroadcastChannel('borealforest-finance-refresh');
+      financeChannel.onmessage = () => this.financeRefreshSubject.next();
+      this.financeChannel = financeChannel;
+      const patientChannel = new BroadcastChannel('borealforest-patient-refresh');
+      patientChannel.onmessage = () => this.patientDataRefreshSubject.next();
+      this.patientChannel = patientChannel;
+    }
+  }
+
+  private financeChannel?: BroadcastChannel;
+  private patientChannel?: BroadcastChannel;
+  notifyPatientDataChanged(): void {
+    this.patientDataRefreshSubject.next();
+    this.patientChannel?.postMessage({ changedAt: Date.now() });
+  }
+  notifyFinanceChanged(): void {
+    this.financeRefreshSubject.next();
+    this.financeChannel?.postMessage({ changedAt: Date.now() });
   }
 
   getApiSession(): Observable<any> {
@@ -154,6 +177,12 @@ export class ServiceService {
     return this.http.get<any>(this.baseUrl + 'api/transfers.php?action=detail&id=' + encodeURIComponent(id), { withCredentials: true });
   }
 
+  createBankAccount(data: any): Observable<any> {
+    return this.securePost<any>(
+      'api/transfers.php?action=account_create', data
+    );
+  }
+
   createTransfer(data: any): Observable<any> { return this.securePost<any>('api/transfers.php?action=create', data); }
   updateTransfer(data: any): Observable<any> { return this.securePost<any>('api/transfers.php?action=update', data); }
   confirmTransfer(id: number): Observable<any> { return this.securePost<any>('api/transfers.php?action=confirm', { id }); }
@@ -176,7 +205,11 @@ export class ServiceService {
   }
 
   createFinanceLedgerEntry(data: Record<string, unknown>): Observable<any> {
-    return this.securePost<any>('api/finance_ledger.php', { ...data, action: 'create' });
+    return this.securePost<any>('api/finance_ledger.php', {
+      ...data,
+      action: 'create',
+      request_id: data['request_id'] || this.newRequestId()
+    });
   }
 
   updateFinanceLedgerEntry(id: number, data: Record<string, unknown>, requestId: string): Observable<any> {
@@ -189,6 +222,14 @@ export class ServiceService {
 
   reverseFinanceLedgerEntry(id: number, requestId: string): Observable<any> {
     return this.securePost<any>('api/finance_ledger.php', { id, request_id: requestId, action: 'reverse' });
+  }
+
+  updateFinanceLegacyEntry(kind: 'receipt' | 'expense', id: number, values: Record<string, unknown>, requestId: string): Observable<any> {
+    return this.securePost<any>('api/finance_legacy_mutations.php', { kind, id, values, request_id: requestId, action: 'update' });
+  }
+
+  reverseFinanceLegacyEntry(kind: 'receipt' | 'expense', id: number, requestId: string): Observable<any> {
+    return this.securePost<any>('api/finance_legacy_mutations.php', { kind, id, request_id: requestId, action: 'reverse' });
   }
 
   uploadTransferAttachment(transferId: number, file: File): Observable<any> {
@@ -237,13 +278,14 @@ export class ServiceService {
       return this.http.get<Med[]>(this.baseUrl+'view2.php');
       
     }
-    getpatient(centre?: string, page = 1, perPage = 20, search = ''){
+    getpatient(centre?: string, page = 1, perPage = 20, search = '', pathology = ''){
       // console.log(this.user)
       let params = new HttpParams();
       const selectedCentre = centre ?? this.centerContext.selectedCentre;
       if (selectedCentre) params = params.set('centre', selectedCentre);
       params = params.set('page', String(page)).set('limit', String(perPage));
       if (search.trim()) params = params.set('q', search.trim());
+      if (pathology.trim()) params = params.set('pathology', pathology.trim());
       return this.http.get<any>(this.baseUrl+'api/patients.php', { params, withCredentials: true });
       
     }
@@ -254,6 +296,12 @@ export class ServiceService {
 
     updatePatient(patient: Record<string, unknown>) {
       return this.securePost<any>('api/patients.php', patient);
+    }
+    getPatientPathologySummary(centre = '') {
+      let params = new HttpParams().set('pathology_summary', '1');
+      const selectedCentre = centre || this.centerContext.selectedCentre;
+      if (selectedCentre) params = params.set('centre', selectedCentre);
+      return this.http.get<any>(this.baseUrl + 'api/patients.php', { params, withCredentials: true });
     }
     archivePatient(patientId: number, reason: string, requestId: string) {
       return this.securePost<any>('api/patient_archive.php', { patient_id: patientId, action: 'archive', reason, request_id: requestId });
@@ -296,9 +344,13 @@ export class ServiceService {
         return this.http.get<any>(this.baseUrl + 'api/finance_legacy_read.php', { params, withCredentials: true });
         
       }
-      getrecette(){
+      getrecette(centre = '', from = '', to = ''){
+        // Fetch all centres so the three centre KPI cards remain correct;
+        // the server still enforces any centre-scoped user's own access.
         let params = new HttpParams().set('kind', 'recette');
-        if (this.centerContext.selectedCentre) params = params.set('centre', this.centerContext.selectedCentre);
+        if (centre) params = params.set('centre', centre);
+        if (from) params = params.set('from', from);
+        if (to) params = params.set('to', to);
         return this.http.get<any>(this.baseUrl+'api/finance_legacy_read.php', { params, withCredentials: true });
         
       }
@@ -327,8 +379,8 @@ export class ServiceService {
             map((response: any) => {
               const data = response?.data || {};
               return { ...response, data: { ...data,
-                img: `${this.baseUrl}api/profile_assets.php?asset=photo`,
-                logo: `${this.baseUrl}api/profile_assets.php?asset=logo`
+                img: data.photo_available === true ? `${this.baseUrl}api/profile_assets.php?asset=photo` : '',
+                logo: data.logo_available === true ? `${this.baseUrl}api/profile_assets.php?asset=logo` : ''
               } };
             })
           );
@@ -359,9 +411,13 @@ changeAdminPassword(currentPassword: string, newPassword: string) {
 
               } 
               
-              getdepense(){
+              getdepense(centre = '', from = '', to = ''){
+                // Fetch all centres for the centre KPI cards; PHP applies the
+                // authenticated user's centre scope before returning rows.
                 let params = new HttpParams().set('kind', 'depense');
-                if (this.centerContext.selectedCentre) params = params.set('centre', this.centerContext.selectedCentre);
+                if (centre) params = params.set('centre', centre);
+                if (from) params = params.set('from', from);
+                if (to) params = params.set('to', to);
                 return this.http.get<any>(this.baseUrl+'api/finance_legacy_read.php', { params, withCredentials: true });
                 
               }
@@ -404,7 +460,7 @@ updateFacturePatient(data: any) {
 }
 
 deleteFacturePatient(id: any) {
-  return this.securePost<any>('api/invoices.php', { id, action: 'archive', request_id: this.newRequestId() });
+  return this.securePost<any>('api/invoices.php', { id, action: 'delete', request_id: this.newRequestId() });
 }
 
 uploadDepenseFile(ledgerId: number, file: File, requestId = this.newRequestId()) {
@@ -426,11 +482,15 @@ downloadFinanceAttachment(id: number): Observable<Blob> {
 }
 
 createEvent(params: CreateEventParams): Observable<BackendResult> {
-  return this.securePost<BackendResult>("api/backend_create.php", params);
+  return this.securePost<BackendResult>("api/appointments_create.php", params);
 }
 
 updateEvent(params: any): Observable<BackendResult> {
   return this.securePost<BackendResult>("api/backend_update.php", params);
+}
+
+completeEvent(id: EventId): Observable<any> {
+  return this.securePost<any>("api/appointment_complete.php", { id });
 }
 
 deleteEvent(id: EventId): Observable<BackendResult> {
@@ -449,7 +509,7 @@ moveEvent(params: MoveEventParams): Observable<BackendResult> {
 
 getMarketingCampaigns(centre = '') {
   const params = centre ? new HttpParams().set('centre', centre) : new HttpParams();
-  return this.http.get<any>(this.baseUrl + 'viewMarketingCampaigns.php', { params, withCredentials: true });
+  return this.http.get<any>(this.baseUrl + 'api/marketing_campaigns_read.php', { params, withCredentials: true });
 }
 
 addMarketingCampaign(data: any) {
@@ -487,7 +547,7 @@ updateMarketingEvent(data: any) {
 }
 
 deleteMarketingEvent(id: any) {
-  return this.securePost<any>('api/marketing_events.php', { id, action: 'archive', request_id: this.newRequestId() });
+  return this.securePost<any>('api/marketing_events.php', { id, action: 'delete', request_id: this.newRequestId() });
 }
 
 sendMarketingSms(data: any) {
@@ -550,7 +610,7 @@ getAdminDashboard(filters: { period?: string; year?: number; dateFrom?: string; 
   if (filters.year) params = params.set('year', String(filters.year));
   if (filters.dateFrom) params = params.set('date_from', filters.dateFrom);
   if (filters.dateTo) params = params.set('date_to', filters.dateTo);
-  return this.http.get<any>(this.baseUrl + 'adminDashboard.php', { params, withCredentials: true });
+  return this.http.get<any>(this.baseUrl + 'api/admin_dashboard.php', { params, withCredentials: true });
 }
 
 
@@ -580,7 +640,7 @@ rfidLookup(uid: string) {
   const selectedCentre = centre ?? this.centerContext.selectedCentre;
   if (selectedCentre) params = params.set('centre', selectedCentre);
   Object.keys(filters).forEach(key => { if (filters[key] !== '') params = params.set(key, filters[key]); });
-  return this.http.get<any>(this.baseUrl + 'patientPacks.php', { params, withCredentials: true });
+  return this.http.get<any>(this.baseUrl + 'api/patient_packs_modern.php', { params, withCredentials: true });
 }
 
 getPatientHistory(patientId: number) {
@@ -588,8 +648,27 @@ getPatientHistory(patientId: number) {
   return this.http.get<any>(this.baseUrl + 'api/patient_history.php', { params, withCredentials: true });
 }
 
+  getPatientMedicalRecord(patientId: number) {
+    const params = new HttpParams().set('patient_id', String(patientId));
+    return this.http.get<any>(this.baseUrl + 'api/patient_prescriptions.php', { params, withCredentials: true });
+  }
+  updatePatientPrescriptions(action: 'create' | 'update' | 'archive' | 'archive_file', values: Record<string, unknown>) {
+    return this.securePost<any>('api/patient_prescriptions.php', { ...values, action });
+  }
+  uploadPatientPrescription(patientId: number, file: File, prescriptionId?: number) {
+    const form = new FormData(); form.append('action', 'upload'); form.append('patient_id', String(patientId));
+    if (prescriptionId) form.append('prescription_id', String(prescriptionId)); form.append('file', file);
+    return this.secureFormPost<any>('api/patient_prescriptions.php', form);
+  }
+  downloadPatientPrescription(fileId: number) {
+    const params = new HttpParams().set('action', 'download').set('file_id', String(fileId));
+    return this.http.get(this.baseUrl + 'api/patient_prescriptions.php', { params, withCredentials: true, responseType: 'blob' });
+  }
+  updatePatientTreatment(data: Record<string, unknown>) { return this.securePost<any>('api/patient_treatment_update.php', data); }
+  correctPatientPackPayments(data: Record<string, unknown>) { return this.securePost<any>('api/patient_pack_payment_correction.php', data); }
+
 renewPatientPack(patientId: number, sessions: number, amount: number | null, requestId: string, metadata: any = {}) {
-  return this.securePost<any>('patientRenewPack.php', {
+  return this.securePost<any>('api/patient_pack_renew_modern.php', {
     patient_id: patientId,
     sessions,
     amount,
@@ -598,13 +677,18 @@ renewPatientPack(patientId: number, sessions: number, amount: number | null, req
   });
 }
 
-rfidValidateSession(cardUid: string, requestId: string) {
-  return this.securePost<any>('rfidValidateSession.php', { card_uid: cardUid, request_id: requestId, centre: this.centerContext.selectedCentre });
+rfidValidateSession(cardUid: string, requestId: string, eventId: number | null) {
+  return this.securePost<any>('api/rfid_validate_session_modern.php', { card_uid: cardUid, request_id: requestId, event_id: eventId, centre: this.centerContext.selectedCentre });
+}
+
+getRfidCardOptions(patientId: number) {
+  const params = new HttpParams().set('patient_id', String(patientId));
+  return this.http.get<any>(this.baseUrl + 'api/rfid_card_options.php', { params, withCredentials: true });
 }
 
 rfidAssociate(patientId: number, cardUid: string) {
   return this.securePost<any>(
-    'rfidAssociate.php',
+    'api/rfid_associate_modern.php',
     {
       patient_id: patientId,
       card_uid: cardUid
@@ -614,7 +698,7 @@ rfidAssociate(patientId: number, cardUid: string) {
 
 rfidRenewPack(cardUid: string, sessions: number, amount: number, requestId: string) {
   return this.securePost<any>(
-    'rfidRenewPack.php',
+    'api/rfid_renew_pack_modern.php',
     {
       card_uid: cardUid,
       sessions: sessions,
@@ -625,7 +709,7 @@ rfidRenewPack(cardUid: string, sessions: number, amount: number, requestId: stri
 }
 rfidDisable(cardUid: string) {
   return this.securePost<any>(
-    'rfidDisable.php',
+    'api/rfid_disable_modern.php',
     {
       card_uid: cardUid
     }
@@ -634,7 +718,7 @@ rfidDisable(cardUid: string) {
 
 rfidReplace(patientId: number, newCardUid: string) {
   return this.securePost<any>(
-    'rfidReplace.php',
+    'api/rfid_replace_modern.php',
     {
       patient_id: patientId,
       new_card_uid: newCardUid
