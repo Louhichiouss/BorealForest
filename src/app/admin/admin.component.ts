@@ -68,8 +68,8 @@ selectedYear = this.currentYear;
 years: number[] = [];
   selectedMonthIndex = new Date().getMonth();
 selectedWeekDate = this.todayISO();
-  customStart = '';
-  customEnd = '';
+  customStart = this.todayISO();
+  customEnd = this.todayISO();
   showCustomDates = false;
   showAlertBanner = true;
 
@@ -347,6 +347,16 @@ this.am =
     return this.ledgerFinancePendingCount();
   }
 
+  get priorityAlertCount(): number {
+    const keys: Array<'overdue' | 'low-packs' | 'expiring-packs' | 'unpaid' | 'follow-up' | 'pending-payments'> = [
+      'overdue', 'low-packs', 'expiring-packs', 'unpaid', 'follow-up', 'pending-payments'
+    ];
+    return keys.filter(key => {
+      const value = this.alertValue(key);
+      return value !== 'Indisponible' && Number(value) > 0;
+    }).length;
+  }
+
   get sessionCenterRows(): Array<{ name: CenterFilter; value: number; color: string }> | null {
     if (!this.dashboardPacksAvailable) return null;
     const centers: Array<{ name: CenterFilter; value: number; color: string }> = [
@@ -367,6 +377,16 @@ this.am =
   }
 
   get sessionCenterTotal(): number { return (this.sessionCenterRows || []).reduce((sum, item) => sum + item.value, 0); }
+
+  get sessionBarMax(): number {
+    const max = Math.max(...(this.sessionCenterRows || []).map(item => item.value), 1);
+    return Math.ceil(max / 100) * 100;
+  }
+
+  centerPercent(value: number): string {
+    if (!this.sessionCenterTotal) return '0';
+    return ((value / this.sessionCenterTotal) * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+  }
 
   get sessionDonutStyle(): string {
     if (!this.sessionCenterRows || this.sessionCenterTotal === 0) return 'conic-gradient(#e6edf2 0deg 360deg)';
@@ -404,6 +424,20 @@ this.am =
     const depleted = rows.filter(row => String(row.status || '').toLocaleLowerCase('fr').includes('puis')).length;
     const expired = rows.filter(row => String(row.status || '').toLocaleLowerCase('fr') === 'expiré').length;
     return { active, depleted, expired, total: rows.length };
+  }
+
+  packPercent(kind: 'active' | 'depleted' | 'expired'): string {
+    const summary = this.dashboardPackSummary;
+    if (!summary || !summary.total) return '0';
+    return ((summary[kind] / summary.total) * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+  }
+
+  get packDonutStyle(): string {
+    const summary = this.dashboardPackSummary;
+    if (!summary || !summary.total) return 'conic-gradient(#e6edf2 0deg 360deg)';
+    const activeEnd = summary.active / summary.total * 360;
+    const depletedEnd = activeEnd + summary.depleted / summary.total * 360;
+    return `conic-gradient(#12a7a0 0deg ${activeEnd}deg, #e0a13a ${activeEnd}deg ${depletedEnd}deg, #c7757d ${depletedEnd}deg 360deg)`;
   }
 
   get upcomingAppointments(): any[] {

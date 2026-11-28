@@ -9,6 +9,11 @@
     </app-ohb-banner>
 
     <section class="dashboard-alerts" aria-label="Alertes prioritaires">
+      <div class="dashboard-section-heading">
+        <div><span class="heading-bell" aria-hidden="true"><app-kpi-icon name="campaign"></app-kpi-icon></span><h2>Alertes prioritaires</h2><strong class="alert-count" *ngIf="priorityAlertCount > 0">{{ priorityAlertCount }}</strong></div>
+        <span class="alerts-caption">Suivi des éléments nécessitant une action</span>
+      </div>
+      <div class="dashboard-alert-grid">
       <a class="dashboard-alert alert-overdue" routerLink="/rendezvous" [queryParams]="{ status: 'Pending', dashboardAlert: 'overdue' }">
         <span class="alert-icon"><app-kpi-icon name="calendar"></app-kpi-icon></span>
         <span class="alert-copy"><span>Rendez-vous en retard</span><strong [class.unavailable]="alertValue('overdue') === 'Indisponible'">{{ alertValue('overdue') }}</strong></span>
@@ -39,17 +44,20 @@
         <span class="alert-copy"><span>Paiements en attente</span><strong [class.unavailable]="alertValue('pending-payments') === 'Indisponible'">{{ alertValue('pending-payments') }}</strong></span>
         <svg class="alert-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
       </a>
+      </div>
     </section>
 
     <section class="dashboard-toolbar" aria-label="Filtres du tableau de bord">
+      <div class="period-label"><app-kpi-icon name="calendar"></app-kpi-icon><strong>Période d’analyse :</strong></div>
       <div class="period-switch" role="group" aria-label="Période">
         <button type="button" [class.active]="selectedPeriod === 'today'" (click)="setPeriod('today')">Aujourd’hui</button>
         <button type="button" [class.active]="selectedPeriod === 'week'" (click)="setPeriod('week')">Semaine</button>
         <button type="button" [class.active]="selectedPeriod === 'month'" (click)="setPeriod('month')">Mois</button>
         <button type="button" [class.active]="selectedPeriod === 'custom'" (click)="toggleCustomPeriod()">Période personnalisée</button>
       </div>
-      <div class="custom-period" *ngIf="showCustomDates">
+      <div class="custom-period">
         <label><span>Du</span><input type="date" [(ngModel)]="customStart" aria-label="Date de début" /></label>
+        <svg class="date-range-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" /></svg>
         <label><span>Au</span><input type="date" [(ngModel)]="customEnd" aria-label="Date de fin" /></label>
         <button type="button" class="apply-period" [disabled]="!customStart || !customEnd || customEnd < customStart" (click)="applyCustomPeriod()">Appliquer</button>
       </div>
@@ -91,10 +99,13 @@
         <div class="card-heading"><div><h2>Séances par centre</h2><p>Compteurs historiques documentés</p></div><span class="card-mark">01</span></div>
         <ng-container *ngIf="sessionCenterRows as centers; else sessionsUnavailable">
           <div class="sessions-bars">
-            <div class="session-bar-row" *ngFor="let center of centers">
-              <span class="center-name"><i [style.background]="center.color"></i>{{ center.name }}</span>
-              <div class="bar-track"><i [style.background]="center.color" [style.width.%]="sessionCenterTotal ? center.value / sessionCenterTotal * 100 : 0"></i></div>
+            <div class="bar-y-axis"><span>{{ sessionBarMax }}</span><span>{{ sessionBarMax * .75 | number:'1.0-0' }}</span><span>{{ sessionBarMax * .5 | number:'1.0-0' }}</span><span>{{ sessionBarMax * .25 | number:'1.0-0' }}</span><span>0</span></div>
+            <div class="bar-chart-columns">
+            <div class="session-bar-column" *ngFor="let center of centers">
               <strong>{{ center.value }}</strong>
+              <div class="bar-column-track"><i [style.background]="center.color" [style.height.%]="sessionBarMax ? center.value / sessionBarMax * 100 : 0"></i></div>
+              <span>{{ center.name }}</span>
+            </div>
             </div>
           </div>
           <p class="chart-footnote">{{ selectedCenter || 'Tunis · Sfax · Sousse' }} · séances réalisées déclarées</p>
@@ -107,7 +118,7 @@
         <ng-container *ngIf="sessionCenterRows as centers; else donutUnavailable">
           <div class="donut-layout">
             <div class="sessions-donut" [style.background]="sessionDonutStyle"><div><strong>{{ sessionCenterTotal }}</strong><span>Séances</span></div></div>
-            <div class="donut-legend"><div *ngFor="let center of centers"><i [style.background]="center.color"></i><span>{{ center.name }}</span><strong>{{ center.value }}</strong></div></div>
+            <div class="donut-legend"><div *ngFor="let center of centers"><i [style.background]="center.color"></i><span>{{ center.name }}</span><strong>{{ centerPercent(center.value) }}%</strong></div></div>
           </div>
         </ng-container>
         <ng-template #donutUnavailable><div class="chart-unavailable">Répartition indisponible.</div></ng-template>
@@ -147,11 +158,13 @@
 
       <article class="dashboard-card lower-card pack-breakdown-card">
         <div class="card-heading"><div><h2>Répartition des packs</h2><p>Situation des packs documentés</p></div><a routerLink="/packs" aria-label="Ouvrir la gestion des packs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
-        <div class="pack-breakdown" *ngIf="dashboardPacksAvailable; else packsUnavailable">
-          <div><span class="pack-dot active"></span><span>Actifs</span><strong>{{ dashboardPackSummary?.active }}</strong></div>
-          <div><span class="pack-dot depleted"></span><span>Épuisés</span><strong>{{ dashboardPackSummary?.depleted }}</strong></div>
-          <div><span class="pack-dot expired"></span><span>Expirés</span><strong>{{ dashboardPackSummary?.expired }}</strong></div>
-          <div class="pack-meter"><i class="active" [style.width.%]="dashboardPackSummary && dashboardPackSummary.total ? dashboardPackSummary.active / dashboardPackSummary.total * 100 : 0"></i><i class="depleted" [style.width.%]="dashboardPackSummary && dashboardPackSummary.total ? dashboardPackSummary.depleted / dashboardPackSummary.total * 100 : 0"></i><i class="expired" [style.width.%]="dashboardPackSummary && dashboardPackSummary.total ? dashboardPackSummary.expired / dashboardPackSummary.total * 100 : 0"></i></div>
+        <div class="pack-distribution" *ngIf="dashboardPacksAvailable; else packsUnavailable">
+          <div class="pack-donut" [style.background]="packDonutStyle"><div><strong>{{ dashboardPackSummary?.total }}</strong><span>packs</span></div></div>
+          <div class="pack-breakdown">
+            <div><span class="pack-dot active"></span><span>Actifs</span><strong>{{ packPercent('active') }}%</strong></div>
+            <div><span class="pack-dot depleted"></span><span>Épuisés</span><strong>{{ packPercent('depleted') }}%</strong></div>
+            <div><span class="pack-dot expired"></span><span>Expirés</span><strong>{{ packPercent('expired') }}%</strong></div>
+          </div>
         </div>
         <ng-template #packsUnavailable><p class="empty-state">Données des packs indisponibles.</p></ng-template>
       </article>
