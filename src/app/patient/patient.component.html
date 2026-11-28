@@ -186,11 +186,12 @@
           <button class="add-prescriber" type="button" *ngIf="patientMedicalDocumentsEnabled" (click)="addPrescriptionEntry()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Ajouter un médecin ou une ordonnance</button>
         </fieldset>
 
-        <fieldset class="patient-form-fields patient-form-section-block patient-history-counters" *ngIf="isEditMode && canReadHistoricalCounters" [disabled]="!historicalCountersUpdateEnabled || savingPatient">
+        <fieldset class="patient-form-fields patient-form-section-block patient-history-counters" *ngIf="isEditMode" [disabled]="!historicalCountersUpdateEnabled || !canMutateCurrentPatientForm || savingPatient">
           <legend>Compteurs historiques</legend><h3 class="patient-section-heading">Compteurs historiques</h3>
-          <label>Séances effectuées<input type="number" min="0" max="100000" step="1" formControlName="P_nbs"><small *ngIf="patientForm.get('P_nbs')?.touched && patientForm.get('P_nbs')?.invalid">Saisissez un entier positif ou nul.</small></label>
           <label>Séances attribuées<input type="number" min="0" max="100000" step="1" formControlName="P_n"><small *ngIf="patientForm.get('P_n')?.touched && patientForm.get('P_n')?.invalid">Saisissez un entier positif ou nul.</small></label>
-          <p class="full" *ngIf="!historicalCountersUpdateEnabled">La correction des compteurs historiques nécessite la permission dédiée.</p>
+          <label>Séances effectuées<input type="number" min="0" max="100000" step="1" formControlName="P_nbs"><small *ngIf="patientForm.get('P_nbs')?.touched && patientForm.get('P_nbs')?.invalid">Saisissez un entier positif ou nul.</small></label>
+          <label>Séances restantes<input type="number" [value]="historicalRemaining" readonly /></label>
+          <p class="full historical-counter-note" *ngIf="!historicalCountersUpdateEnabled">La correction des compteurs historiques est temporairement indisponible (capacité non activée par le serveur).</p>
         </fieldset>
 
 

@@ -245,6 +245,11 @@ photo = '';
   get canManageMedicalData(): boolean { return this.apiRole === 'admin' || this.apiRole === 'medical'; }
   get canAccessPatientMedicalRecords(): boolean { return this.apiAuthenticated; }
   get canReadHistoricalCounters(): boolean { return this.canManageMedicalData || this.historicalCountersUpdateEnabled; }
+  get historicalRemaining(): number {
+    const assigned = Number(this.patientForm.get('P_n')?.value ?? 0);
+    const completed = Number(this.patientForm.get('P_nbs')?.value ?? 0);
+    return Math.max(0, assigned - completed);
+  }
   get treatmentMode(): 'none' | 'single' | 'pack' { return this.treatmentType; }
   selectTreatmentType(mode: 'none' | 'single' | 'pack'): void {
     // Selection and field visibility are local UI state. Saving remains gated

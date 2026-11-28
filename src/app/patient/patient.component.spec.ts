@@ -110,6 +110,7 @@ describe('PatientComponent', () => {
     fixture.detectChanges();
 
     const modal: HTMLElement = fixture.nativeElement.querySelector('.patient-details-modal');
+    expect(getComputedStyle(modal).overflow).toBe('hidden');
     expect(modal.querySelector('.patient-detail-header-actions button:not(.assign-pack-button):not(.close-detail)')).toBeNull();
     expect(modal.querySelector('.assign-pack-button')?.textContent).toContain('Attribuer un pack');
     expect(getComputedStyle(modal.querySelector('.patient-details-header') as HTMLElement).position).toBe('relative');
@@ -119,6 +120,21 @@ describe('PatientComponent', () => {
     close?.click();
     fixture.detectChanges();
     expect(component.showDetailsModal).toBeFalse();
+  });
+
+  it('uses a bounded modal with one scrollable form body and fixed header/footer', () => {
+    component.apiAuthenticated = true;
+    component.showFormModal = true;
+    fixture.detectChanges();
+
+    const modal: HTMLElement = fixture.nativeElement.querySelector('.patient-form-modal');
+    const form: HTMLElement = modal.querySelector('.patient-form-container')!;
+    expect(getComputedStyle(modal).overflow).toBe('hidden');
+    expect(parseFloat(getComputedStyle(modal).maxHeight)).toBeLessThanOrEqual(window.innerHeight * .9 + 1);
+    expect(getComputedStyle(modal.querySelector('.patient-form-header') as HTMLElement).position).toBe('relative');
+    expect(getComputedStyle(form.querySelector('.patient-form-scroll') as HTMLElement).overflowY).toBe('auto');
+    expect(getComputedStyle(form.querySelector('.patient-form-footer') as HTMLElement).position).toBe('relative');
+    expect(form.querySelectorAll('.patient-form-scroll').length).toBe(1);
   });
 
   it('searches and selects pathologies in the downward custom form dropdown', () => {
@@ -249,15 +265,40 @@ describe('PatientComponent', () => {
     expect(component.saveError).toContain('ne peuvent pas dépasser');
   });
 
-  it('does not expose historical counter correction to a non-admin role', () => {
+  it('shows historical fields and calculates remaining sessions for any authenticated role when VPS capability is enabled', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'finance';
+    component.patientUpdateEnabled = true;
+    component.historicalCountersUpdateEnabled = true;
+    component.isEditMode = true;
+    component.showFormModal = true;
+    component.patientForm.patchValue({ P_n: 12, P_nbs: 5 });
+
+    (component as any).syncMutationFormControls();
+    fixture.detectChanges();
+
+    const section: HTMLElement = fixture.nativeElement.querySelector('.patient-history-counters');
+    expect(section).not.toBeNull();
+    expect(section.querySelector('.patient-section-heading')?.textContent).toContain('Compteurs historiques');
+    expect(component.patientForm.get('P_n')?.enabled).toBeTrue();
+    expect(component.patientForm.get('P_nbs')?.enabled).toBeTrue();
+    expect(component.historicalRemaining).toBe(7);
+    expect(section.textContent).toContain('Séances restantes');
+  });
+
+  it('shows a discreet note and keeps historical controls disabled when the VPS capability is unavailable', () => {
+    component.apiAuthenticated = true;
     component.apiRole = 'medical';
     component.historicalCountersUpdateEnabled = false;
     component.isEditMode = true;
     component.patientUpdateEnabled = true;
+    component.showFormModal = true;
 
     (component as any).syncMutationFormControls();
+    fixture.detectChanges();
 
     expect(component.patientForm.get('P_nbs')?.disabled).toBeTrue();
     expect(component.patientForm.get('P_n')?.disabled).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.historical-counter-note')?.textContent).toContain('temporairement indisponible');
   });
 });
