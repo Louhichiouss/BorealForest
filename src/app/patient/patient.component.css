@@ -506,3 +506,10 @@ a { text-decoration: none; }
 @media (max-width:400px){.patient-mobile-card{padding:10px;}.patient-mobile-card-head h3{font-size:12px;}.patient-mobile-data{gap:6px;}.patient-mobile-data p{padding:7px;}.patient-mobile-actions{gap:5px;}.patient-mobile-actions button{padding:6px 4px;font-size:10px;}.patient-kpis .bf-kpi-card{padding-left:43px;}.patient-kpis app-kpi-icon{left:7px;width:26px;height:26px;}.treatment-choice button{font-size:9px;}.patient-form-modal,.patient-details-modal{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);}}
 @media (max-height:560px) and (orientation:landscape){.patient-modal-backdrop{padding:5px!important;}.patient-form-modal,.patient-details-modal{max-height:90dvh;}.patient-form-scroll,.patient-details-body{overscroll-behavior:contain;}}.patient-form-fields .pathology-dropdown-search{display:flex;grid-column:1/-1;gap:7px;min-width:0;align-items:center;}
 @media (min-width:1024px) and (max-width:1279px){.patient-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important;}}
+
+/* Keep the detail close control visible beside the pack action at every width. */
+.patient-details-header{position:relative;z-index:5;overflow:visible;}
+.patient-detail-header-actions{position:relative;z-index:6;flex:0 0 auto;flex-wrap:nowrap;overflow:visible;}
+.patient-detail-header-actions .close-detail{position:relative;z-index:7;display:grid!important;visibility:visible!important;opacity:1!important;flex:0 0 36px;width:36px;height:36px;min-width:36px;min-height:36px;place-items:center;padding:0;overflow:visible;border:1px solid #0a2342;border-radius:8px;background:#0a2342!important;color:#fff!important;}
+.patient-detail-header-actions .close-detail svg{display:block;visibility:visible;opacity:1;width:20px;height:20px;overflow:visible;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;}
+.patient-detail-header-actions .close-detail:hover{border-color:#173b55;background:#173b55!important;color:#fff!important;}

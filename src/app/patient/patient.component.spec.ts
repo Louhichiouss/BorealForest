@@ -117,6 +117,17 @@ describe('PatientComponent', () => {
     expect(getComputedStyle(modal.querySelector('.patient-details-body') as HTMLElement).overflowY).toBe('auto');
     const close = modal.querySelector<HTMLButtonElement>('.close-detail');
     expect(close?.querySelector('svg')).not.toBeNull();
+    expect(getComputedStyle(close as HTMLElement).display).toBe('grid');
+    expect(getComputedStyle(close as HTMLElement).visibility).toBe('visible');
+    expect(getComputedStyle(close as HTMLElement).opacity).toBe('1');
+    expect(getComputedStyle(close as HTMLElement).width).toBe('36px');
+    expect(getComputedStyle(close as HTMLElement).height).toBe('36px');
+    expect(getComputedStyle(close as HTMLElement).backgroundColor).toBe('rgb(10, 35, 66)');
+    expect(getComputedStyle(close as HTMLElement).color).toBe('rgb(255, 255, 255)');
+    expect(getComputedStyle(close as HTMLElement).zIndex).toBe('7');
+    expect(modal.querySelector('.patient-details-header')?.contains(close as HTMLElement)).toBeTrue();
+    const assignPack = modal.querySelector('.assign-pack-button') as HTMLElement;
+    expect(close?.getBoundingClientRect().left).toBeGreaterThanOrEqual(assignPack.getBoundingClientRect().right - 1);
     close?.click();
     fixture.detectChanges();
     expect(component.showDetailsModal).toBeFalse();
