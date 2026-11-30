@@ -1731,3 +1731,34 @@ body {
 
 
 
+
+/* BorealForest - Profile layout spacing */
+.profile-page {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 20px 24px 24px;
+    margin: 0;
+    gap: 20px;
+}
+
+.profile-page > app-ohb-banner {
+    display: block;
+    width: 100%;
+    min-width: 0;
+}
+
+.profile-message.success {
+    padding: 14px 18px;
+    background: #ecfdf5;
+    color: #08754c;
+    border: 1px solid #b6e5ce;
+    border-radius: 10px;
+}
+
+@media (max-width: 768px) {
+    .profile-page {
+        padding: 12px;
+        gap: 14px;
+    }
+}
