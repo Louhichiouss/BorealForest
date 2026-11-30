@@ -6,6 +6,10 @@
   "outputDirectory": "dist/BorealForest/browser",
   "rewrites": [
     {
+      "source": "/borealforest-api/api/:path*",
+      "destination": "https://server.oxyboreal.com/api/:path*"
+    },
+    {
       "source": "/borealforest-api/:path*",
       "destination": "https://server.oxyboreal.com/api/:path*"
     },
