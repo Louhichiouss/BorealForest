@@ -191,3 +191,70 @@
   .ohb-banner, .ohb-banner__heading, .ohb-banner__photo, .ohb-banner__bubble { animation: none; }
   .ohb-banner__actions ::ng-deep button { transition: none; }
 }
+
+
+/* BOREAL MOBILE BANNERS FINAL */
+
+@media screen and (max-width: 600px) {
+
+    .ohb-banner {
+        min-height: 170px;
+        max-width: 100%;
+        overflow: hidden;
+        border-radius: 13px;
+    }
+
+    .ohb-banner__copy {
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+        padding: 15px;
+    }
+
+    .ohb-banner__heading {
+        gap: 8px;
+        align-items: center;
+    }
+
+    .ohb-banner__icon {
+        width: 34px;
+        height: 34px;
+        flex: 0 0 34px;
+    }
+
+    .ohb-banner h1 {
+        font-size: 23px;
+        line-height: 1.2;
+        overflow-wrap: anywhere;
+    }
+
+    .ohb-banner p {
+        max-width: 100%;
+        font-size: 13px;
+        line-height: 1.5;
+    }
+
+    .ohb-banner__eyebrow {
+        font-size: 9px;
+        white-space: normal;
+    }
+
+    .ohb-banner__photo {
+        opacity: .28;
+    }
+
+    .ohb-banner__crumb {
+        display: none;
+    }
+
+    .ohb-banner__actions {
+        width: 100%;
+    }
+
+    .ohb-banner__actions ::ng-deep button {
+        width: 100%;
+        max-width: 100%;
+        min-height: 44px;
+        white-space: normal;
+    }
+}

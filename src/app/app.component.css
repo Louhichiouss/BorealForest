@@ -1,8 +1,16 @@
-.wid{
+.wid {
     width: 100%;
     max-width: 1920px;
-    min-width: 480px;
-    overflow: hidden;
+    min-width: 0;
+    box-sizing: border-box;
     background-color: white;
+}
 
+@media screen and (max-width: 1024px) {
+    .wid {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow: visible;
+    }
 }

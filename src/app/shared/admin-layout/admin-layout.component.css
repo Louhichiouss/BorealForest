@@ -595,3 +595,180 @@
         font-size: 12px;
     }
 }
+
+
+/* BOREAL MOBILE SIDEBAR FINAL */
+
+@media screen and (max-width: 1024px) {
+
+    .bf-app-shell .bf-sidebar,
+    .bf-app-shell.sidebar-collapsed .bf-sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(290px, 85vw) !important;
+        max-width: 85vw !important;
+        height: 100vh;
+        height: 100dvh;
+        display: flex !important;
+        flex-direction: column;
+        box-sizing: border-box;
+        overflow: hidden;
+        transform: translateX(-105%);
+        z-index: 3000;
+    }
+
+    .bf-app-shell .bf-sidebar.mobile-open {
+        transform: translateX(0);
+    }
+
+    .bf-app-shell .bf-main {
+        width: 100%;
+        min-width: 0;
+        margin: 0 !important;
+    }
+
+    .bf-app-shell .bf-sidebar-header {
+        flex: 0 0 auto;
+        min-height: 76px;
+        padding: 10px 12px;
+        justify-content: flex-start;
+    }
+
+    .bf-app-shell .bf-brand-copy {
+        display: flex !important;
+        min-width: 0;
+    }
+
+    .bf-app-shell .bf-brand-copy strong {
+        font-size: 16px;
+    }
+
+    .bf-app-shell .bf-brand-copy small {
+        font-size: 8px;
+        white-space: normal;
+    }
+
+    .bf-app-shell .bf-sidebar-nav {
+        display: flex;
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 10px 8px !important;
+        gap: 3px;
+    }
+
+    .bf-app-shell .bf-nav-item {
+        display: flex;
+        flex: 0 0 auto;
+        justify-content: flex-start !important;
+        min-height: 44px;
+        gap: 9px;
+        padding: 7px 9px;
+    }
+
+    .bf-app-shell .bf-nav-item span {
+        display: block !important;
+        font-size: 12px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .bf-app-shell .bf-nav-item.active::after {
+        display: none;
+    }
+
+    .bf-app-shell .bf-sidebar-footer {
+        display: block !important;
+        flex: 0 0 auto;
+        padding: 8px 10px max(10px, env(safe-area-inset-bottom));
+    }
+
+    .bf-app-shell .bf-sidebar::after {
+        opacity: .15;
+    }
+
+    .bf-topbar {
+        display: flex;
+        min-width: 0;
+        min-height: 62px;
+        padding: 8px !important;
+        gap: 8px;
+    }
+
+    .bf-topbar .hamburger {
+        flex: 0 0 44px;
+        width: 44px;
+        height: 44px;
+    }
+
+    .topbar-controls {
+        display: flex;
+        flex: 1 1 auto;
+        min-width: 0;
+        gap: 8px;
+    }
+
+    .centre-picker {
+        flex: 1 1 auto;
+        min-width: 0;
+        max-width: 210px;
+    }
+
+    .centre-picker-trigger {
+        width: 100%;
+        min-height: 42px;
+        font-size: 12px;
+    }
+
+    .centre-popover {
+        width: min(230px, 75vw);
+        max-width: 75vw;
+    }
+
+    .global-search,
+    .bf-date-pill,
+    .help-button {
+        display: none !important;
+    }
+
+    .user-menu-trigger {
+        flex: 0 0 44px;
+        width: 44px;
+        min-width: 44px;
+    }
+
+    .user-copy,
+    .user-menu-trigger .chevron {
+        display: none;
+    }
+
+    .mobile-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 2500;
+        background: #061b2b85;
+        border: 0;
+    }
+}
+
+@media screen and (max-width: 600px) {
+
+    .bf-topbar-heading {
+        display: none !important;
+    }
+
+    .centre-picker {
+        max-width: none;
+    }
+
+    .bf-app-shell .bf-sidebar-header {
+        min-height: 70px;
+    }
+
+    .bf-app-shell .bf-logo {
+        width: 42px;
+        height: 42px;
+        flex-basis: 42px;
+    }
+}
