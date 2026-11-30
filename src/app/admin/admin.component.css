@@ -439,3 +439,657 @@ a { color: inherit; text-decoration: none; }
   .center-active-count { margin-left: auto; font-size: 7px; }
   .activity-metric-switch button { min-height: 23px; padding-inline: 5px; }
 }
+
+/* BOREAL DASHBOARD OXYGEN PREMIUM */
+
+.dashboard-page {
+    padding: 16px 20px 24px !important;
+    background: linear-gradient(145deg, #f5fbfd, #eaf3f8);
+}
+
+.dashboard-page app-ohb-banner {
+    display: block;
+    margin-bottom: 16px;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner {
+    position: relative;
+    min-height: 195px;
+    border: 1px solid #c0e4ec;
+    border-radius: 18px;
+    background: linear-gradient(105deg, #e9f8fc 0%, #d6f2f7 42%, #008fa8 78%, #07374c 100%);
+    box-shadow: 0 6px 20px #174b6015;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__copy {
+    position: relative;
+    width: 62%;
+    padding: 24px 30px;
+    z-index: 3;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner::before {
+    z-index: 1;
+    background: linear-gradient(
+        90deg,
+        #e9f8fc 0%,
+        #e3f7fb 33%,
+        #d2f2f5ec 46%,
+        #0ea3b42b 64%,
+        transparent 76%
+    );
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__photo {
+    left: 43%;
+    background-size: cover;
+    background-position: center;
+    opacity: 1;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner h1 {
+    font-size: clamp(25px, 2.8vw, 39px);
+    font-weight: 850;
+    line-height: 1.12;
+    color: #06344d;
+    letter-spacing: -.7px;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__icon {
+    width: 47px;
+    height: 47px;
+    flex-basis: 47px;
+    background: linear-gradient(145deg, #0abdc5, #087e9c);
+    color: #ffffff;
+    border: 0;
+    box-shadow: 0 4px 12px #078da43b;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner p {
+    font-size: 13px;
+    line-height: 1.6;
+    color: #325b71;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__copy::after {
+    content: "Votre espace de gestion intelligent.";
+    display: block;
+    margin-top: 13px;
+    font-size: 15px;
+    color: #008b98;
+    font-weight: 750;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__eyebrow {
+    color: #087b91;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+/* KPI premium */
+
+.dashboard-kpis {
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.dashboard-kpi {
+    min-height: 115px;
+    border: 1px solid var(--kpi-border, #d8e7ef);
+    border-radius: 15px;
+    background: linear-gradient(135deg, #ffffff, var(--kpi-surface, #edf6fa));
+    box-shadow: 0 4px 12px #10344f0a;
+    padding: 12px;
+    transition: transform .2s, box-shadow .2s;
+}
+
+.dashboard-kpi:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px #10344f18;
+}
+
+.kpi-patients {
+    --kpi-surface: #d1f3ef;
+    --kpi-border: #a2e5df;
+    --oxygen-icon: #08aab0;
+}
+
+.kpi-appointments {
+    --kpi-surface: #dcecff;
+    --kpi-border: #b5d6fa;
+    --oxygen-icon: #218aee;
+}
+
+.kpi-sessions {
+    --kpi-surface: #d8f4e8;
+    --kpi-border: #b2e8cf;
+    --oxygen-icon: #19b47f;
+}
+
+.kpi-packs {
+    --kpi-surface: #ede2fc;
+    --kpi-border: #d9c0f7;
+    --oxygen-icon: #a05be6;
+}
+
+.kpi-income {
+    --kpi-surface: #fff0d8;
+    --kpi-border: #f2d5a3;
+    --oxygen-icon: #eaa21c;
+}
+
+.kpi-expenses {
+    --kpi-surface: #ffe5e7;
+    --kpi-border: #f5c6ca;
+    --oxygen-icon: #dc5867;
+}
+
+.dashboard-kpi .kpi-icon {
+    width: 45px;
+    height: 45px;
+    border-radius: 13px;
+    background: linear-gradient(145deg, var(--oxygen-icon), var(--oxygen-icon));
+    color: white;
+    box-shadow: 0 3px 9px #183e4c18;
+}
+
+.dashboard-kpi .kpi-icon app-kpi-icon {
+    color: #fff;
+    --kpi-icon-color: #ffffff;
+    --kpi-icon-bg: transparent;
+}
+
+.dashboard-kpi .kpi-label {
+    font-size: 11px;
+    font-weight: 750;
+    color: #193b52;
+}
+
+.dashboard-kpi > strong {
+    font-size: clamp(19px, 1.6vw, 28px);
+    font-weight: 850;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-kpi > small {
+    font-size: 9px;
+    line-height: 1.4;
+}
+
+/* Charts and activity cards */
+
+.dashboard-charts,
+.dashboard-lower {
+    gap: 14px;
+}
+
+.dashboard-card {
+    min-width: 0;
+    padding: 17px;
+    border: 1px solid #d2e4ed;
+    border-radius: 16px;
+    background: linear-gradient(155deg, #ffffff, #f8fbfd);
+    box-shadow: 0 4px 13px #123a5510;
+}
+
+.card-heading h2 {
+    font-size: 14px;
+    font-weight: 800;
+    color: #12344e;
+}
+
+.card-heading p {
+    font-size: 11px;
+}
+
+.sessions-bars {
+    height: 140px;
+}
+
+.activity-chart svg {
+    height: 130px;
+}
+
+.donut-layout {
+    min-height: 145px;
+}
+
+.sessions-donut {
+    width: 125px;
+    flex-basis: 125px;
+}
+
+.pack-donut {
+    width: 125px;
+    flex-basis: 125px;
+}
+
+.sessions-donut strong,
+.pack-donut strong {
+    font-size: 25px;
+}
+
+.donut-legend > div,
+.donut-legend strong,
+.pack-breakdown > div:not(.pack-meter),
+.pack-breakdown strong {
+    font-size: 11px;
+}
+
+.lower-card {
+    min-height: 205px;
+}
+
+.appointment-status-summary {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    gap: 8px;
+}
+
+.appointment-status-summary > span {
+    padding: 9px;
+    border: 1px solid #dce9f0;
+    border-radius: 9px;
+    background: #f5f9fc;
+    font-size: 10px;
+}
+
+.dashboard-toolbar {
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 15px;
+}
+
+.period-switch button.active {
+    background: linear-gradient(135deg, #0cabae, #07869d);
+    border-color: #0b9ba9;
+}
+
+/* Responsive dashboard */
+
+@media (max-width: 1450px) {
+    .dashboard-kpi .kpi-label {
+        font-size: 10px;
+    }
+
+    .dashboard-kpi > strong {
+        font-size: 20px;
+    }
+}
+
+@media (max-width: 1200px) {
+    .dashboard-kpis {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .dashboard-charts,
+    .dashboard-lower {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .activity-chart-card,
+    .recent-card {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 600px) {
+
+    .dashboard-page {
+        padding: 10px !important;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner {
+        min-height: 190px;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner__copy {
+        width: 100%;
+        padding: 18px 15px;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner h1 {
+        font-size: 24px;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner__photo {
+        left: 20%;
+        opacity: .26;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner::before {
+        background: linear-gradient(90deg, #e9f8fcf5, #e9f8fc80);
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner__copy::after {
+        font-size: 12px;
+    }
+
+    .dashboard-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .dashboard-kpi {
+        grid-template-columns: 34px minmax(0, 1fr);
+        padding: 9px;
+        min-height: 100px;
+    }
+
+    .dashboard-kpi .kpi-icon {
+        width: 32px;
+        height: 32px;
+    }
+
+    .dashboard-kpi > strong {
+        font-size: 17px;
+    }
+
+    .dashboard-kpi .kpi-label {
+        font-size: 9px;
+    }
+
+    .dashboard-charts,
+    .dashboard-lower {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .activity-chart-card,
+    .recent-card {
+        grid-column: auto;
+    }
+
+    .dashboard-card {
+        padding: 12px;
+    }
+
+    .dashboard-toolbar {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .custom-period {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .date-range-arrow {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-kpi {
+        transition: none;
+    }
+}
+
+
+
+
+
+/* BOREAL DASHBOARD HERO V5 */
+
+.dashboard-page app-ohb-banner {
+    display: block;
+    margin-bottom: 12px;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner {
+    position: relative;
+    isolation: isolate;
+    min-height: 215px;
+    overflow: hidden;
+    border-radius: 17px;
+    border: 1px solid #2094a8;
+    background: linear-gradient(
+        110deg,
+        #032b40 0%,
+        #064458 48%,
+        #247e96 100%
+    );
+    box-shadow: 0 5px 17px #063b5020;
+}
+
+/* Panoramic chamber scene */
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__photo {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 47%;
+    height: 100%;
+    z-index: 0;
+    opacity: 1;
+    background-size: 100% 100%;
+    background-position: right center;
+    background-repeat: no-repeat;
+    transform: none;
+    border-radius: 0;
+
+    -webkit-mask-image: linear-gradient(
+        90deg,
+        transparent,
+        #000 23%,
+        #000 100%
+    );
+
+    mask-image: linear-gradient(
+        90deg,
+        transparent,
+        #000 23%,
+        #000 100%
+    );
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner::before {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(
+        90deg,
+        #032b40 0%,
+        #04394d 38%,
+        #06465cbb 50%,
+        transparent 69%
+    );
+}
+
+/* Welcome content */
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__copy {
+    position: relative;
+    width: 64%;
+    padding: 25px 35px;
+    z-index: 4;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__copy::before {
+    content: "";
+    position: absolute;
+    left: 16px;
+    top: 28px;
+    bottom: 28px;
+    width: 2px;
+    background: #31e8f5;
+    border-radius: 6px;
+    box-shadow: 0 0 10px #11dded;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__eyebrow {
+    color: #36e2ee;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .7px;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__heading {
+    gap: 13px;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner h1 {
+    color: #ffffff;
+    font-size: clamp(24px, 2.5vw, 38px);
+    font-weight: 850;
+    line-height: 1.15;
+    letter-spacing: -.6px;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner p {
+    color: #e6f7ff;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__copy::after {
+    content: "Votre espace de gestion intelligent.";
+    color: #30e6f0;
+    font-size: 15px;
+    font-weight: 750;
+    margin-top: 13px;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__icon {
+    background: linear-gradient(145deg, #13cbd7, #00869e);
+    border: 0;
+    color: white;
+    box-shadow: 0 3px 14px #08cddd40;
+}
+
+/* Flowing luminous waves */
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__accent {
+    position: absolute;
+    inset: auto 0 0 0;
+    width: 100%;
+    height: 90px;
+    z-index: 2;
+    opacity: .8;
+    pointer-events: none;
+    border: 0;
+    border-radius: 0;
+    transform: none;
+
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1400 100' preserveAspectRatio='none'%3E%3Cpath d='M0 45 Q180 125 410 84 T820 55 T1150 75 T1400 35 V100 H0Z' fill='%2300d5ed' opacity='.08'/%3E%3Cpath d='M0 45 Q180 125 410 84 T820 55 T1150 75 T1400 35' fill='none' stroke='%2333e8f7' stroke-width='2' opacity='.65'/%3E%3Cpath d='M0 60 Q210 130 450 90 T850 72 T1200 80 T1400 50' fill='none' stroke='%2300bad9' stroke-width='1.4' opacity='.6'/%3E%3C/svg%3E");
+
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+}
+
+/* Oxygen bubbles */
+
+.dashboard-page app-ohb-banner ::ng-deep .ohb-banner__bubble {
+    position: absolute;
+    z-index: 3;
+    border-radius: 50%;
+    border: 1px solid #8af0fb90;
+    background: radial-gradient(
+        circle at 25% 20%,
+        #d0ffff90,
+        #10beda35 23%,
+        #08788f10 65%,
+        #57e8f660
+    );
+    box-shadow: inset 0 0 9px #79ebfa45;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .bubble-one {
+    top: 13%;
+    left: 56%;
+    width: 29px;
+    height: 29px;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .bubble-two {
+    top: 35%;
+    left: 61%;
+    width: 21px;
+    height: 21px;
+}
+
+.dashboard-page app-ohb-banner ::ng-deep .bubble-three {
+    top: 65%;
+    left: 58%;
+    width: 13px;
+    height: 13px;
+}
+
+/* Compact KPI and charts */
+
+.dashboard-kpi {
+    min-height: 105px;
+}
+
+.dashboard-kpis {
+    margin-bottom: 12px;
+}
+
+.dashboard-card {
+    padding: 15px;
+}
+
+.sessions-bars {
+    height: 125px;
+}
+
+.activity-chart svg {
+    height: 115px;
+}
+
+/* Tablets */
+
+@media (max-width: 1100px) {
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner__copy {
+        width: 72%;
+        padding: 23px 27px;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner__photo {
+        width: 48%;
+        background-size: cover;
+        opacity: .65;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner h1 {
+        font-size: 27px;
+    }
+}
+
+/* Smartphones */
+
+@media (max-width: 767px) {
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner {
+        min-height: 210px;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner__copy {
+        width: 100%;
+        padding: 20px 18px;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner__copy::before {
+        left: 7px;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner__photo {
+        width: 100%;
+        opacity: .18;
+        background-size: cover;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner h1 {
+        font-size: 23px;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner p {
+        font-size: 12px;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner__copy::after {
+        font-size: 12px;
+    }
+
+    .dashboard-page app-ohb-banner ::ng-deep .ohb-banner__bubble {
+        opacity: .3;
+    }
+}

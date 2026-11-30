@@ -519,3 +519,79 @@
     }
 }
 
+
+/* BOREAL TOPBAR OXYGEN PREMIUM */
+
+.bf-topbar {
+    min-height: 70px;
+    background: linear-gradient(110deg, #ffffff, #f1faff);
+    border-bottom: 2px solid #14b2c2;
+    box-shadow: 0 4px 16px #183c5510;
+}
+
+.bf-topbar-title {
+    color: #092d49;
+    font-size: 17px;
+    font-weight: 850;
+}
+
+.bf-topbar-sub {
+    color: #547a91;
+    font-size: 11px;
+}
+
+.centre-picker-trigger,
+.bf-date-pill,
+.global-search,
+.topbar-icon-button {
+    background: #ffffff;
+    border-color: #cee3ee;
+    border-radius: 11px;
+    box-shadow: 0 2px 6px #123b5210;
+}
+
+.centre-picker-trigger {
+    color: #173e57;
+    font-weight: 750;
+}
+
+.user-avatar {
+    background: linear-gradient(140deg, #15c4ce, #078b9d);
+    color: #fff;
+    box-shadow: 0 3px 10px #0b9fb12a;
+}
+
+.user-copy strong {
+    font-size: 12px;
+}
+
+.user-copy small {
+    color: #547a91;
+}
+
+@media (max-width: 1024px) {
+    .bf-topbar {
+        min-height: 62px;
+        padding: 8px 12px;
+    }
+
+    .bf-topbar-title {
+        font-size: 14px;
+    }
+
+    .global-search {
+        display: none;
+    }
+}
+
+@media (max-width: 600px) {
+    .bf-topbar {
+        min-height: 58px;
+        padding: 7px;
+        gap: 5px;
+    }
+
+    .bf-topbar-title {
+        font-size: 12px;
+    }
+}
