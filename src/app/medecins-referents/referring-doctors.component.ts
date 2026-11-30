@@ -33,9 +33,8 @@ export class ReferringDoctorsComponent implements OnInit {
   loading = false;
   unavailable = false;
   error = '';
-  doctorModal = false;
-  referralModal = false;
-  detailModal = false;
+  activeModal: 'doctor-form' | 'doctor-detail' | 'referral-form' | null = null;
+  private modalReturnTarget: 'doctor-detail' | null = null;
   editingDoctorId: number | null = null;
   editingReferralId: number | null = null;
   saving = false;
@@ -58,14 +57,14 @@ export class ReferringDoctorsComponent implements OnInit {
   get lastResult(): number { return Math.min(this.page * this.pageSize, this.total); }
   get pagedDoctors(): ReferringDoctor[] { const start = (this.page - 1) * this.pageSize; return this.doctors.slice(start, start + this.pageSize); }
   get pagedReferrals(): DoctorReferral[] { const start = (this.page - 1) * this.pageSize; return this.referrals.slice(start, start + this.pageSize); }
-  get doctorName(): string { return this.selectedDoctor ? `Dr ${this.selectedDoctor.first_name} ${this.selectedDoctor.last_name}`.trim() : ''; }
+  get doctorName(): string { return this.selectedDoctor ? this.fullName(this.selectedDoctor) : ''; }
   referralPatientName(referral: DoctorReferral): string { return `${referral.patient_first_name} ${referral.patient_last_name}`.trim(); }
 
   refresh(): void {
     this.loadStats();
     if (this.tab === 'doctors') this.loadDoctors(); else this.loadReferrals();
   }
-  setTab(tab: 'doctors' | 'referrals'): void { this.tab = tab; this.page = 1; this.error = ''; if (tab === 'referrals') this.loadDoctorOptions(); this.refresh(); }
+  setTab(tab: 'doctors' | 'referrals'): void { this.activeModal = null; this.modalReturnTarget = null; this.selectedDoctor = null; this.tab = tab; this.page = 1; this.error = ''; if (tab === 'referrals') this.loadDoctorOptions(); this.refresh(); }
   onDoctorFiltersChanged(): void { this.page = 1; this.loadDoctors(); }
   onReferralFiltersChanged(): void { this.page = 1; this.loadReferrals(); }
   resetFilters(): void {
@@ -139,48 +138,86 @@ export class ReferringDoctorsComponent implements OnInit {
       : 'Le service Médecins référents est temporairement indisponible. Les endpoints VPS ne sont pas encore accessibles.';
   }
 
-  openDoctorCreate(): void { this.editingDoctorId = null; this.doctorDraft = this.emptyDoctor(); this.doctorModal = true; this.error = ''; }
+  openDoctorCreate(): void {
+    this.modalReturnTarget = null; this.selectedDoctor = null;
+    this.editingDoctorId = null; this.doctorDraft = this.emptyDoctor();
+    this.activeModal = 'doctor-form'; this.error = '';
+  }
   openDoctorEdit(doctor: ReferringDoctor): void {
+    const returnToDetail = this.activeModal === 'doctor-detail';
+    this.modalReturnTarget = returnToDetail ? 'doctor-detail' : null;
+    this.selectedDoctor = returnToDetail ? doctor : null;
     this.editingDoctorId = doctor.id;
     this.doctorDraft = { first_name: doctor.first_name, last_name: doctor.last_name, specialty: doctor.specialty, phone: doctor.phone, whatsapp: doctor.whatsapp, email: doctor.email, address: doctor.address, establishment: doctor.establishment, city: doctor.city, centre: doctor.centre, status: doctor.status, notes: doctor.notes };
-    this.doctorModal = true; this.error = '';
+    this.activeModal = 'doctor-form'; this.error = '';
+  }
+  cancelDoctorForm(): void {
+    this.activeModal = this.modalReturnTarget === 'doctor-detail' && this.selectedDoctor ? 'doctor-detail' : null;
+    this.modalReturnTarget = null; this.error = '';
+    if (!this.activeModal) this.selectedDoctor = null;
   }
   saveDoctor(): void {
     if (this.saving) return;
     this.saving = true; this.error = '';
     const request = this.editingDoctorId ? this.api.updateDoctor(this.editingDoctorId, this.doctorDraft) : this.api.createDoctor(this.doctorDraft);
-    request.subscribe({ next: () => { this.saving = false; this.doctorModal = false; this.loadDoctorOptions(); this.refresh(); }, error: e => { this.saving = false; this.error = this.backendMessage(e); } });
+    request.subscribe({ next: () => {
+      this.saving = false;
+      const returnToDetail = this.modalReturnTarget === 'doctor-detail' && !!this.selectedDoctor;
+      this.modalReturnTarget = null;
+      this.activeModal = returnToDetail ? 'doctor-detail' : null;
+      if (!returnToDetail) this.selectedDoctor = null;
+      this.loadDoctorOptions(); this.refresh();
+      if (returnToDetail) this.refreshSelectedDoctor();
+    }, error: e => { this.saving = false; this.error = this.backendMessage(e); } });
   }
   archiveDoctor(doctor: ReferringDoctor): void {
     if (!confirm(`Archiver le médecin ${doctor.first_name} ${doctor.last_name} ?`)) return;
     this.api.archiveDoctor(doctor.id).subscribe({ next: () => { this.loadDoctorOptions(); this.refresh(); }, error: e => this.error = this.backendMessage(e) });
   }
   openDoctorDetail(doctor: ReferringDoctor): void {
-    this.selectedDoctor = doctor; this.doctorHistory = []; this.detailModal = true; this.page = 1; this.loadReferrals(doctor.id, true);
+    this.modalReturnTarget = null; this.selectedDoctor = doctor; this.doctorHistory = []; this.activeModal = 'doctor-detail'; this.page = 1; this.loadReferrals(doctor.id, true);
   }
-  closeDoctorDetail(): void { this.detailModal = false; this.selectedDoctor = null; }
+  closeDoctorDetail(): void { this.activeModal = null; this.modalReturnTarget = null; this.selectedDoctor = null; }
   showReferralHistory(): void { this.setTab('referrals'); }
 
   openReferralCreate(doctor?: ReferringDoctor): void {
+    const returnToDetail = this.activeModal === 'doctor-detail';
+    if (doctor) this.selectedDoctor = doctor;
+    this.modalReturnTarget = returnToDetail && this.selectedDoctor ? 'doctor-detail' : null;
     this.editingReferralId = null;
     this.referralDraft = this.emptyReferral();
-    if (doctor) { this.referralDraft.doctor_id = doctor.id; this.selectedDoctor = doctor; }
-    this.referralModal = true; this.error = ''; this.loadDoctorOptions();
+    if (doctor) this.referralDraft.doctor_id = doctor.id;
+    this.activeModal = 'referral-form'; this.error = ''; this.loadDoctorOptions();
   }
   openReferralEdit(referral: DoctorReferral): void {
+    const returnToDetail = this.activeModal === 'doctor-detail' && this.selectedDoctor?.id === referral.doctor_id;
+    this.modalReturnTarget = returnToDetail ? 'doctor-detail' : null;
     this.editingReferralId = referral.id;
     this.referralDraft = { patient_first_name: referral.patient_first_name, patient_last_name: referral.patient_last_name, doctor_id: referral.doctor_id, referral_date: referral.referral_date, centre: referral.centre, notes: referral.notes || '' };
-    this.referralModal = true; this.error = ''; this.loadDoctorOptions();
+    this.activeModal = 'referral-form'; this.error = ''; this.loadDoctorOptions();
+  }
+  cancelReferralForm(): void {
+    this.activeModal = this.modalReturnTarget === 'doctor-detail' && this.selectedDoctor ? 'doctor-detail' : null;
+    this.modalReturnTarget = null; this.error = '';
+    if (!this.activeModal) this.selectedDoctor = null;
   }
   saveReferral(): void {
     if (this.saving) return;
     this.saving = true; this.error = '';
     const request = this.editingReferralId ? this.api.updateReferral(this.editingReferralId, this.referralDraft) : this.api.createReferral(this.referralDraft);
-    request.subscribe({ next: () => { this.saving = false; this.referralModal = false; this.loadDoctorOptions(); this.refresh(); if (this.detailModal && this.selectedDoctor) this.refreshSelectedDoctor(); }, error: e => { this.saving = false; this.error = this.backendMessage(e); } });
+    request.subscribe({ next: () => {
+      this.saving = false;
+      const returnToDetail = this.modalReturnTarget === 'doctor-detail' && !!this.selectedDoctor;
+      this.modalReturnTarget = null;
+      this.activeModal = returnToDetail ? 'doctor-detail' : null;
+      if (!returnToDetail) this.selectedDoctor = null;
+      this.loadDoctorOptions(); this.refresh();
+      if (returnToDetail) this.refreshSelectedDoctor();
+    }, error: e => { this.saving = false; this.error = this.backendMessage(e); } });
   }
   deleteReferral(referral: DoctorReferral): void {
     if (!confirm(`Supprimer l’orientation de ${this.referralPatientName(referral)} ?`)) return;
-    this.api.deleteReferral(referral.id).subscribe({ next: () => { this.loadDoctorOptions(); this.refresh(); if (this.detailModal && this.selectedDoctor) this.refreshSelectedDoctor(); }, error: e => this.error = this.backendMessage(e) });
+    this.api.deleteReferral(referral.id).subscribe({ next: () => { this.loadDoctorOptions(); this.refresh(); if (this.activeModal === 'doctor-detail' && this.selectedDoctor) this.refreshSelectedDoctor(); }, error: e => this.error = this.backendMessage(e) });
   }
   private loadDoctorOptions(): void {
     this.api.listDoctors({}).subscribe({
@@ -197,6 +234,7 @@ export class ReferringDoctorsComponent implements OnInit {
   }
   contactDoctor(doctor: ReferringDoctor): void {
     const phone = (doctor.whatsapp || doctor.phone).replace(/[^\d+]/g, '');
+    this.activeModal = null; this.modalReturnTarget = null; this.selectedDoctor = null;
     if (phone) window.open(`https://wa.me/${phone.replace(/^\+/, '')}`, '_blank', 'noopener');
   }
   whatsappUrl(doctor: ReferringDoctor): string { return `https://wa.me/${(doctor.whatsapp || doctor.phone).replace(/[^\d]/g, '')}`; }
@@ -210,7 +248,7 @@ export class ReferringDoctorsComponent implements OnInit {
   }
   mailto(doctor: ReferringDoctor): string { return doctor.email ? `mailto:${doctor.email}` : ''; }
   formatDate(date: string | null | undefined): string { return date ? new Intl.DateTimeFormat('fr-FR').format(new Date(`${date.slice(0, 10)}T12:00:00`)) : '—'; }
-  fullName(doctor: ReferringDoctor): string { return `${doctor.first_name} ${doctor.last_name}`.trim(); }
+  fullName(doctor: ReferringDoctor): string { return `${doctor.first_name} ${doctor.last_name}`.trim().replace(/^(?:dr\.?\s*)+/i, '').trim(); }
   trackDoctor(_index: number, item: ReferringDoctor): number { return item.id; }
   trackReferral(_index: number, item: DoctorReferral): number { return item.id; }
   private extractItems<T>(response: any): T[] {
