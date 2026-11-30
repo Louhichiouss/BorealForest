@@ -37,7 +37,6 @@ export class RapportsComponent implements OnInit, OnDestroy {
     { label: 'Virements bancaires', tab: 'transfers', icon: 'transfers' },
     { label: 'Marketing', tab: 'marketing', icon: 'marketing' }
   ];
-  readonly marketingApiNotice = 'Champ backend manquant : charts.marketing_sources dans la réponse de reports.php?tab=patients.';
   tab: ReportTab = 'overview';
   period = 'month';
   centre = '';
@@ -514,25 +513,61 @@ export class RapportsComponent implements OnInit, OnDestroy {
     const metrics: any = this.data?.metrics || {};
     const charts: any = this.data?.charts || {};
     const missing: string[] = [];
+    const hasChart = (...keys: string[]) => keys.some(key => charts[key] !== undefined);
+    const hasMetric = (...keys: string[]) => keys.some(key => metrics[key] !== undefined);
     const hasCentreSummary = metrics.centre_summary !== undefined || charts.centre_summary !== undefined || (this.data as any)?.centre_summary !== undefined;
-    if (!hasCentreSummary) missing.push('metrics.centre_summary');
-    if (metrics.packs_current === undefined && !this.centreSummaryMetric(['packs_active'])) missing.push('metrics.packs_current | centre_summary.packs_active');
-    if (charts.pack_distribution === undefined) missing.push('charts.pack_distribution');
-    if (charts.validated_sessions_by_centre === undefined && !this.centreSummaryMetric(['sessions'])) missing.push('charts.validated_sessions_by_centre | centre_summary.sessions');
-    if (charts.pathologies === undefined && charts.pathologies_top === undefined && charts.pathology_distribution === undefined && metrics.pathologies === undefined) missing.push('charts.pathologies');
-    if (charts.marketing_sources === undefined && charts.patients_by_marketing_source === undefined && metrics.marketing_sources === undefined) missing.push('charts.marketing_sources');
-    if (charts.finance_effective_by_centre === undefined && !this.summaryFinancialMetric(['recettes']) && !this.summaryFinancialMetric(['depenses'])) missing.push('charts.finance_effective_by_centre');
-    if (charts.patient_registrations === undefined && charts.patient_registrations_by_day === undefined && charts.patient_registrations_by_month === undefined) {
-      missing.push('charts.patient_registrations');
-    }
-    if (charts.finance_effective_by_day === undefined && charts.finance_by_month === undefined) {
-      missing.push('charts.finance_effective_by_day | charts.finance_by_month');
-    }
     const events: any = metrics.events;
-    if ((!Array.isArray(events?.by_status) || events?.status_available === false)
-      && charts.appointments_by_status === undefined && charts.appointment_status_distribution === undefined
-      && !this.centreSummaryRows().some(row => row?.appointments_by_status !== undefined)) {
-      missing.push('metrics.events.by_status | centre_summary.appointments_by_status');
+
+    // Reports.php returns a different payload for every tab. Validate only the
+    // fields consumed by the selected view, never fields from other reports.
+    switch (this.tab) {
+      case 'overview':
+        if (!hasCentreSummary) missing.push('centre_summary');
+        if (!hasMetric('packs_current') && !this.centreSummaryMetric(['packs_active'])) missing.push('packs_current');
+        if (!hasChart('pack_distribution')) missing.push('pack_distribution');
+        if (!hasChart('validated_sessions_by_centre') && !this.centreSummaryMetric(['sessions'])) missing.push('validated_sessions_by_centre');
+        if (!hasChart('pathologies') && !hasMetric('pathologies')) missing.push('pathologies');
+        if (!hasChart('marketing_sources') && !hasMetric('marketing_sources')) missing.push('marketing_sources');
+        if (!hasChart('finance_effective_by_centre') && !this.summaryFinancialMetric(['recettes']) && !this.summaryFinancialMetric(['depenses'])) missing.push('finance_effective_by_centre');
+        if (!hasChart('patient_registrations', 'patient_registrations_by_day', 'patient_registrations_by_month')) missing.push('patient_registrations');
+        if (!hasChart('finance_effective_by_day', 'finance_by_month')) missing.push('finance_series');
+        if ((!Array.isArray(events?.by_status) || events?.status_available === false)
+          && !hasChart('appointments_by_status', 'appointment_status_distribution')
+          && !this.centreSummaryRows().some(row => row?.appointments_by_status !== undefined)) missing.push('appointment_statuses');
+        break;
+      case 'patients':
+        if (!hasMetric('patients_total', 'patients')) missing.push('patient_totals');
+        if (!hasChart('pathologies') && !hasMetric('pathologies')) missing.push('pathologies');
+        if (!hasChart('marketing_sources') && !hasMetric('marketing_sources')) missing.push('marketing_sources');
+        if (!hasChart('patient_registrations', 'patient_registrations_by_day', 'patient_registrations_by_month')) missing.push('patient_registrations');
+        break;
+      case 'appointments':
+        if ((!Array.isArray(events?.by_status) || events?.status_available === false)
+          && !hasChart('appointments_by_status', 'appointment_status_distribution')
+          && !this.centreSummaryRows().some(row => row?.appointments_by_status !== undefined)) missing.push('appointment_statuses');
+        break;
+      case 'sessions':
+        if (!hasMetric('validated_sessions') && !hasChart('validated_sessions_by_centre') && !this.centreSummaryMetric(['sessions'])) missing.push('validated_sessions');
+        break;
+      case 'packs':
+        if (!hasMetric('packs', 'packs_current') && !this.centreSummaryMetric(['packs_active'])) missing.push('pack_totals');
+        if (!hasChart('pack_distribution') && !charts.pack_status) missing.push('pack_distribution');
+        break;
+      case 'finance': case 'recettes': case 'depenses':
+        if (!hasMetric('payment_totals', 'recettes', 'depenses') && !hasChart('finance_effective_by_centre', 'finance_effective_by_day', 'finance_by_month')) missing.push('finance_totals');
+        break;
+      case 'billing':
+        if (!hasMetric('factures')) missing.push('factures');
+        break;
+      case 'transfers':
+        if (!hasMetric('transfers')) missing.push('transfers');
+        break;
+      case 'rfid':
+        if (!hasMetric('rfid_cards', 'rfid_history')) missing.push('rfid_statistics');
+        break;
+      case 'marketing':
+        if (!hasChart('marketing_sources') && !hasMetric('marketing_sources')) missing.push('marketing_sources');
+        break;
     }
     return missing;
   }

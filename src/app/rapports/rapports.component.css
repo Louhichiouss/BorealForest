@@ -45,6 +45,36 @@
 @media(max-width:920px){.report-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.period-control{grid-column:1/-1;grid-row:1}.generate-button{grid-column:2;grid-row:auto}.report-export-actions{grid-column:1/-1;justify-content:flex-start}.chart-shell{height:180px}.donut-layout{min-height:176px}.donut-shell{height:170px}}
 @media(max-width:620px){.report-export-actions{grid-column:1/-1;width:100%;flex-wrap:wrap;justify-content:flex-start}.report-export-actions .refresh-button{margin-left:auto}.chart-shell{height:190px}.donut-layout{min-height:186px;grid-template-columns:minmax(120px,.9fr) minmax(115px,1.1fr)}.donut-shell{height:180px}.professional-kpis .metric-card{min-height:90px}}
 
+/* Compact, color-coded report navigation and stable BorealForest report cards. */
+.detailed-reports{padding:7px 9px;overflow:hidden}
+.report-card-grid{display:flex;flex-wrap:nowrap;gap:8px;padding:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
+.report-card-grid button{flex:1 0 108px;min-height:66px;gap:5px;border-radius:10px;background:#fff;box-shadow:0 2px 7px #173c5609;transition:background-color .14s ease,border-color .14s ease,box-shadow .14s ease}
+.report-card-grid button:hover:not(:disabled){transform:none;box-shadow:0 3px 10px #173c5612}
+.report-card-grid button.active{border-color:#10aaa7;background:linear-gradient(135deg,#0ca8ad,#078d99);color:#fff;box-shadow:0 4px 12px #078f9c25}
+.report-card-grid button.active .detail-card-icon,.report-card-grid button.active strong{color:#fff}
+.detail-card-icon{color:#2784d8}
+.report-card-grid button:nth-child(3n+1) .detail-card-icon{color:#168eab}
+.report-card-grid button:nth-child(3n+2) .detail-card-icon{color:#4677e5}
+.report-card-grid button:nth-child(3n) .detail-card-icon{color:#8459d5}
+.report-card-grid button.active .detail-card-icon{color:#fff}
+.professional-kpis .metric-card{transition:box-shadow .16s ease}
+.professional-kpis .metric-card:hover{transform:none;box-shadow:0 4px 13px #1538500b}
+.professional-kpis .metric-card:nth-child(8n+1){--accent:#0aa9a6;background:linear-gradient(145deg,#e9fbf9,#fff 78%)}
+.professional-kpis .metric-card:nth-child(8n+2){--accent:#367fdf;background:linear-gradient(145deg,#edf5ff,#fff 78%)}
+.professional-kpis .metric-card:nth-child(8n+3){--accent:#7d56d8;background:linear-gradient(145deg,#f4efff,#fff 78%)}
+.professional-kpis .metric-card:nth-child(8n+4){--accent:#e49a27;background:linear-gradient(145deg,#fff6e8,#fff 78%)}
+.professional-kpis .metric-card:nth-child(8n+5){--accent:#19a56f;background:linear-gradient(145deg,#eafaf2,#fff 78%)}
+.professional-kpis .metric-card:nth-child(8n+6){--accent:#e45c70;background:linear-gradient(145deg,#fff0f2,#fff 78%)}
+.professional-kpis .metric-card:nth-child(8n+7){--accent:#5c65d8;background:linear-gradient(145deg,#f0f1ff,#fff 78%)}
+.professional-kpis .metric-card:nth-child(8n){--accent:#1599bc;background:linear-gradient(145deg,#eafbff,#fff 78%)}
+.detail-table-scroll tbody tr:nth-child(even) td{background:#f7fafc}
+.detail-table-scroll tbody tr:hover td{background:#edf8f8}
+.ranking-list li:nth-child(4n+1)>i>b{background:linear-gradient(90deg,#0ca8a4,#21c2b0)}
+.ranking-list li:nth-child(4n+2)>i>b{background:linear-gradient(90deg,#367fdf,#68a5f1)}
+.ranking-list li:nth-child(4n+3)>i>b{background:linear-gradient(90deg,#8259dc,#b28cf4)}
+.ranking-list li:nth-child(4n)>i>b{background:linear-gradient(90deg,#e99a2d,#f6bd57)}
+@media(max-width:620px){.detailed-reports{padding:6px}.report-card-grid{gap:6px}.report-card-grid button{flex:0 0 102px;min-height:60px}.report-card-grid button strong{font-size:9px}}
+
 /* Native SVG reporting charts: rendered with Angular data bindings, independent of canvas sizing and paint timing. */
 .chart-shell{display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden}
 .report-svg,.native-donut{display:block;width:100%;height:100%;min-width:0;overflow:visible}
