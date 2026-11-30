@@ -1,5 +1,4 @@
 :host{--navy:#0a2342;--teal:#1a8fa0;--teal-light:#22b5cc;--ice:#e8f4f8;--grey-bg:#f0f4f7;--grey-border:#d4e2ea;--text:#1c2b3a;--muted:#6b8299;--sidebar-w:260px;display:block;min-height:100vh;font-family:'Segoe UI',system-ui,sans-serif;color:var(--text)}*,*::before,*::after{box-sizing:border-box}a{text-decoration:none}.bf-app-shell{min-height:100vh;background:var(--grey-bg)}.bf-sidebar{width:var(--sidebar-w);background:linear-gradient(180deg,#102e50,#0a2342);color:#fff;position:fixed;inset:0 auto 0 0;z-index:1000;display:flex;flex-direction:column}.bf-sidebar-header{padding:20px 18px 18px;border-bottom:1px solid #ffffff14}.bf-logo-block{display:flex;align-items:center;gap:12px}.bf-logo-icon{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--teal),var(--teal-light));display:grid;place-items:center;font-weight:800}.bf-logo-title{font-size:16px;font-weight:800}.bf-logo-sub{font-size:9px;letter-spacing:.8px;color:#ffffff85}.bf-sidebar-nav{padding:14px 10px;display:flex;flex:1;flex-direction:column;gap:4px;overflow:auto}.bf-nav-item{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:9px;color:#ffffffb8;font-size:13px;font-weight:650;transition:background .18s,color .18s}.bf-nav-item app-kpi-icon{width:20px;height:20px;border-radius:0;background:none;color:currentColor}.bf-nav-item app-kpi-icon svg{width:18px;height:18px}.bf-nav-item:hover,.bf-nav-item.active{background:linear-gradient(90deg,var(--teal),var(--teal-light));color:#fff}.bf-sidebar-footer{padding:14px;border-top:1px solid #ffffff14}.bf-admin-mini{display:flex;align-items:center;gap:10px;margin-bottom:12px}.bf-admin-avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--teal);font-size:12px;font-weight:800}.bf-admin-name{font-size:13px;font-weight:700}.bf-admin-role{font-size:11px;color:#ffffff75}.bf-logout{display:block;padding:10px 12px;border:1px solid #dc26264d;border-radius:8px;background:#dc262626;color:#fca5a5;font-size:13px}.bf-main{min-height:100vh;margin-left:var(--sidebar-w)}.bf-topbar{height:60px;position:sticky;top:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:#fff;border-bottom:1px solid var(--grey-border);box-shadow:0 1px 6px #0000000d}.bf-topbar-title{font-size:16px;font-weight:800;color:var(--navy)}.bf-topbar-sub{font-size:11px;color:var(--muted)}.bf-page-content{max-width:1700px;margin:0 auto;padding:22px}.mobile-menu-btn,.mobile-overlay{display:none}.transfer-safety{margin-top:18px;padding:14px 18px;border:1px solid #e8cc8a;border-radius:14px;background:#fff9e9;color:#675018}.transfer-safety strong{font-size:13px}.transfer-safety p{margin:6px 0 0;font-size:13px;line-height:1.5}.transfer-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:18px}.transfer-kpis article{min-width:0;min-height:118px;display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:auto 1fr;align-items:center;column-gap:10px;padding:13px;border:1px solid #dbe7ee;border-top:3px solid var(--teal);border-radius:14px;background:#fff;box-shadow:0 3px 12px #1538500d}.transfer-kpis app-kpi-icon{grid-row:1/3;width:42px;height:42px}.transfer-kpis span{font-size:11px;font-weight:750;color:#60778a;text-transform:uppercase;line-height:1.3}.transfer-kpis strong{font-size:14px;color:#71869a}.transfer-empty{margin-top:18px;padding:24px;border:1px solid #dce8f0;border-radius:16px;background:#fff}.transfer-empty h2{margin:0 0 8px;font-size:17px;color:var(--navy)}.transfer-empty p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}@media(max-width:1300px){.transfer-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:1000px){:host{--sidebar-w:0px}.bf-sidebar{position:relative;width:100%;height:auto}.bf-main{margin-left:0}.bf-sidebar-nav{flex-direction:row;overflow-x:auto}.bf-nav-item{min-width:max-content}.bf-sidebar-footer{display:none}.bf-page-content{padding:16px}}@media(max-width:760px){.mobile-menu-btn{display:flex;position:fixed;top:12px;left:12px;z-index:4000;width:42px;height:42px;align-items:center;justify-content:center;border:0;border-radius:10px;background:var(--navy);color:#fff;font-size:22px}.mobile-overlay{display:block;position:fixed;inset:0;z-index:2500;background:#0007}.bf-sidebar{display:flex!important;position:fixed!important;inset:0 auto 0 0!important;width:250px!important;height:100vh!important;transform:translateX(-100%);transition:transform .25s ease;z-index:3000}.bf-sidebar.mobile-open{transform:translateX(0)}.bf-sidebar-nav{flex-direction:column;overflow:auto}.bf-nav-item{min-width:0}.bf-sidebar-footer{display:block}.bf-main{width:100%;margin:0!important}.bf-topbar{padding:0 14px 0 62px}.bf-page-content{padding:14px}.transfer-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}@media(max-width:400px){.transfer-kpis{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.bf-nav-item,.bf-sidebar{transition:none}}
-
 .transfer-page{display:flex;flex-direction:column;gap:16px}.transfer-filters{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;overflow-x:auto;padding:10px;background:#fff;border:1px solid #d8e5ed;border-radius:14px;box-shadow:0 3px 12px #183c5508}.transfer-filters select,.transfer-search input,.transfer-custom-dates input{height:42px;border:1px solid #d3e1e9;border-radius:9px;background:#fff;color:#18324a;padding:0 11px;font:inherit;font-size:13px}.transfer-filters select{flex:0 0 auto;min-width:142px}.transfer-search{display:flex;align-items:center;gap:8px;flex:1 1 250px;min-width:220px;height:42px;border:1px solid #d3e1e9;border-radius:9px;padding:0 11px}.transfer-search svg{width:18px;height:18px;fill:none;stroke:#57738a;stroke-width:2;flex:none}.transfer-search input{border:0;outline:0;flex:1;min-width:0;padding:0}.transfer-periods{display:flex;align-items:center;gap:4px;flex:0 0 auto;white-space:nowrap}.transfer-periods button,.transfer-custom-dates button{height:38px;padding:0 10px;border:1px solid #d5e3eb;border-radius:8px;background:#fff;color:#28455c;font-size:12px;font-weight:650;cursor:pointer}.transfer-periods button.active,.transfer-custom-dates button{background:#13a3ad;border-color:#13a3ad;color:#fff}.transfer-custom-dates{display:flex;gap:6px;align-items:center;flex:none}.transfer-custom-dates label{display:flex;align-items:center;gap:4px;font-size:12px;color:#526a7e}.transfer-custom-dates input{width:140px}.transfer-date-note{margin:-8px 2px 0;color:#70869a;font-size:12px}.transfer-message{margin:0;padding:11px 14px;border-radius:10px;font-size:13px}.transfer-message.error{background:#fff0ef;border:1px solid #f3c7c3;color:#a3322b}.transfer-message.success{background:#effaf5;border:1px solid #bce5ce;color:#23734a}.transfer-kpis{margin:0}.transfer-kpis article{grid-template-columns:42px minmax(0,1fr);grid-template-rows:auto auto 1fr;gap:5px 10px;min-height:132px;border-top-width:3px}.transfer-kpis app-kpi-icon{grid-row:1/4;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:#eaf4fb;padding:10px;color:#19729a}.transfer-kpis app-kpi-icon svg{width:22px;height:22px}.transfer-kpis span{font-size:11px}.transfer-kpis strong{font-size:15px;color:#17334a;line-height:1.3}.transfer-kpis small{font-size:11px;color:#7b8e9e}.tone-blue{border-top-color:#3985d4!important}.tone-teal{border-top-color:#14a3a5!important}.tone-orange{border-top-color:#e39a3b!important}.tone-violet{border-top-color:#8966cc!important}.tone-amber{border-top-color:#e0b43c!important}.tone-green{border-top-color:#31a66a!important}.transfer-table-card{background:#fff;border:1px solid #dce7ed;border-radius:16px;box-shadow:0 4px 16px #143d5509;overflow:hidden}.transfer-table-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 18px;border-bottom:1px solid #e4edf2}.transfer-table-heading h2{margin:0;color:#102e4b;font-size:17px}.transfer-table-heading p{margin:4px 0 0;color:#718699;font-size:12px}.transfer-table-heading button,.transfer-actions button,.transfer-detail-modal button{border:1px solid #d4e1e8;border-radius:8px;background:#fff;color:#24445c;padding:8px 10px;cursor:pointer}.transfer-table-scroll{width:100%;overflow:auto}.transfer-table-scroll table{width:100%;border-collapse:collapse;min-width:920px}.transfer-table-scroll th{background:#f3f8fa;color:#50687b;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:12px 11px}.transfer-table-scroll td{padding:12px 11px;border-top:1px solid #eaf0f3;color:#30495c;font-size:12px;vertical-align:middle}.transfer-status{display:inline-block;padding:5px 8px;border-radius:20px;background:#eff4f7;font-size:11px;font-weight:700;white-space:nowrap}.transfer-status[data-status="confirmed"]{background:#e8f7ee;color:#247448}.transfer-status[data-status="pending"]{background:#fff5df;color:#956916}.transfer-status[data-status="cancelled"],.transfer-status[data-status="rejected"]{background:#fff0ef;color:#a33c36}.transfer-status[data-status="draft"]{background:#edf3fb;color:#45688f}.transfer-actions{display:flex;align-items:center;gap:5px;white-space:nowrap}.transfer-actions button{padding:6px 8px;font-size:11px}.transfer-actions button app-kpi-icon{width:16px;height:16px;display:block}.transfer-actions button.danger{color:#a33c36}.transfer-empty{text-align:center!important;color:#75899a!important;padding:26px!important}.transfer-modal-backdrop{position:fixed;inset:0;z-index:5000;display:grid;place-items:center;padding:20px;background:#081d34a8;overflow:auto}.transfer-modal{width:min(760px,100%);max-height:calc(100vh - 40px);overflow:auto;padding:20px;border-radius:18px;background:#fff;box-shadow:0 22px 70px #071c3355}.transfer-modal header{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;margin-bottom:18px}.transfer-modal header h2{margin:0;color:#102e4b;font-size:20px}.transfer-modal header p{margin:5px 0 0;color:#718699;font-size:12px}.transfer-modal header>button{width:36px;height:36px;font-size:22px;border:0;border-radius:9px;background:#eff4f7;color:#29465c}.transfer-form-grid,.transfer-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.transfer-form-grid label{display:flex;flex-direction:column;gap:6px;color:#405a6e;font-size:12px;font-weight:650}.transfer-form-grid label.full,.transfer-detail-grid .full{grid-column:1/-1}.transfer-form-grid input,.transfer-form-grid select,.transfer-form-grid textarea{width:100%;min-height:40px;border:1px solid #d3e1e9;border-radius:8px;padding:9px 10px;background:#fff;color:#1d3447;font:inherit;font-size:13px}.transfer-form-grid textarea{resize:vertical}.transfer-modal footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid #e6edf1}.transfer-modal footer button{min-height:40px;padding:0 15px;border:1px solid #d4e1e8;border-radius:8px;background:#fff;color:#29465c}.transfer-modal footer button[type=submit]{background:#149da7;border-color:#149da7;color:#fff;font-weight:700}.transfer-modal footer button:disabled{opacity:.55;cursor:not-allowed}.transfer-detail-modal{width:min(680px,100%)}.transfer-detail-grid{margin:8px 0 18px}.transfer-detail-grid>div{display:flex;flex-direction:column;gap:5px;padding:10px;border-radius:9px;background:#f5f8fa}.transfer-detail-grid span{color:#718699;font-size:11px}.transfer-detail-grid strong{color:#1c3449;font-size:13px;overflow-wrap:anywhere}.transfer-detail-modal h3{margin:18px 0 8px;color:#183a56;font-size:14px}.transfer-detail-modal ul,.transfer-audit-list{padding-left:20px}.transfer-detail-modal li{margin:8px 0;color:#405a6e;font-size:12px}.transfer-detail-modal li button{margin-left:8px;padding:5px 8px}.transfer-audit-list li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.transfer-audit-list li span{color:#718699;font-size:11px}.transfer-audit-list pre{width:100%;max-height:120px;overflow:auto;margin:0;padding:8px;border-radius:7px;background:#f5f8fa;font-size:11px;white-space:pre-wrap}
 @media(max-width:1280px){.transfer-filters{flex-wrap:wrap;overflow:visible}.transfer-search{flex-basis:100%}.transfer-periods{max-width:100%;overflow-x:auto}.transfer-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.transfer-page{gap:13px}.transfer-filters{align-items:stretch;padding:9px}.transfer-search{flex:1 1 100%;min-width:0}.transfer-filters select{flex:1 1 145px;min-width:0}.transfer-periods{width:100%;overflow-x:auto}.transfer-custom-dates{flex-wrap:wrap}.transfer-custom-dates label{flex:1 1 130px}.transfer-custom-dates input{width:100%}.transfer-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.transfer-table-heading{align-items:flex-start;padding:13px}.transfer-modal-backdrop{padding:8px;align-items:end}.transfer-modal{max-height:92vh;padding:16px;border-radius:17px 17px 10px 10px}.transfer-form-grid,.transfer-detail-grid{grid-template-columns:1fr}.transfer-form-grid label.full,.transfer-detail-grid .full{grid-column:auto}}
@@ -7,514 +6,434 @@
 .transfer-pagination{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid #e7eef2;color:#667e91;font-size:12px}.transfer-pagination button{min-height:36px;padding:0 12px;border:1px solid #d4e1e8;border-radius:8px;background:#fff;color:#24445c}.transfer-pagination button:disabled{opacity:.45;cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){.transfer-kpis article{transition:none}}
 .transfer-readonly-note{margin:0 0 14px;padding:11px 14px;border:1px solid #cfe1eb;border-radius:10px;background:#f7fbfd;color:#49677b;font-size:13px;font-weight:600;line-height:1.5}.transfer-readonly-note.full{grid-column:1/-1}
-
-
-/* ===== BOREALFOREST TRANSFER MODALS V2 ===== */
-
 .transfer-modal-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    background: rgba(10, 30, 52, .58);
-    backdrop-filter: blur(5px);
+position: fixed;
+inset: 0;
+z-index: 9999;
+display: flex;
+align-items: center;
+justify-content: center;
+padding: 20px;
+background: rgba(10, 30, 52, .58);
+backdrop-filter: blur(5px);
 }
-
 .transfer-modal {
-    width: 100%;
-    max-width: 850px;
-    max-height: 92vh;
-    padding: 0 !important;
-    border: 1px solid #dce7ef;
-    border-radius: 20px;
-    background: #ffffff;
-    box-shadow: 0 24px 80px rgba(12, 37, 62, .24);
-    overflow: auto;
-    scrollbar-width: thin;
-    scrollbar-color: #b8cbd8 transparent;
-    box-sizing: border-box;
+width: 100%;
+max-width: 850px;
+max-height: 92vh;
+padding: 0 !important;
+border: 1px solid #dce7ef;
+border-radius: 20px;
+background: #ffffff;
+box-shadow: 0 24px 80px rgba(12, 37, 62, .24);
+overflow: auto;
+scrollbar-width: thin;
+scrollbar-color: #b8cbd8 transparent;
+box-sizing: border-box;
 }
-
 .transfer-modal > header {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: #102b45 !important;
-    color: #ffffff !important;
-    padding: 18px 24px !important;
-    margin: 0 !important;
-    border-radius: 18px 18px 0 0;
+position: sticky;
+top: 0;
+z-index: 5;
+display: flex;
+align-items: center;
+justify-content: space-between;
+background: #102b45 !important;
+color: #ffffff !important;
+padding: 18px 24px !important;
+margin: 0 !important;
+border-radius: 18px 18px 0 0;
 }
-
 .transfer-modal > header h2 {
-    color: #ffffff !important;
-    font-size: 20px;
-    font-weight: 750;
-    margin: 0;
+color: #ffffff !important;
+font-size: 20px;
+font-weight: 750;
+margin: 0;
 }
-
 .transfer-modal > header button {
-    width: 36px;
-    height: 36px;
-    border: 0;
-    border-radius: 10px;
-    background: rgba(255,255,255,.12);
-    color: #ffffff;
-    font-size: 24px;
-    cursor: pointer;
+width: 36px;
+height: 36px;
+border: 0;
+border-radius: 10px;
+background: rgba(255,255,255,.12);
+color: #ffffff;
+font-size: 24px;
+cursor: pointer;
 }
-
 .transfer-modal > header button:hover {
-    background: rgba(255,255,255,.24);
+background: rgba(255,255,255,.24);
 }
-
 .transfer-modal form {
-    padding: 0 !important;
-    margin: 0 !important;
+padding: 0 !important;
+margin: 0 !important;
 }
-
 .transfer-modal .transfer-form-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0,1fr));
-    gap: 14px 18px;
-    padding: 22px 24px;
+display: grid;
+grid-template-columns: repeat(2, minmax(0,1fr));
+gap: 14px 18px;
+padding: 22px 24px;
 }
-
 .transfer-modal .transfer-form-grid label {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    color: #294761;
-    font-size: 12px;
-    font-weight: 650;
+display: flex;
+flex-direction: column;
+gap: 7px;
+color: #294761;
+font-size: 12px;
+font-weight: 650;
 }
-
 .transfer-modal .full {
-    grid-column: 1 / -1;
+grid-column: 1 / -1;
 }
-
 .transfer-modal input,
 .transfer-modal select,
 .transfer-modal textarea {
-    width: 100%;
-    min-width: 0;
-    min-height: 40px;
-    padding: 10px 12px;
-    border: 1px solid #d4e0e9;
-    border-radius: 9px;
-    background: #f8fafc;
-    color: #102b45;
-    font-size: 13px;
-    outline: none;
-    box-sizing: border-box;
-    transition: border-color .18s, box-shadow .18s;
+width: 100%;
+min-width: 0;
+min-height: 40px;
+padding: 10px 12px;
+border: 1px solid #d4e0e9;
+border-radius: 9px;
+background: #f8fafc;
+color: #102b45;
+font-size: 13px;
+outline: none;
+box-sizing: border-box;
+transition: border-color .18s, box-shadow .18s;
 }
-
 .transfer-modal input:focus,
 .transfer-modal select:focus,
 .transfer-modal textarea:focus {
-    border-color: #0095a1;
-    background: #ffffff;
-    box-shadow: 0 0 0 3px rgba(0,149,161,.10);
+border-color: #0095a1;
+background: #ffffff;
+box-shadow: 0 0 0 3px rgba(0,149,161,.10);
 }
-
 .transfer-modal input:disabled,
 .transfer-modal select:disabled {
-    background: #eef3f7;
-    color: #8293a5;
-    cursor: not-allowed;
+background: #eef3f7;
+color: #8293a5;
+cursor: not-allowed;
 }
-
 .transfer-modal textarea {
-    min-height: 65px;
-    resize: vertical;
+min-height: 65px;
+resize: vertical;
 }
-
 .transfer-modal .transfer-readonly-note {
-    padding: 12px 14px;
-    margin: 0;
-    border: 1px solid #c9e4ea;
-    border-radius: 10px;
-    background: #edf8fa;
-    color: #285b68;
-    font-size: 12px;
-    line-height: 1.6;
+padding: 12px 14px;
+margin: 0;
+border: 1px solid #c9e4ea;
+border-radius: 10px;
+background: #edf8fa;
+color: #285b68;
+font-size: 12px;
+line-height: 1.6;
 }
-
 .transfer-modal .transfer-readonly-note button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 9px 13px;
-    margin: 6px;
-    border: 0;
-    border-radius: 8px;
-    background: #087f8c;
-    color: #ffffff;
-    font-size: 12px;
-    font-weight: 650;
-    cursor: pointer;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+padding: 9px 13px;
+margin: 6px;
+border: 0;
+border-radius: 8px;
+background: #087f8c;
+color: #ffffff;
+font-size: 12px;
+font-weight: 650;
+cursor: pointer;
 }
-
 .transfer-modal .transfer-readonly-note button:hover {
-    background: #056773;
+background: #056773;
 }
-
 .transfer-modal input[type="file"] {
-    padding: 6px;
-    background: #f4f8fb;
-    border: 1px dashed #aecbd8;
+padding: 6px;
+background: #f4f8fb;
+border: 1px dashed #aecbd8;
 }
-
 .transfer-modal input[type="file"]::file-selector-button {
-    padding: 9px 14px;
-    margin-right: 12px;
-    border: 0;
-    border-radius: 7px;
-    background: #e0f1f4;
-    color: #087f8c;
-    font-weight: 650;
-    cursor: pointer;
+padding: 9px 14px;
+margin-right: 12px;
+border: 0;
+border-radius: 7px;
+background: #e0f1f4;
+color: #087f8c;
+font-weight: 650;
+cursor: pointer;
 }
-
 .transfer-modal .transfer-message.error {
-    margin: 0 24px 14px;
-    padding: 12px 14px;
-    border: 1px solid #fecaca;
-    border-radius: 9px;
-    background: #fef2f2;
-    color: #b91c1c;
-    font-size: 13px;
+margin: 0 24px 14px;
+padding: 12px 14px;
+border: 1px solid #fecaca;
+border-radius: 9px;
+background: #fef2f2;
+color: #b91c1c;
+font-size: 13px;
 }
-
 .transfer-modal footer {
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 16px 24px;
-    margin: 0;
-    border-top: 1px solid #e0e8ef;
-    background: #ffffff;
-    box-shadow: 0 -5px 20px rgba(12,37,62,.05);
+position: sticky;
+bottom: 0;
+z-index: 5;
+display: flex;
+justify-content: flex-end;
+align-items: center;
+flex-wrap: wrap;
+gap: 10px;
+padding: 16px 24px;
+margin: 0;
+border-top: 1px solid #e0e8ef;
+background: #ffffff;
+box-shadow: 0 -5px 20px rgba(12,37,62,.05);
 }
-
 .transfer-modal footer button {
-    min-height: 42px;
-    padding: 10px 18px;
-    border: 1px solid #d4e0e9;
-    border-radius: 9px;
-    background: #ffffff;
-    color: #102b45;
-    font-weight: 700;
-    cursor: pointer;
+min-height: 42px;
+padding: 10px 18px;
+border: 1px solid #d4e0e9;
+border-radius: 9px;
+background: #ffffff;
+color: #102b45;
+font-weight: 700;
+cursor: pointer;
 }
-
 .transfer-modal footer button[type="submit"] {
-    border-color: #008e98;
-    background: #008e98;
-    color: #ffffff;
+border-color: #008e98;
+background: #008e98;
+color: #ffffff;
 }
-
 .transfer-modal footer button[type="submit"]:hover {
-    background: #00757e;
+background: #00757e;
 }
-
 .transfer-modal button:disabled {
-    opacity: .5;
-    cursor: not-allowed;
+opacity: .5;
+cursor: not-allowed;
 }
-
 @media (max-width: 600px) {
-    .transfer-modal-backdrop {
-        padding: 10px;
-    }
-
-    .transfer-modal {
-        max-height: 95vh;
-        border-radius: 14px;
-    }
-
-    .transfer-modal .transfer-form-grid {
-        grid-template-columns: 1fr;
-        padding: 16px;
-    }
-
-    .transfer-modal > header,
-    .transfer-modal footer {
-        padding: 14px 16px !important;
-    }
-
-    .transfer-modal footer button {
-        flex: 1;
-    }
+.transfer-modal-backdrop {
+padding: 10px;
 }
-
-/* ===== END BOREALFOREST TRANSFER MODALS V2 ===== */
-
-
-/* ===== BOREALFOREST TRANSFERS DESIGN V3 ===== */
-
+.transfer-modal {
+max-height: 95vh;
+border-radius: 14px;
+}
+.transfer-modal .transfer-form-grid {
+grid-template-columns: 1fr;
+padding: 16px;
+}
+.transfer-modal > header,
+.transfer-modal footer {
+padding: 14px 16px !important;
+}
+.transfer-modal footer button {
+flex: 1;
+}
+}
 .transfer-kpis {
-    display: grid !important;
-    grid-template-columns: repeat(6,minmax(0,1fr));
-    gap: 14px;
+display: grid !important;
+grid-template-columns: repeat(6,minmax(0,1fr));
+gap: 14px;
 }
-
 .transfer-kpis article {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    text-align: center !important;
-    gap: 10px !important;
-    min-height: 155px;
-    padding: 18px 10px !important;
-    border-radius: 14px;
-    background: #ffffff;
-    box-shadow: 0 4px 15px rgba(16,43,69,.05);
+display: flex !important;
+flex-direction: column !important;
+align-items: center !important;
+justify-content: center !important;
+text-align: center !important;
+gap: 10px !important;
+min-height: 155px;
+padding: 18px 10px !important;
+border-radius: 14px;
+background: #ffffff;
+box-shadow: 0 4px 15px rgba(16,43,69,.05);
 }
-
 .transfer-kpis article app-kpi-icon {
-    position: static !important;
-    transform: none !important;
-    display: flex !important;
-    align-items: center;
-    justify-content: center;
-    width: 46px;
-    height: 46px;
-    margin: 0 auto !important;
-    border-radius: 50%;
-    background: #e8f4fa;
-    color: #087f9d;
+position: static !important;
+transform: none !important;
+display: flex !important;
+align-items: center;
+justify-content: center;
+width: 46px;
+height: 46px;
+margin: 0 auto !important;
+border-radius: 50%;
+background: #e8f4fa;
+color: #087f9d;
 }
-
 .transfer-kpis article span {
-    font-size: 11px;
-    font-weight: 700;
-    color: #607b91;
-    text-transform: uppercase;
+font-size: 11px;
+font-weight: 700;
+color: #607b91;
+text-transform: uppercase;
 }
-
 .transfer-kpis article strong {
-    display: block;
-    font-size: clamp(15px,1.2vw,22px) !important;
-    font-weight: 800 !important;
-    color: #102b45;
-    margin: 0 !important;
-    overflow-wrap: anywhere;
+display: block;
+font-size: clamp(15px,1.2vw,22px) !important;
+font-weight: 800 !important;
+color: #102b45;
+margin: 0 !important;
+overflow-wrap: anywhere;
 }
-
 .transfer-kpis article small {
-    display: none !important;
+display: none !important;
 }
-
 .transfer-kpis .tone-teal app-kpi-icon {
-    background: #e3f5f4;
-    color: #008e98;
+background: #e3f5f4;
+color: #008e98;
 }
-
 .transfer-kpis .tone-orange app-kpi-icon {
-    background: #fff4e2;
-    color: #d97706;
+background: #fff4e2;
+color: #d97706;
 }
-
 .transfer-kpis .tone-violet app-kpi-icon {
-    background: #f2ecfc;
-    color: #8054d6;
+background: #f2ecfc;
+color: #8054d6;
 }
-
 .transfer-kpis .tone-amber app-kpi-icon {
-    background: #fff8db;
-    color: #ca8a04;
+background: #fff8db;
+color: #ca8a04;
 }
-
 .transfer-kpis .tone-green app-kpi-icon {
-    background: #e7f8ed;
-    color: #16a34a;
+background: #e7f8ed;
+color: #16a34a;
 }
-
 .transfer-detail-modal {
-    max-width: 820px;
+max-width: 820px;
 }
-
 .transfer-detail-modal > header p {
-    color: #d0e3ef !important;
-    margin: 6px 0 0;
-    font-size: 12px;
+color: #d0e3ef !important;
+margin: 6px 0 0;
+font-size: 12px;
 }
-
 .transfer-detail-modal .transfer-detail-grid {
-    display: grid;
-    grid-template-columns: repeat(2,minmax(0,1fr));
-    gap: 14px;
-    padding: 24px;
+display: grid;
+grid-template-columns: repeat(2,minmax(0,1fr));
+gap: 14px;
+padding: 24px;
 }
-
 .transfer-detail-modal .transfer-detail-grid > div {
-    background: #f4f8fb;
-    border: 1px solid #e2eaf0;
-    border-radius: 12px;
-    padding: 16px;
+background: #f4f8fb;
+border: 1px solid #e2eaf0;
+border-radius: 12px;
+padding: 16px;
 }
-
 .transfer-detail-modal .transfer-detail-grid span {
-    display: block;
-    margin-bottom: 8px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #70869a;
+display: block;
+margin-bottom: 8px;
+font-size: 12px;
+font-weight: 600;
+color: #70869a;
 }
-
 .transfer-detail-modal .transfer-detail-grid strong {
-    font-size: 15px;
-    color: #102b45;
-    overflow-wrap: anywhere;
+font-size: 15px;
+color: #102b45;
+overflow-wrap: anywhere;
 }
-
 .transfer-detail-modal > h3 {
-    margin: 8px 24px 14px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid #e2eaf0;
-    font-size: 15px;
-    font-weight: 750;
-    color: #102b45;
+margin: 8px 24px 14px;
+padding-bottom: 10px;
+border-bottom: 1px solid #e2eaf0;
+font-size: 15px;
+font-weight: 750;
+color: #102b45;
 }
-
 .transfer-detail-modal > p {
-    margin: 0 24px 22px;
-    color: #70869a;
-    font-size: 13px;
+margin: 0 24px 22px;
+color: #70869a;
+font-size: 13px;
 }
-
 .transfer-detail-modal > ul,
 .transfer-detail-modal > ol {
-    margin: 0 24px 24px;
-    padding: 0;
-    list-style: none;
+margin: 0 24px 24px;
+padding: 0;
+list-style: none;
 }
-
 .transfer-audit-list li {
-    padding: 14px;
-    margin-bottom: 10px;
-    background: #f5f8fb;
-    border-left: 3px solid #0095a1;
-    border-radius: 8px;
+padding: 14px;
+margin-bottom: 10px;
+background: #f5f8fb;
+border-left: 3px solid #0095a1;
+border-radius: 8px;
 }
-
 .transfer-audit-list pre {
-    display: none;
+display: none;
 }
-
 .transfer-table th:last-child,
 .transfer-table td:last-child,
 .transfer-table-scroll th:last-child,
 .transfer-table-scroll td:last-child {
-    text-align: center !important;
+text-align: center !important;
 }
-
 .transfer-actions {
-    text-align: center !important;
+text-align: center !important;
 }
-
 .transfer-actions button {
-    vertical-align: middle;
-    margin: 3px;
-    border-radius: 8px;
+vertical-align: middle;
+margin: 3px;
+border-radius: 8px;
 }
-
 .transfer-date-note {
-    display: none;
+display: none;
 }
-
 @media(max-width:1200px) {
-    .transfer-kpis {
-        grid-template-columns: repeat(3,minmax(0,1fr));
-    }
+.transfer-kpis {
+grid-template-columns: repeat(3,minmax(0,1fr));
 }
-
+}
 @media(max-width:600px) {
-    .transfer-kpis {
-        grid-template-columns: repeat(2,minmax(0,1fr));
-    }
-
-    .transfer-detail-modal .transfer-detail-grid {
-        grid-template-columns: 1fr;
-        padding: 16px;
-    }
+.transfer-kpis {
+grid-template-columns: repeat(2,minmax(0,1fr));
 }
-
-/* ===== END BOREALFOREST TRANSFERS DESIGN V3 ===== */
-
-/* ===== TRANSFER SEARCH FIX ===== */
-
+.transfer-detail-modal .transfer-detail-grid {
+grid-template-columns: 1fr;
+padding: 16px;
+}
+}
 .transfer-filters .transfer-search {
-    display: flex !important;
-    align-items: center !important;
-    flex: 1 1 300px;
-    gap: 12px;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0 14px !important;
-    margin: 0 !important;
-    border: 1px solid #cbdce8 !important;
-    border-radius: 10px !important;
-    background: #ffffff !important;
-    box-sizing: border-box;
-    overflow: hidden;
+display: flex !important;
+align-items: center !important;
+flex: 1 1 300px;
+gap: 12px;
+min-width: 0;
+min-height: 44px;
+padding: 0 14px !important;
+margin: 0 !important;
+border: 1px solid #cbdce8 !important;
+border-radius: 10px !important;
+background: #ffffff !important;
+box-sizing: border-box;
+overflow: hidden;
 }
-
 .transfer-search svg {
-    position: static !important;
-    transform: none !important;
-    flex-shrink: 0;
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: #52748e;
-    stroke-width: 1.8;
-    pointer-events: none;
+position: static !important;
+transform: none !important;
+flex-shrink: 0;
+width: 18px;
+height: 18px;
+fill: none;
+stroke: #52748e;
+stroke-width: 1.8;
+pointer-events: none;
 }
-
 .transfer-filters .transfer-search input {
-    flex: 1;
-    width: 100% !important;
-    min-width: 0;
-    height: 42px !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    border: none !important;
-    outline: none !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    background: transparent !important;
-    color: #102b45;
-    font-size: 13px;
+flex: 1;
+width: 100% !important;
+min-width: 0;
+height: 42px !important;
+padding: 0 !important;
+margin: 0 !important;
+border: none !important;
+outline: none !important;
+border-radius: 0 !important;
+box-shadow: none !important;
+background: transparent !important;
+color: #102b45;
+font-size: 13px;
 }
-
 .transfer-search input::placeholder {
-    color: #71869a;
-    opacity: 1;
+color: #71869a;
+opacity: 1;
 }
-
 .transfer-filters .transfer-search:focus-within {
-    border-color: #0095a1 !important;
-    box-shadow: 0 0 0 3px rgba(0,149,161,.10);
+border-color: #0095a1 !important;
+box-shadow: 0 0 0 3px rgba(0,149,161,.10);
 }
-
-/* ===== END TRANSFER SEARCH FIX ===== */
-
-/* ===== TRANSFERS PAGE DESIGN REFRESH ===== */
 .transfer-page{display:grid;gap:16px;min-width:0;padding-bottom:28px;color:#15334b}
 .transfer-page,.transfer-page *{box-sizing:border-box}
 .transfer-page .transfer-filters{display:grid;grid-template-columns:minmax(250px,1.8fr) repeat(3,minmax(132px,.85fr));align-items:end;gap:10px;padding:14px;border:1px solid #dce7ee;border-radius:15px;background:linear-gradient(135deg,#fff 0%,#f6fafc 100%);box-shadow:0 5px 18px rgba(16,43,69,.06)}
@@ -584,11 +503,25 @@
 .transfer-page .transfer-message{padding:10px 13px;border:1px solid #dce7ec;border-radius:10px;font-size:11px;line-height:1.45}
 .transfer-page .transfer-message.error{border-color:#f2c8ce;background:#fff3f4;color:#a63849}
 .transfer-page .transfer-message.success{border-color:#bfe7d1;background:#effaf3;color:#18794e}
-
 @media(max-width:1320px){.transfer-page .transfer-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.transfer-page .transfer-filters{grid-template-columns:minmax(210px,1.4fr) repeat(2,minmax(130px,1fr))}.transfer-page .transfer-periods,.transfer-page .transfer-custom-dates{grid-column:1/-1}}
 @media(max-width:760px){.transfer-page{gap:12px}.transfer-page .transfer-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:11px}.transfer-page .transfer-search,.transfer-page .transfer-periods,.transfer-page .transfer-custom-dates{grid-column:1/-1}.transfer-page .transfer-periods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.transfer-page .transfer-periods button{padding:0 6px;font-size:9px}.transfer-page .transfer-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.transfer-page .transfer-kpis article{min-height:112px;padding:11px!important;grid-template-columns:34px minmax(0,1fr);gap:4px 8px!important;border-radius:12px}.transfer-page .transfer-kpi-symbol{width:33px;height:33px;border-radius:10px}.transfer-page .transfer-kpi-symbol app-kpi-icon,.transfer-page .transfer-kpi-symbol app-kpi-icon svg{width:24px!important;height:24px!important}.transfer-page .transfer-kpi-label{font-size:8px}.transfer-page .transfer-kpis article strong{font-size:clamp(13px,3.8vw,17px)!important;white-space:normal;overflow-wrap:anywhere}.transfer-page .transfer-kpis article small{font-size:8px}.transfer-page .transfer-table-heading{align-items:flex-start;padding:13px}.transfer-page .transfer-table-heading h2{font-size:15px}.transfer-page .transfer-table-scroll table{min-width:860px}.transfer-page .transfer-pagination{justify-content:center}.transfer-page .transfer-date-note{margin-top:-4px}}
 @media(max-width:420px){.transfer-page .transfer-filters{grid-template-columns:minmax(0,1fr)}.transfer-page .transfer-filters>select,.transfer-page .transfer-search,.transfer-page .transfer-periods,.transfer-page .transfer-custom-dates{grid-column:1}.transfer-page .transfer-periods{grid-template-columns:repeat(2,minmax(0,1fr))}.transfer-page .transfer-kpis article{grid-template-columns:28px minmax(0,1fr);padding:9px!important}.transfer-page .transfer-kpi-symbol{width:27px;height:27px}.transfer-page .transfer-kpi-label{font-size:7px}.transfer-page .transfer-kpis article strong{font-size:clamp(13px,3.8vw,16px)!important;white-space:normal;overflow-wrap:anywhere}.transfer-page .transfer-table-heading{flex-direction:column}.transfer-page .transfer-table-heading>button{align-self:flex-end}}
 @media(prefers-reduced-motion:reduce){.transfer-page .transfer-kpis article,.transfer-page .transfer-periods button,.transfer-page .transfer-actions button{animation:none!important;transition:none!important}}
-/* ===== END TRANSFERS PAGE DESIGN REFRESH ===== */
-
 .transfer-account-field{min-width:0;display:flex;align-items:flex-end;gap:8px}.transfer-account-field>label{flex:1 1 auto;min-width:0}.transfer-account-field .add-bank-account-button{flex:0 0 auto;min-height:40px;padding:0 11px;border:1px solid #b9dce0;border-radius:9px;background:#edfafa;color:#087f8c;font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}.transfer-account-field .add-bank-account-button:disabled{opacity:.58;cursor:not-allowed}.required-mark{color:#d52c3a;font-weight:800}.transfer-form-help{margin:0 24px 14px;padding:9px 12px;border:1px solid #d9e9ee;border-radius:8px;background:#f5fafc;color:#526b7c;font-size:12px;line-height:1.45}.transfer-field-label{line-height:1.2}.transfer-account-modal .transfer-form-help{margin-top:0}@media(max-width:600px){.transfer-account-field{align-items:stretch;flex-direction:column}.transfer-account-field .add-bank-account-button{width:100%}.transfer-form-help{margin-inline:14px}}
+.edit-bank-account-button {
+display: inline-flex;
+align-items: center;
+justify-content: center;
+flex-shrink: 0;
+width: 38px;
+height: 38px;
+padding: 0;
+border: 1px solid #badce0;
+border-radius: 8px;
+background: #eff9fa;
+color: #008d99;
+cursor: pointer;
+}
+.edit-bank-account-button:hover {
+background: #dff4f5;
+}

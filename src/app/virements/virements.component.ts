@@ -49,6 +49,8 @@ export class VirementsComponent implements OnInit, OnDestroy {
   transferConfirmEnabled = false;
   transferCancelEnabled = false;
   accountCreateEnabled = false;
+  accountEditEnabled = false;
+  editingAccountId: number | null = null;
   error = '';
   notice = '';
   transfers: TransferRow[] = [];
@@ -103,7 +105,7 @@ export class VirementsComponent implements OnInit, OnDestroy {
     this.loadTransfers();
     this.loadAccounts();
   }
-  onLoggedOut(): void { this.activeModal = null; this.accountError = ''; this.capabilitySubscription?.unsubscribe(); this.authenticated = false; this.role = ''; this.transferMutationsEnabled = false; this.transferCreateEnabled = false; this.transferEditEnabled = false; this.transferConfirmEnabled = false; this.transferCancelEnabled = false; this.accountCreateEnabled = false; this.transfers = []; this.summary = null; this.accounts = []; this.accountsLoading = false; this.accountsError = ''; this.details = null; this.editing = null; this.selectedFile = null; this.offset = 0; }
+  onLoggedOut(): void { this.activeModal = null; this.accountError = ''; this.capabilitySubscription?.unsubscribe(); this.authenticated = false; this.role = ''; this.transferMutationsEnabled = false; this.transferCreateEnabled = false; this.transferEditEnabled = false; this.transferConfirmEnabled = false; this.transferCancelEnabled = false; this.accountCreateEnabled = false; this.accountEditEnabled = false; this.transfers = []; this.summary = null; this.accounts = []; this.accountsLoading = false; this.accountsError = ''; this.details = null; this.editing = null; this.selectedFile = null; this.offset = 0; }
 
   private capabilitySubscription?: Subscription;
 
@@ -114,7 +116,7 @@ export class VirementsComponent implements OnInit, OnDestroy {
     this.transferEditEnabled = false;
     this.transferConfirmEnabled = false;
     this.transferCancelEnabled = false;
-    this.accountCreateEnabled = false;
+    this.accountCreateEnabled = false; this.accountEditEnabled = false;
 
     if (!this.authenticated) return;
 
@@ -125,7 +127,7 @@ export class VirementsComponent implements OnInit, OnDestroy {
         this.transferEditEnabled = available.transfersEdit === true;
         this.transferConfirmEnabled = available.transfersConfirm === true;
         this.transferCancelEnabled = available.transfersCancel === true;
-        this.accountCreateEnabled = available.bankAccountsCreate === true;
+        this.accountCreateEnabled = available.bankAccountsCreate === true; this.accountEditEnabled = available.bankAccountsEdit === true;
         this.transferMutationsEnabled = this.transferCreateEnabled || this.transferEditEnabled || this.transferConfirmEnabled || this.transferCancelEnabled;
       },
       error: () => {
@@ -134,7 +136,7 @@ export class VirementsComponent implements OnInit, OnDestroy {
         this.transferEditEnabled = false;
         this.transferConfirmEnabled = false;
         this.transferCancelEnabled = false;
-        this.accountCreateEnabled = false;
+        this.accountCreateEnabled = false; this.accountEditEnabled = false;
       }
     });
   }
@@ -149,7 +151,34 @@ export class VirementsComponent implements OnInit, OnDestroy {
     account_last4: ''
   };
 
+
+  openAccountEdit(target: 'source' | 'destination'): void {
+    if (!this.authenticated || !this.accountEditEnabled || !this.showForm) return;
+
+    const id = Number(target === 'source'
+      ? this.draft.source_account_id
+      : this.draft.destination_account_id);
+
+    const account = this.accounts.find(a => Number(a.id) === id);
+
+    if (!account) return;
+
+    this.editingAccountId = id;
+    this.accountTarget = target;
+
+    this.accountDraft = {
+      centre: account.centre,
+      bank_name: account.bank_name,
+      account_label: account.account_label,
+      account_last4: account.account_last4 || ''
+    };
+
+    this.accountError = '';
+    this.accountModalReturnTo = 'transfer';
+    this.activeModal = 'account';
+  }
   openAccountCreate(target: 'source' | 'destination'): void {
+    this.editingAccountId = null;
     if (!this.authenticated ||
         !this.accountCreateEnabled ||
         !this.showForm) return;
@@ -178,7 +207,7 @@ export class VirementsComponent implements OnInit, OnDestroy {
   }
 
   saveBankAccount(): void {
-    if (this.accountSaving || !this.authenticated || !this.accountCreateEnabled) return;
+    if (this.accountSaving || !this.authenticated || !(this.editingAccountId ? this.accountEditEnabled : this.accountCreateEnabled)) return;
 
     const data = {
       centre: this.accountDraft.centre,
@@ -201,11 +230,11 @@ export class VirementsComponent implements OnInit, OnDestroy {
     this.accountSaving = true;
     this.accountError = '';
 
-    this.service.createBankAccount(data).subscribe({
+    const request = this.editingAccountId ? this.service.updateBankAccount({...data, id: this.editingAccountId}) : this.service.createBankAccount(data); request.subscribe({
       next: (res: any) => {
         this.accountSaving = false;
 
-        if (!this.authenticated || !this.accountCreateEnabled) return;
+        if (!this.authenticated) return;
 
         if (Number(res?.success) !== 1) {
           this.accountError =
@@ -220,7 +249,7 @@ export class VirementsComponent implements OnInit, OnDestroy {
         }
         this.activeModal = this.accountModalReturnTo;
         this.accountModalReturnTo = null;
-        this.notice = 'Compte bancaire enregistré.';
+        this.notice = this.editingAccountId ? 'Compte bancaire modifié.' : 'Compte bancaire enregistré.'; this.editingAccountId = null;
         this.loadAccountsForForm(this.draft.centre, createdId);
       },
       error: (e: any) => {

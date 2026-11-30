@@ -199,6 +199,13 @@ export class ServiceService {
     return this.securePost<any>('api/cash_closures.php', data);
   }
 
+
+  updateBankAccount(data: any): Observable<any> {
+    return this.securePost<any>(
+      'api/transfers.php?action=account_update',
+      data
+    );
+  }
   createBankAccount(data: any): Observable<any> {
     return this.securePost<any>(
       'api/transfers.php?action=account_create', data
@@ -686,7 +693,14 @@ rfidLookup(uid: string) {
   );
 }
 
-  getPatientPacks(patientId?: number, centre?: string, filters: Record<string, string> = {}) {
+  
+  deletePatientPack(packId: number): Observable<any> {
+    return this.securePost<any>(
+      'api/patient_packs_modern.php?action=delete',
+      { pack_id: packId }
+    );
+  }
+getPatientPacks(patientId?: number, centre?: string, filters: Record<string, string> = {}) {
   let params = new HttpParams();
   if (patientId) params = params.set('patient_id', String(patientId));
   const selectedCentre = centre ?? this.centerContext.selectedCentre;
