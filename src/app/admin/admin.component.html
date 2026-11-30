@@ -69,7 +69,7 @@
       </a>
       <a class="dashboard-kpi kpi-appointments" routerLink="/rendezvous">
         <span class="kpi-icon"><app-kpi-icon name="calendar"></app-kpi-icon></span>
-        <span class="kpi-label">Rendez-vous</span><strong [class.unavailable]="totalAppointments === null">{{ totalAppointments === null ? 'Indisponible' : totalAppointments }}</strong><small>{{ filterLabel }}</small>
+        <span class="kpi-label">Rendez-vous</span><strong [class.unavailable]="totalAppointments === null">{{ totalAppointments === null ? 'Indisponible' : totalAppointments }}</strong><small>{{ filterLabel }} · aujourd’hui : {{ todayAppointmentsCount === null ? 'Indisponible' : todayAppointmentsCount }}</small>
       </a>
       <a class="dashboard-kpi kpi-sessions" routerLink="/rfid">
         <span class="kpi-icon"><app-kpi-icon name="lungs"></app-kpi-icon></span>
@@ -81,17 +81,17 @@
       </a>
       <a class="dashboard-kpi kpi-income" routerLink="/recette">
         <span class="kpi-icon"><app-kpi-icon name="money"></app-kpi-icon></span>
-        <span class="kpi-label">Recettes</span><strong [class.unavailable]="!financialAvailable">{{ formatDashboardMoney(totalRecettes) }} <em *ngIf="financialAvailable">DT</em></strong><small>{{ filterLabel }}</small>
+        <span class="kpi-label">Recettes confirmées</span><strong [class.unavailable]="totalRecettes === null">{{ formatDashboardMoney(totalRecettes) }} <em *ngIf="totalRecettes !== null">DT</em></strong><small>{{ filterLabel }}</small>
       </a>
       <a class="dashboard-kpi kpi-expenses" routerLink="/depense">
         <span class="kpi-icon"><app-kpi-icon name="expense"></app-kpi-icon></span>
-        <span class="kpi-label">Dépenses</span><strong [class.unavailable]="!financialAvailable">{{ formatDashboardMoney(totalDepenses) }} <em *ngIf="financialAvailable">DT</em></strong><small>{{ filterLabel }}</small>
+        <span class="kpi-label">Dépenses confirmées</span><strong [class.unavailable]="totalDepenses === null">{{ formatDashboardMoney(totalDepenses) }} <em *ngIf="totalDepenses !== null">DT</em></strong><small>Résultat financier : <span [class.unavailable-text]="netProfit === null">{{ netProfit === null ? 'Indisponible' : formatMoney(netProfit) + ' DT' }}</span></small>
       </a>
     </section>
 
     <section class="dashboard-charts" aria-label="Graphiques d’activité">
       <article class="dashboard-card sessions-bars-card">
-        <div class="card-heading"><div><h2>Séances par centre</h2><p>Compteurs historiques documentés</p></div><span class="card-mark">01</span></div>
+        <div class="card-heading"><div><h2>Séances validées par centre</h2><p>Validations RFID · {{ filterLabel }}</p></div><span class="card-mark">01</span></div>
         <ng-container *ngIf="sessionCenterRows as centers; else sessionsUnavailable">
           <div class="sessions-bars">
             <div class="bar-y-axis"><span>{{ sessionBarMax }}</span><span>{{ sessionBarMax * .75 | number:'1.0-0' }}</span><span>{{ sessionBarMax * .5 | number:'1.0-0' }}</span><span>{{ sessionBarMax * .25 | number:'1.0-0' }}</span><span>0</span></div>
@@ -103,7 +103,7 @@
             </div>
             </div>
           </div>
-          <p class="chart-footnote">{{ selectedCenter || 'Tunis · Sfax · Sousse' }} · séances réalisées déclarées</p>
+          <p class="chart-footnote">{{ selectedCenter || 'Tunis · Sfax · Sousse' }} · validations du backend</p>
         </ng-container>
         <ng-template #sessionsUnavailable><div class="chart-unavailable">Répartition des séances indisponible avec les droits ou données actuels.</div></ng-template>
       </article>
@@ -121,7 +121,7 @@
 
       <article class="dashboard-card activity-chart-card">
         <div class="card-heading"><div><h2>Évolution de l’activité</h2><p>Rendez-vous du jour · par tranche horaire</p></div><span class="card-mark">03</span></div>
-        <ng-container *ngIf="eventsAvailable; else activityUnavailable">
+        <ng-container *ngIf="activityChartAvailable; else activityUnavailable">
           <div class="activity-chart">
             <div class="chart-axis"><span>+ RDV</span><span>0</span></div>
             <svg viewBox="0 0 440 132" preserveAspectRatio="none" role="img" aria-label="Évolution du nombre de rendez-vous aujourd’hui">
@@ -133,13 +133,32 @@
             <div class="chart-time-labels"><span *ngFor="let point of activityBuckets">{{ point.label }}</span></div>
           </div>
         </ng-container>
-        <ng-template #activityUnavailable><div class="chart-unavailable">Activité indisponible pour cette session.</div></ng-template>
+        <ng-template #activityUnavailable><div class="chart-unavailable">La série par période n’est pas fournie par l’API. Les rendez-vous listés restent ceux du jour.</div></ng-template>
       </article>
     </section>
 
     <section class="dashboard-lower" aria-label="Suivi opérationnel">
       <article class="dashboard-card lower-card appointments-card">
         <div class="card-heading"><div><h2>Prochains rendez-vous</h2><p>{{ todayAgendaLabel }}</p></div><a routerLink="/rendezvous" aria-label="Ouvrir les rendez-vous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+        <div class="appointment-status-summary" *ngIf="eventStatusesAvailable; else statusUnavailable" aria-label="Rendez-vous par statut pour la période sélectionnée">
+          <span><i class="pending-dot"></i>En attente <strong>{{ pendingCount === null ? 'Indisponible' : pendingCount }}</strong></span>
+          <span><i class="confirmed-dot"></i>Confirmés <strong>{{ confirmedCount === null ? 'Indisponible' : confirmedCount }}</strong></span>
+          <span><i class="completed-dot"></i>Terminés <strong>{{ doneCount === null ? 'Indisponible' : doneCount }}</strong></span>
+          <span><i class="cancelled-dot"></i>Annulés <strong>{{ cancelledCount === null ? 'Indisponible' : cancelledCount }}</strong></span>
+        </div>
+        <ng-template #statusUnavailable><p class="status-unavailable">Statuts non disponibles pour la période sélectionnée.</p></ng-template>
+        <div class="center-summary" *ngIf="dashboardAvailable">
+          <h3>Vue par centre <small>patients · rendez-vous aujourd’hui · finances confirmées</small></h3>
+          <div class="center-summary-row center-summary-head"><span>Centre</span><span>Patients</span><span>RDV</span><span>Recettes</span><span>Dépenses</span><span>Résultat</span></div>
+          <div class="center-summary-row" *ngFor="let row of centerSummaryRows">
+            <strong class="center-summary-name">{{ row.name }}</strong>
+            <span data-label="Patients">{{ row.patients === null ? 'Indisponible' : row.patients }}</span>
+            <span data-label="RDV aujourd’hui">{{ row.appointments === null ? 'Indisponible' : row.appointments }}</span>
+            <span data-label="Recettes">{{ row.receipts === null ? 'Indisponible' : formatMoney(row.receipts) }}</span>
+            <span data-label="Dépenses">{{ row.expenses === null ? 'Indisponible' : formatMoney(row.expenses) }}</span>
+            <strong data-label="Résultat">{{ row.result === null ? 'Indisponible' : formatMoney(row.result) }}</strong>
+          </div>
+        </div>
         <div class="appointment-list" *ngIf="eventsAvailable; else appointmentsUnavailable">
           <div class="appointment-row" *ngFor="let appointment of upcomingAppointments">
             <time>{{ formatAppointmentTime(appointment.start) }}</time><i></i>

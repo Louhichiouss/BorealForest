@@ -46,7 +46,7 @@ describe('AdminComponent', () => {
     expect(component.activePacksValue).toBe('Indisponible');
   });
 
-  it('derives patient, pack and center indicators from documented current treatment rows', () => {
+  it('derives active patient and pack counts from current treatments, not treatment counters for RFID charts', () => {
     component.dashboardPacksAvailable = true;
     component.dashboardPacks = [{
       pack_id: 14, patient_id: 21, treatment_type: 'pack', centre: 'Tunis', status: 'En cours',
@@ -59,7 +59,13 @@ describe('AdminComponent', () => {
     expect(component.alertValue('low-packs')).toBe('1');
     expect(component.alertValue('expiring-packs')).toBe('1');
     expect(component.alertValue('follow-up')).toBe('1');
-    expect(component.sessionCenterRows?.find(row => row.name === 'Tunis')?.value).toBe(4);
+    expect(component.sessionCenterRows).toBeNull();
+
+    component.validatedSessionsByCentre = [
+      { centre: 'Tunis', count: 0 }, { centre: 'Sfax', count: 2 }, { centre: 'Sousse', count: 1 }
+    ];
+    expect(component.sessionCenterRows?.find(row => row.name === 'Tunis')?.value).toBe(0);
+    expect(component.sessionCenterTotal).toBe(3);
   });
 
   it('shows only the five priority follow-up cards and routes each to its module', () => {
@@ -82,8 +88,8 @@ describe('AdminComponent', () => {
     component.financialAvailable = true;
     component.financialMetrics = {
       payment_totals: {
-        period: { recettes: { active_amount: 1250 }, depenses: { active_amount: 400 } },
-        by_centre: { Tunis: { recettes: { active_amount: 800 }, depenses: { active_amount: 250 } } }
+        period: { recettes: { active_amount: 1250, confirmed_amount: 1100 }, depenses: { active_amount: 400, confirmed_amount: 350 } },
+        by_centre: { Tunis: { recettes: { active_amount: 800, confirmed_amount: 750 }, depenses: { active_amount: 250, confirmed_amount: 200 } } }
       }
     };
     component.newPatientsCount = 3;
@@ -93,7 +99,7 @@ describe('AdminComponent', () => {
 
     component.selectedCenter = 'Tunis';
     expect(component.priorityAlertValue('income')).toContain('1');
-    expect(component.priorityAlertValue('expenses')).toContain('400');
+    expect(component.priorityAlertValue('expenses')).toContain('350');
     expect(component.priorityAlertValue('new-patients')).toBe('3');
   });
 
@@ -122,7 +128,7 @@ describe('AdminComponent', () => {
       historical: { available: true, recettes: 5590, depenses: 3735, recette_count: 399, depense_count: 76 },
       finance_ledger: { available: true, period: { receipts_confirmed: 0, expenses_confirmed: 0 } }
     };
-    expect(component.totalRecettes).toBe(0);
+    expect(component.totalRecettes).toBeNull();
     expect(component.historicalFinanceLabel('recettes')).toContain('5 590');
     expect(component.historicalFinanceLabel('recettes')).toContain('399');
     expect(component.historicalFinanceLabel('depenses')).toContain('3 735');
@@ -130,5 +136,30 @@ describe('AdminComponent', () => {
 
     component.financialMetrics.historical.available = false;
     expect(component.historicalFinanceLabel('recettes')).toBe('Indisponible');
+  });
+
+  it('uses only confirmed financial amounts and preserves real zero values', () => {
+    component.financialAvailable = true;
+    component.financialMetrics = {
+      payment_totals: { period: {
+        recettes: { active_amount: 700, confirmed_amount: 0 },
+        depenses: { active_amount: 400, confirmed_amount: 0 }
+      } }
+    };
+    expect(component.totalRecettes).toBe(0);
+    expect(component.totalDepenses).toBe(0);
+    expect(component.netProfit).toBe(0);
+
+    component.financialMetrics.payment_totals.period.recettes.confirmed_amount = null;
+    expect(component.totalRecettes).toBeNull();
+    expect(component.formatDashboardMoney(component.totalRecettes)).toBe('Indisponible');
+  });
+
+  it('does not draw an hourly trend for ranges where the endpoint only returns today events', () => {
+    component.eventsAvailable = true;
+    component.selectedPeriod = 'today';
+    expect(component.activityChartAvailable).toBeTrue();
+    component.selectedPeriod = 'week';
+    expect(component.activityChartAvailable).toBeFalse();
   });
 });

@@ -27,11 +27,12 @@ interface TopPatient {
 export class AdminComponent implements OnInit, OnDestroy {
   dashboardAvailable = false;
   patients: any[] = [];
-  patientsTotal = 0;
+  patientsTotal: number | null = null;
   patientsByCentre: Record<string, number> = {};
   patientSessionsDone: number | null = null;
   patientSessionsPlanned: number | null = null;
   validatedSessionsCount: number | null = null;
+  validatedSessionsByCentre: Array<{ centre: CenterFilter; count: number }> | null = null;
   recettes: any[] = [];
   depenses: any[] = [];
   events: any[] = [];
@@ -55,8 +56,8 @@ export class AdminComponent implements OnInit, OnDestroy {
   alertsCount = 0;
 
   unpaidFacturesCount: number | null = null;
-  pendingTodayRdvCount = 0;
-  newPatientsCount = 0;
+  pendingTodayRdvCount: number | null = null;
+  newPatientsCount: number | null = null;
   todayAppointmentsCount: number | null = null;
 marketingAlertsCount = 0;
   selectedPeriod: PeriodFilter = 'today';
@@ -111,7 +112,21 @@ for (let year = this.currentYear; year >= 2022; year--) {
 
   loadAll(): void {
     this.dashboardRequest?.unsubscribe();
+    this.packDashboardRequest?.unsubscribe();
     this.dashboardAvailable = false;
+    this.eventsAvailable = false;
+    this.eventStatusesAvailable = false;
+    this.eventMetrics = null;
+    this.todayEventMetrics = null;
+    this.financialAvailable = false;
+    this.financialMetrics = null;
+    this.validatedSessionsCount = null;
+    this.validatedSessionsByCentre = null;
+    this.newPatientsCount = null;
+    this.todayAppointmentsCount = null;
+    this.dashboardPacksAvailable = false;
+    this.dashboardPacks = [];
+    this.dashboardLegacyBalances = [];
     const isWeek = this.selectedPeriod === 'week';
     const requestedPeriod = isWeek ? 'custom' : this.selectedPeriod;
     const requestFrom = isWeek ? this.weekStartISO() : (this.selectedPeriod === 'custom' ? this.customStart : undefined);
@@ -130,12 +145,27 @@ for (let year = this.currentYear; year >= 2022; year--) {
 
         this.dashboardAvailable = true;
         this.patients = res.patients || [];
-        this.patientsTotal = Number(res.patients_total ?? this.patients.length);
+        this.patientsTotal = res.patients_total === null || res.patients_total === undefined ? null : Number(res.patients_total);
         this.patientsByCentre = {};
-        (res.patients_by_centre || []).forEach((row: any) => { if (row?.centre) this.patientsByCentre[String(row.centre)] = Number(row.total) || 0; });
+        (res.patients_by_centre || []).forEach((row: any) => {
+          if (row?.centre && row.total !== null && row.total !== undefined && Number.isFinite(Number(row.total))) {
+            this.patientsByCentre[String(row.centre)] = Number(row.total);
+          }
+        });
         this.patientSessionsDone = res.patient_session_totals?.done === null || res.patient_session_totals?.done === undefined ? null : Number(res.patient_session_totals.done);
         this.patientSessionsPlanned = res.patient_session_totals?.planned === null || res.patient_session_totals?.planned === undefined ? null : Number(res.patient_session_totals.planned);
         this.validatedSessionsCount = res.validated_sessions?.available === true && res.validated_sessions?.count !== null && res.validated_sessions?.count !== undefined ? Number(res.validated_sessions.count) : null;
+        const validatedByCentre = res.validated_sessions_by_centre ?? res.validated_sessions?.by_centre;
+        const validatedRows = Array.isArray(validatedByCentre) ? validatedByCentre
+          : validatedByCentre && typeof validatedByCentre === 'object'
+            ? Object.keys(validatedByCentre).map(centre => ({ centre, count: validatedByCentre[centre] })) : null;
+        this.validatedSessionsByCentre = validatedRows
+          ? validatedRows.flatMap((row: any) => {
+              const centre = String(row?.centre || row?.center || '') as CenterFilter;
+              const count = row?.count ?? row?.sessions ?? row?.total;
+              return ['Tunis', 'Sousse', 'Sfax'].includes(centre) && count !== null && count !== undefined
+                ? [{ centre, count: Number(count) }] : [];
+            }) : null;
         this.recettes = (res.recettes || []).map((r: any) => this.normalizeRecette(r));
         this.depenses = (res.depenses || []).map((d: any) => this.normalizeDepense(d));
         this.events = res.events || [];
@@ -151,8 +181,12 @@ for (let year = this.currentYear; year >= 2022; year--) {
 
         this.unpaidFacturesCount = res.unpaid_factures_count === null || res.unpaid_factures_count === undefined
           ? null : Number(res.unpaid_factures_count);
-        this.pendingTodayRdvCount = Number(res.pending_rdv_today_count || 0);
-        this.newPatientsCount = Number(res.new_patients_count || 0);
+        this.pendingTodayRdvCount = res.pending_rdv_today_count === null || res.pending_rdv_today_count === undefined ? null : Number(res.pending_rdv_today_count);
+        const periodNewPatients = res.new_patients_period_count ?? res.period_new_patients_count;
+        const todayRange = this.selectedPeriod === 'today'
+          || (this.selectedPeriod === 'custom' && this.customStart === this.todayISO() && this.customEnd === this.todayISO());
+        const newPatientsValue = periodNewPatients ?? (todayRange ? res.new_patients_count : null);
+        this.newPatientsCount = newPatientsValue === null || newPatientsValue === undefined ? null : Number(newPatientsValue);
         this.todayAppointmentsCount = res.today_event_metrics?.available === true && res.today_event_metrics?.count !== null
           ? Number(res.today_event_metrics.count) : null;
         this.alertsCount = Number(res.alerts_count || this.alerts.length || 0);
@@ -161,7 +195,7 @@ for (let year = this.currentYear; year >= 2022; year--) {
 
 this.am =
   (this.totalAppointments ?? 0) +
-  this.newPatientsCount +
+  (this.newPatientsCount ?? 0) +
   this.marketingAlertsCount +
   (this.unpaidFacturesCount ?? 0);
         this.showAlertBanner = true;
@@ -179,11 +213,12 @@ this.am =
     this.packDashboardRequest?.unsubscribe();
     this.dashboardAvailable = false;
     this.patients = [];
-    this.patientsTotal = 0;
+    this.patientsTotal = null;
     this.patientsByCentre = {};
     this.patientSessionsDone = null;
     this.patientSessionsPlanned = null;
     this.validatedSessionsCount = null;
+    this.validatedSessionsByCentre = null;
     this.recettes = [];
     this.depenses = [];
     this.events = [];
@@ -199,7 +234,8 @@ this.am =
     this.dashboardLegacyBalances = [];
     this.dashboardPacksAvailable = false;
     this.unpaidFacturesCount = null;
-    this.newPatientsCount = 0;
+    this.newPatientsCount = null;
+    this.pendingTodayRdvCount = null;
     this.todayAppointmentsCount = null;
     this.alerts = [];
     this.am = 0;
@@ -266,7 +302,7 @@ this.am =
     return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(n);
   }
 
-  formatDashboardMoney(value: any): string { return this.financialAvailable ? this.formatMoney(value) : 'Indisponible'; }
+  formatDashboardMoney(value: number | null): string { return value === null ? 'Indisponible' : this.formatMoney(value); }
 
   moduleCount(key: string, field = 'count'): string {
     const metric = this.moduleMetrics?.[key];
@@ -287,7 +323,7 @@ this.am =
     const latest = new Map<number, any>();
     [...this.dashboardPacks].sort((a: any, b: any) => Number(b.pack_id || 0) - Number(a.pack_id || 0)).forEach((row: any) => {
       const patientId = Number(row.patient_id);
-      if (patientId > 0 && !latest.has(patientId) && String(row.status || '').toLocaleLowerCase('fr') !== 'historique') latest.set(patientId, row);
+      if (patientId > 0 && !latest.has(patientId) && this.canonicalText(row.status) !== 'historique') latest.set(patientId, row);
     });
     return [...latest.values()];
   }
@@ -301,7 +337,7 @@ this.am =
     if (!this.dashboardPacksAvailable) return 'Indisponible';
     const ids = new Set<number>();
     this.currentDashboardTreatments.forEach(row => {
-      if (String(row.status || '').toLocaleLowerCase('fr') === 'en cours' && Number(row.remaining_sessions) > 0) ids.add(Number(row.patient_id));
+      if (this.canonicalText(row.status) === 'en cours' && Number(row.remaining_sessions) > 0) ids.add(Number(row.patient_id));
     });
     this.eligibleLegacyBalances.forEach(row => { if (Number(row.remaining_sessions) > 0) ids.add(Number(row.patient_id)); });
     return new Intl.NumberFormat('fr-FR').format(ids.size);
@@ -310,7 +346,7 @@ this.am =
   get activePacksValue(): string {
     if (!this.dashboardPacksAvailable) return 'Indisponible';
     const count = this.currentDashboardTreatments.filter(row => row.treatment_type === 'pack'
-      && String(row.status || '').toLocaleLowerCase('fr') === 'en cours' && Number(row.remaining_sessions) > 0).length;
+      && this.canonicalText(row.status) === 'en cours' && Number(row.remaining_sessions) > 0).length;
     return new Intl.NumberFormat('fr-FR').format(count);
   }
 
@@ -321,11 +357,15 @@ this.am =
     limitDate.setUTCDate(limitDate.getUTCDate() + 30);
     const limit = limitDate.toISOString().slice(0, 10);
     return this.currentDashboardTreatments.filter(row => {
-      if (row.treatment_type !== 'pack' || String(row.status || '').toLocaleLowerCase('fr') !== 'en cours') return false;
+      if (row.treatment_type !== 'pack' || this.canonicalText(row.status) !== 'en cours') return false;
       if (kind === 'low') return Number(row.remaining_sessions) > 0 && Number(row.remaining_sessions) <= 2;
       const expires = String(row.valid_until || '').slice(0, 10);
       return !!expires && expires >= today && expires <= limit;
     });
+  }
+
+  private canonicalText(value: any): string {
+    return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr').trim();
   }
 
   alertValue(key: 'overdue' | 'low-packs' | 'expiring-packs' | 'unpaid' | 'follow-up' | 'pending-payments'): string {
@@ -358,30 +398,24 @@ this.am =
     if (key === 'income' || key === 'expenses') {
       if (!this.financialAvailable) return 'Indisponible';
       const amount = key === 'income' ? this.totalRecettes : this.totalDepenses;
-      return this.formatMoney(amount);
+      return amount === null ? 'Indisponible' : this.formatMoney(amount);
     }
 
-    if (!this.dashboardAvailable) return 'Indisponible';
+    if (this.newPatientsCount === null) return 'Indisponible';
     return new Intl.NumberFormat('fr-FR').format(this.newPatientsCount);
   }
 
   get sessionCenterRows(): Array<{ name: CenterFilter; value: number; color: string }> | null {
-    if (!this.dashboardPacksAvailable) return null;
+    if (!this.validatedSessionsByCentre) return null;
     const centers: Array<{ name: CenterFilter; value: number; color: string }> = [
       { name: 'Tunis', value: 0, color: '#12A7A0' },
       { name: 'Sfax', value: 0, color: '#3478D4' },
       { name: 'Sousse', value: 0, color: '#8157C7' }
     ];
-    const totals = new Map(centers.map(item => [item.name, 0]));
-    this.currentDashboardTreatments.forEach(row => {
-      const center = String(row.centre || '') as CenterFilter;
-      if (totals.has(center) && row.sessions_completed !== null && row.sessions_completed !== undefined) totals.set(center, (totals.get(center) || 0) + Number(row.sessions_completed));
-    });
-    this.eligibleLegacyBalances.forEach(row => {
-      const center = String(row.centre || '') as CenterFilter;
-      if (totals.has(center)) totals.set(center, (totals.get(center) || 0) + Number(row.done_sessions || 0));
-    });
-    return centers.map(item => ({ ...item, value: totals.get(item.name) || 0 }));
+    const totals = new Map(this.validatedSessionsByCentre.map(row => [row.centre, row.count]));
+    const scopedCentres = this.selectedCenter ? centers.filter(item => item.name === this.selectedCenter) : centers;
+    if (scopedCentres.some(item => !totals.has(item.name))) return null;
+    return scopedCentres.map(item => ({ ...item, value: totals.get(item.name) ?? 0 }));
   }
 
   get sessionCenterTotal(): number { return (this.sessionCenterRows || []).reduce((sum, item) => sum + item.value, 0); }
@@ -417,6 +451,11 @@ this.am =
     }));
   }
 
+  get activityChartAvailable(): boolean {
+    // admin_dashboard.php returns the appointment list for today only.
+    return this.eventsAvailable && this.selectedPeriod === 'today';
+  }
+
   get activityLinePoints(): string {
     const max = this.activityMaxValue;
     const values = this.activityBuckets.map(point => point.value);
@@ -429,8 +468,8 @@ this.am =
     if (!this.dashboardPacksAvailable) return null;
     const rows = this.currentDashboardTreatments.filter(row => row.treatment_type === 'pack');
     const active = rows.filter(row => String(row.status || '').toLocaleLowerCase('fr') === 'en cours' && Number(row.remaining_sessions) > 0).length;
-    const depleted = rows.filter(row => String(row.status || '').toLocaleLowerCase('fr').includes('puis')).length;
-    const expired = rows.filter(row => String(row.status || '').toLocaleLowerCase('fr') === 'expiré').length;
+    const depleted = rows.filter(row => this.canonicalText(row.status).includes('puis')).length;
+    const expired = rows.filter(row => this.canonicalText(row.status) === 'expire').length;
     return { active, depleted, expired, total: rows.length };
   }
 
@@ -687,7 +726,7 @@ this.am =
     });
   }
 
-  get totalPatients(): number {
+  get totalPatients(): number | null {
     return this.patientsTotal;
   }
 
@@ -702,14 +741,18 @@ this.am =
       : 'Indisponible';
   }
 
-  get totalRecettes(): number {
-    const totals = this.financialMetrics?.payment_totals?.period?.recettes;
-    return Number(totals?.active_amount ?? this.financialMetrics?.period?.recettes ?? 0);
+  get totalRecettes(): number | null {
+    return this.confirmedFinancialAmount('recettes');
   }
 
-  get totalDepenses(): number {
-    const totals = this.financialMetrics?.payment_totals?.period?.depenses;
-    return Number(totals?.active_amount ?? this.financialMetrics?.period?.depenses ?? 0);
+  get totalDepenses(): number | null {
+    return this.confirmedFinancialAmount('depenses');
+  }
+
+  private confirmedFinancialAmount(kind: 'recettes' | 'depenses'): number | null {
+    if (!this.financialAvailable) return null;
+    const amount = this.financialMetrics?.payment_totals?.period?.[kind]?.confirmed_amount;
+    return amount === null || amount === undefined || !Number.isFinite(Number(amount)) ? null : Number(amount);
   }
 
   historicalFinanceLabel(kind: 'recettes' | 'depenses'): string {
@@ -730,32 +773,34 @@ this.am =
     return Number(totals?.active_amount ?? this.financialMetrics?.today?.depenses ?? 0);
   }
 
-  get netProfit(): number {
-    return this.totalRecettes - this.totalDepenses;
+  get netProfit(): number | null {
+    return this.totalRecettes === null || this.totalDepenses === null ? null : this.totalRecettes - this.totalDepenses;
   }
 
-  get totalSessions(): number {
-    return this.patientSessionsDone ?? 0;
+  get totalSessions(): number | null {
+    return this.validatedSessionsCount;
   }
 
   get confirmedCount(): number | null {
-    return this.eventStatusesAvailable ? Number(this.eventMetrics?.statuses?.confirmed ?? 0) : null;
+    return this.eventStatusesAvailable && this.eventMetrics?.statuses?.confirmed != null ? Number(this.eventMetrics.statuses.confirmed) : null;
   }
 
-  get pendingCount(): number {
-    return this.eventStatusesAvailable ? Number(this.eventMetrics?.statuses?.pending ?? 0) : 0;
+  get pendingCount(): number | null {
+    return this.eventStatusesAvailable && this.eventMetrics?.statuses?.pending != null ? Number(this.eventMetrics.statuses.pending) : null;
   }
 
-  get doneCount(): number {
-    return this.eventStatusesAvailable ? Number(this.eventMetrics?.statuses?.completed ?? 0) : 0;
+  get doneCount(): number | null {
+    return this.eventStatusesAvailable && this.eventMetrics?.statuses?.completed != null ? Number(this.eventMetrics.statuses.completed) : null;
   }
 
-  get cancelledCount(): number {
-    return this.eventStatusesAvailable ? Number(this.eventMetrics?.statuses?.cancelled ?? 0) : 0;
+  get cancelledCount(): number | null {
+    return this.eventStatusesAvailable && this.eventMetrics?.statuses?.cancelled != null ? Number(this.eventMetrics.statuses.cancelled) : null;
   }
 
-  get statusDonutGradient(): string {
-    const values = [this.pendingCount, Number(this.confirmedCount ?? 0), this.doneCount, this.cancelledCount];
+  get statusDonutGradient(): string | null {
+    const counts = [this.pendingCount, this.confirmedCount, this.doneCount, this.cancelledCount];
+    if (counts.some(value => value === null)) return null;
+    const values = counts as number[];
     const total = values.reduce((sum, value) => sum + value, 0);
     if (!total) return 'conic-gradient(#e5eaf0 0deg 360deg)';
     const colors = ['#E58200', 'var(--teal)', '#16A34A', '#DC2626'];
@@ -782,17 +827,36 @@ this.am =
 
   centerRdvToday(center: string): number | null {
     if (this.todayEventMetrics?.available !== true) return null;
-    return Number(this.todayEventMetrics.by_centre?.[center] ?? 0);
+    const value = this.todayEventMetrics.by_centre?.[center];
+    return value === null || value === undefined ? null : Number(value);
   }
 
-  centerRevenue(center: string): number {
-    const totals = this.financialMetrics?.payment_totals?.by_centre?.[center]?.recettes;
-    return Number(totals?.active_amount ?? this.financialMetrics?.by_centre?.[center]?.recettes ?? 0);
+  centerRevenue(center: string): number | null {
+    if (!this.financialAvailable) return null;
+    const amount = this.financialMetrics?.payment_totals?.by_centre?.[center]?.recettes?.confirmed_amount;
+    return amount === null || amount === undefined ? null : Number(amount);
   }
 
-  centerExpense(center: string): number {
-    const totals = this.financialMetrics?.payment_totals?.by_centre?.[center]?.depenses;
-    return Number(totals?.active_amount ?? this.financialMetrics?.by_centre?.[center]?.depenses ?? 0);
+  centerExpense(center: string): number | null {
+    if (!this.financialAvailable) return null;
+    const amount = this.financialMetrics?.payment_totals?.by_centre?.[center]?.depenses?.confirmed_amount;
+    return amount === null || amount === undefined ? null : Number(amount);
+  }
+
+  get centerSummaryRows(): Array<{ name: CenterFilter; patients: number | null; appointments: number | null; receipts: number | null; expenses: number | null; result: number | null }> {
+    const centres: CenterFilter[] = this.selectedCenter ? [this.selectedCenter] : ['Tunis', 'Sousse', 'Sfax'];
+    return centres.map(name => {
+      const receipts = this.centerRevenue(name);
+      const expenses = this.centerExpense(name);
+      return {
+        name,
+        patients: this.centerPatientCount(name),
+        appointments: this.centerRdvToday(name),
+        receipts,
+        expenses,
+        result: receipts === null || expenses === null ? null : receipts - expenses
+      };
+    });
   }
 
   fillRate(center: string): number | null {
