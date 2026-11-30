@@ -435,7 +435,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   statsValue(key: string): string { return this.stats && this.stats[key] != null ? String(this.stats[key]) : 'Indisponible'; }
   formatMoney(value: unknown): string {
     const amount = this.numeric(value);
-    return amount === null ? 'Indisponible' : `${amount.toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} TND`;
+    return amount === null ? '0' : `${amount.toLocaleString('fr-TN', { minimumFractionDigits: 0, maximumFractionDigits: 3 })} DT`;
   }
   displayDate(value?: string | null): string {
     if (!value) return '—';

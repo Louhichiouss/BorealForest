@@ -353,7 +353,7 @@ export class PacksComponent implements OnInit, OnDestroy {
     if (value === null || value === undefined || value === '') return '—';
     const amount = Number(value);
     return Number.isFinite(amount)
-      ? `${new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(amount)} DT`
+      ? `${new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 0, maximumFractionDigits: 3 }).format(amount)} DT`
       : 'Indisponible';
   }
 

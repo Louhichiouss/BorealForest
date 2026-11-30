@@ -431,7 +431,7 @@ photo = '';
   }
 
   formatMoney(value: any): string {
-    return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(this.toNumber(value));
+    return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 3 }).format(this.toNumber(value));
   }
 
   formatAvailableMoney(value: any, available: boolean): string { return available ? `${this.formatMoney(value)} DT` : 'Indisponible'; }

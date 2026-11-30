@@ -491,7 +491,7 @@ photo = '';
     if (value === null || value === undefined || value === '') return 'Indisponible';
     const amount = Number(value);
     return Number.isFinite(amount)
-      ? new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(amount)
+      ? new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 0, maximumFractionDigits: 3 }).format(amount)
       : 'Indisponible';
   }
 

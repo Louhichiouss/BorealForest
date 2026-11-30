@@ -325,7 +325,7 @@ this.am =
 
   formatMoney(value: any): string {
     const n = this.toNumber(value);
-    return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(n);
+    return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 3 }).format(n);
   }
 
   formatDashboardMoney(value: number | null): string { return value === null ? 'Indisponible' : this.formatMoney(value); }

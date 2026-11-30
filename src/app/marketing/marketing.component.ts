@@ -399,7 +399,7 @@ get totalRevenue(): number | null {
   }
 
   formatMoney(v: number | null | undefined): string {
-    return v === null || v === undefined || !Number.isFinite(Number(v)) ? 'Indisponible' : Number(v).toFixed(3);
+    return v === null || v === undefined || !Number.isFinite(Number(v)) ? 'Indisponible' : Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
   }
 
   formatPercent(v: number | null | undefined): string {

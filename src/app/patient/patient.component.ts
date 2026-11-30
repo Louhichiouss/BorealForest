@@ -365,7 +365,7 @@ photo = '';
     if (value === null || value === undefined || value === '') return 'Indisponible';
     const amount = Number(value);
     if (!Number.isFinite(amount)) return 'Indisponible';
-    return `${new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(amount)} DT`;
+    return `${new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 0, maximumFractionDigits: 3 }).format(amount)} DT`;
   }
 
   packBalance(pack: any): string {

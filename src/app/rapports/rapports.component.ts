@@ -89,7 +89,7 @@ export class RapportsComponent implements OnInit, OnDestroy {
   private readonly requestTimeoutMs = 15000;
   private readonly maxReportResponseChars = 512 * 1024;
   private readonly numberFormatter = new Intl.NumberFormat('fr-FR');
-  private readonly moneyFormatter = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  private readonly moneyFormatter = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
   private readonly centerColors: Record<string, string> = { Tunis: '#10aaa7', Sfax: '#3985e8', Sousse: '#8b5cf6' };
   readonly centres = ['Tunis', 'Sfax', 'Sousse'];
 
