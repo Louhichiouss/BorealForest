@@ -55,6 +55,17 @@ interface CashSummary {
   responsible_user_id?: number | null;
   closure?: CashClosure | null;
   unclassified_expenses?: UnclassifiedExpense[];
+  unclassified_receipts?: UnclassifiedReceipt[];
+}
+
+interface UnclassifiedReceipt {
+  id: number;
+  source: string;
+  centre: string;
+  effective_date: string;
+  amount: number | string;
+  payment_method?: string | null;
+  payment_state: string;
 }
 
 interface UnclassifiedExpense {

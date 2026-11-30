@@ -24,6 +24,16 @@
       <p class="cash-classification-help" *ngIf="!canClassifyLegacyExpense">La capacité de correction des opérations historiques est indisponible pour ce compte.</p>
     </section>
 
+    <section class="cash-classification-card" *ngIf="dailySummary?.unclassified_receipts?.length" aria-labelledby="cash-unclassified-receipts-title">
+      <header><div><h2 id="cash-unclassified-receipts-title">Encaissements à vérifier</h2><p>Un moyen de paiement ou un statut manque sur ces règlements. Ils sont exclus du solde espèces et bloquent la validation jusqu’à correction dans le registre source.</p></div></header>
+      <div class="cash-classification-list">
+        <article *ngFor="let receipt of dailySummary?.unclassified_receipts">
+          <div class="cash-classification-info"><strong>{{receipt.source === 'pack_payment' ? 'Paiement de pack' : receipt.source === 'invoice_payment' ? 'Paiement de facture' : 'Recette historique'}} · #{{receipt.id}}</strong><span>{{receipt.centre}} · {{displayDate(receipt.effective_date)}} · {{formatMoney(receipt.amount)}}</span></div>
+          <span class="cash-status">{{receipt.payment_method || 'Moyen inconnu'}} · {{receipt.payment_state}}</span>
+        </article>
+      </div>
+    </section>
+
     <section class="cash-kpis" aria-label="Indicateurs de clôture de caisse">
       <article *ngFor="let item of kpiItems" [class]="'cash-kpi tone-' + item.tone">
         <span class="cash-kpi-icon" aria-hidden="true">
