@@ -231,13 +231,49 @@ export class RapportsComponent implements OnInit, OnDestroy {
   }
 
   private requestFinanceReport(range: { from: string; to: string }): Observable<ReportResponse> {
-    return forkJoin([this.requestReport('recettes', range), this.requestReport('depenses', range)]).pipe(map(([receipts, expenses]) => ({
-      ...receipts,
-      tab: 'finance',
-      metrics: { ...receipts.metrics, ...expenses.metrics },
-      charts: { ...receipts.charts, ...expenses.charts },
-      notice: [receipts.notice, expenses.notice].filter(Boolean).join(' · ') || undefined
-    })));
+    return forkJoin([this.requestReport('recettes', range), this.requestReport('depenses', range)]).pipe(map(([receipts, expenses]) => {
+      const receiptTotals = receipts.metrics?.['payment_totals'] || {};
+      const expenseTotals = expenses.metrics?.['payment_totals'] || {};
+      const recettes = receiptTotals.recettes ?? receipts.metrics?.['receipts_summary'];
+      const depenses = expenseTotals.depenses ?? expenses.metrics?.['expenses_summary'];
+      const paymentTotals: Record<string, any> = { ...receiptTotals, ...expenseTotals };
+      if (recettes) paymentTotals['recettes'] = recettes;
+      if (depenses) paymentTotals['depenses'] = depenses;
+      if (recettes?.active_amount != null && depenses?.active_amount != null) {
+        paymentTotals['active_balance'] = Number(recettes.active_amount) - Number(depenses.active_amount);
+      }
+      if (recettes?.confirmed_amount != null && depenses?.confirmed_amount != null) {
+        paymentTotals['confirmed_balance'] = Number(recettes.confirmed_amount) - Number(depenses.confirmed_amount);
+      }
+
+      const charts: Record<string, any> = { ...(receipts.charts || {}), ...(expenses.charts || {}) };
+      for (const key of ['finance_effective_by_centre', 'finance_effective_by_day']) {
+        const rowKey = key === 'finance_effective_by_centre' ? 'centre' : 'period';
+        const merged = new Map<string, any>();
+        for (const row of [...this.chartRows(receipts.charts?.[key]), ...this.chartRows(expenses.charts?.[key])]) {
+          const id = String(row?.[rowKey] ?? '');
+          if (!id) continue;
+          const previous = merged.get(id) || {};
+          merged.set(id, {
+            ...previous, ...row,
+            recettes: { ...(previous.recettes || {}), ...(row.recettes || {}) },
+            depenses: { ...(previous.depenses || {}), ...(row.depenses || {}) }
+          });
+        }
+        if (merged.size) charts[key] = [...merged.values()].sort((a, b) => String(a[rowKey]).localeCompare(String(b[rowKey])));
+      }
+      for (const key of ['finance_by_month', 'finance_by_day']) {
+        charts[key] = { ...(receipts.charts?.[key] || {}), ...(expenses.charts?.[key] || {}) };
+      }
+
+      return {
+        ...receipts,
+        tab: 'finance',
+        metrics: { ...receipts.metrics, ...expenses.metrics, payment_totals: paymentTotals },
+        charts,
+        notice: [receipts.notice, expenses.notice].filter(Boolean).join(' · ') || undefined
+      };
+    }));
   }
 
   private requestCustomReport(range: { from: string; to: string }): Observable<ReportResponse> {
@@ -917,8 +953,10 @@ export class RapportsComponent implements OnInit, OnDestroy {
     if (this.tab === 'packs') {
       const packs = this.activePackMetric();
       const payments = this.metric('pack_payments');
-      const statuses = (packs as any)?.by_status || this.summaryBreakdown('packs_by_status');
-      return [metricKpi('Packs documentés', packs), metricKpi('Paiements documentés', payments, 'count', payments?.available ? this.formatMoney(payments.sum) : payments?.reason), ...statuses.map((row: any) => ({ label: String(row.label), value: this.formatNumber(Number(row.total)), note: 'Packs documentés' }))];
+      const statuses = this.summaryBreakdown('packs_by_status');
+      const soonExhausted = this.centreSummaryMetric(['packs_soon_exhausted']);
+      const soonExpired = this.centreSummaryMetric(['packs_soon_expired']);
+      return [metricKpi('Packs documentés', packs), metricKpi('Paiements documentés', payments, 'count', payments?.available ? this.formatMoney(payments.sum) : payments?.reason), ...statuses.map((row: any) => ({ label: `Packs ${row.label}`, value: this.formatNumber(Number(row.total)), note: 'Packs présents dans le registre documentaire' })), metricKpi('Bientôt épuisés', soonExhausted, 'count', 'Packs actifs à deux séances ou moins'), metricKpi('Bientôt expirés', soonExpired, 'count', 'Échéance dans les sept prochains jours')];
     }
     if (this.tab === 'rfid') {
       const cards: any = this.metric('rfid_cards');
@@ -1005,7 +1043,10 @@ export class RapportsComponent implements OnInit, OnDestroy {
     return this.donutSegments(this.appointmentStatusRows.map(row => ({ label: row.label, value: row.total, color: row.color })));
   }
   get packTypeTotal(): number { return this.packTypeRows.reduce((sum, row) => sum + row.value, 0); }
+  get packTypeBars() { return this.scaledBars(this.packTypeRows); }
   get appointmentTotal(): number { return this.appointmentStatusRows.reduce((sum, row) => sum + row.total, 0); }
+  packTypePercent(value: number): string { return this.packTypeTotal > 0 ? `${(value / this.packTypeTotal * 100).toLocaleString('fr-FR',{maximumFractionDigits:1})} %` : '—'; }
+  appointmentPercent(value: number): string { return this.appointmentTotal > 0 ? `${(value / this.appointmentTotal * 100).toLocaleString('fr-FR',{maximumFractionDigits:1})} %` : '—'; }
   private scaledBars(rows: Array<{ label: string; value: number; color: string }>) {
     const top = 24, baseline = 165, left = 38, span = 306;
     const maximum = Math.max(...rows.map(row => row.value), 1);
@@ -1033,7 +1074,7 @@ export class RapportsComponent implements OnInit, OnDestroy {
       const receipt = receiptMap.get(label), expense = expenseMap.get(label);
       const height = (value: number | null | undefined) => value === null || value === undefined ? null : Math.max(0, value / max * 140);
       const barWidth = Math.min(8, Math.max(2, slot * .34));
-      return { label: this.shortChartLabel(label), showLabel: index % labelStride === 0 || index === labels.length - 1, x: 38 + slot * index + Math.max(0, (slot - (barWidth * 2 + 2)) / 2), barWidth, receiptsHeight: height(receipt), expensesHeight: height(expense) };
+      return { label: this.shortChartLabel(label), showLabel: index % labelStride === 0 || index === labels.length - 1, x: 38 + slot * index + Math.max(0, (slot - (barWidth * 2 + 2)) / 2), barWidth, receipts: receipt ?? null, expenses: expense ?? null, receiptsHeight: height(receipt), expensesHeight: height(expense) };
     });
   }
   private shortChartLabel(value: string): string {
@@ -1107,8 +1148,9 @@ export class RapportsComponent implements OnInit, OnDestroy {
   get detailViewDescription(): string { return `${this.periodLabel} · ${this.centerLabel} · données réellement renvoyées par le rapport API`; }
   get detailDonutRows(): Array<{ label: string; value: number; color: string }> {
     if (this.tab === 'appointments') return this.appointmentStatusRows.map(row => ({ label: row.label, value: row.total, color: row.color }));
-    if (this.tab === 'packs') return this.packTypeRows;
+    if (this.tab === 'packs') return this.packStatusChartRows;
     if (this.tab === 'transfers' || this.tab === 'patients') return this.distributionRows;
+    if (this.tab === 'rfid') return this.rfidCardStatusRows;
     return [];
   }
   get detailChartRows(): Array<{ label: string; value: number; color: string }> {
@@ -1116,6 +1158,7 @@ export class RapportsComponent implements OnInit, OnDestroy {
     if (this.tab === 'sessions') return this.sessionCentreRows().map(row => ({ label: row.centre, value: row.row_count, color: this.centerColors[row.centre] || '#10aaa7' }));
     if (this.tab === 'patients') return this.distributionRows;
     if (this.tab === 'packs') return this.packTypeRows;
+    if (this.tab === 'rfid') return this.rfidEventTypeRows;
     if (this.tab === 'marketing') return this.marketingSourceRows.map((row, index) => ({ label: row.label, value: row.value, color: ['#10aaa7', '#3985e8', '#8b5cf6', '#eaa62c'][index % 4] }));
     if (this.tab === 'finance') return this.financeCentreChartRows;
     if (this.tab === 'billing') {
@@ -1123,12 +1166,79 @@ export class RapportsComponent implements OnInit, OnDestroy {
       return (metric?.by_status || metric?.by_centre || []).map((row: any, index: number) => ({ label: String(row.label || row.status || row.centre || 'Autre'), value: Number(row.total ?? row.count ?? row.row_count), color: ['#10aaa7', '#3985e8', '#8b5cf6', '#eaa62c'][index % 4] })).filter((row: any) => Number.isFinite(row.value));
     }
     if (this.tab === 'transfers') return this.distributionRows;
-    const rfid: any = this.metric('rfid_cards');
-    return (rfid?.by_centre || rfid?.by_status || []).map((row: any, index: number) => ({ label: String(row.centre || row.label || row.status || 'Autre'), value: Number(row.row_count ?? row.total ?? row.count), color: ['#10aaa7', '#3985e8', '#8b5cf6'][index % 3] })).filter((row: any) => Number.isFinite(row.value));
+    return [];
   }
   get detailDonutSegments() { return this.donutSegments(this.detailDonutRows); }
+  get rfidCardStatusSegments() { return this.donutSegments(this.rfidCardStatusRows); }
   get detailChartTotal(): number { return this.detailDonutRows.reduce((sum, row) => sum + row.value, 0); }
   get detailBarChartRows() { return this.scaledBars(this.detailChartRows); }
+  axisTicks(rows: Array<{value:number}>): Array<{y:number; value:number}> {
+    const max = Math.max(...rows.map(row => row.value).filter(Number.isFinite), 0);
+    return [0,1,2,3,4].map(index => ({ y: 165-index*35, value: max * index / 4 }));
+  }
+  formatAxisValue(value: number): string {
+    if (Math.abs(value) >= 1000000) return `${(value/1000000).toLocaleString('fr-FR',{maximumFractionDigits:1})} M`;
+    if (Math.abs(value) >= 10000) return `${(value/1000).toLocaleString('fr-FR',{maximumFractionDigits:0})} k`;
+    return this.formatNumber(value);
+  }
+  get rfidCardStatusRows(): Array<{ label: string; value: number; color: string }> {
+    return this.chartRows(this.data?.charts?.['rfid_cards_by_status']).map((row: any) => ({
+      label: String(row.label ?? row.status ?? 'Statut inconnu'),
+      value: Number(row.total ?? row.count ?? row.row_count),
+      color: /actif/i.test(String(row.label ?? row.status ?? '')) ? '#12a98f' : '#ed6b78'
+    })).filter(row => Number.isFinite(row.value));
+  }
+  get rfidCentreRows(): Array<{ label: string; value: number; color: string }> {
+    return this.chartRows(this.data?.charts?.['rfid_cards_by_centre']).map((row: any) => {
+      const label = String(row.centre ?? row.label ?? 'Centre inconnu');
+      return { label, value: Number(row.total ?? row.count ?? row.row_count), color: this.centerColors[label] || '#10aaa7' };
+    }).filter(row => Number.isFinite(row.value));
+  }
+  get rfidCentreBars() { return this.scaledBars(this.rfidCentreRows); }
+  get rfidEventTypeRows(): Array<{ label: string; value: number; color: string }> {
+    const palette = ['#09a9b2', '#6684e8', '#8b5cf6', '#e9a52b', '#e45e6f', '#39a887'];
+    return this.chartRows(this.data?.charts?.['rfid_events_by_type']).map((row: any, index: number) => ({
+      label: String(row.label ?? row.event_type ?? 'Type inconnu'),
+      value: Number(row.total ?? row.count ?? row.row_count), color: palette[index % palette.length]
+    })).filter(row => Number.isFinite(row.value));
+  }
+  get rfidEventTypeBars() { return this.scaledBars(this.rfidEventTypeRows); }
+  get rfidValidationRows(): Array<{ label: string; value: number; color: string }> {
+    const rows = this.chartRows(this.data?.charts?.['rfid_validations_by_period']);
+    return rows.map((row: any) => ({
+      label: this.shortChartLabel(String(row.period ?? row.date ?? '')),
+      value: Number(row.total ?? row.count ?? row.validations), color: '#10aaa7'
+    })).filter(row => !!row.label && Number.isFinite(row.value));
+  }
+  get detailLegendRows(): Array<{label:string; value:number; color:string}> { return this.detailDonutRows.length ? this.detailDonutRows : this.detailChartRows; }
+  detailPercent(value: number, rows: Array<{value:number}> = this.detailLegendRows): string {
+    const total = rows.reduce((sum, row) => sum + row.value, 0);
+    return total > 0 ? `${(value / total * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %` : '—';
+  }
+  get packStatusChartRows(): Array<{label:string; value:number; color:string}> {
+    const colors: Record<string,string> = { actif:'#8b5cf6', epuise:'#e45e6f', expire:'#e9a52b', planifie:'#3985e8' };
+    return this.summaryBreakdown('packs_by_status').map(row => ({ label: row.label, value: row.total, color: colors[row.label.toLowerCase()] || '#8495a2' }));
+  }
+  get financeCentreGroupedBars() {
+    const source = this.chartRows(this.data?.charts?.['finance_effective_by_centre']);
+    const valid = source.map(row => ({ centre: String(row?.centre ?? 'Centre inconnu'), receipts: row?.recettes?.active_amount == null ? null : Number(row.recettes.active_amount), expenses: row?.depenses?.active_amount == null ? null : Number(row.depenses.active_amount) }));
+    const values = valid.flatMap(row => [row.receipts, row.expenses]).filter((value): value is number => value !== null && Number.isFinite(value));
+    if (!valid.length || !values.length) return [];
+    const max = Math.max(...values, 1), slot = 306 / valid.length, barWidth = Math.min(25, slot * .28);
+    const height = (value: number | null) => value === null ? null : Math.max(0, value / max * 140);
+    return valid.map((row, index) => ({ ...row, x: 38 + slot * index + (slot - barWidth * 2 - 3) / 2, barWidth, receiptsHeight: height(row.receipts), expensesHeight: height(row.expenses) }));
+  }
+  get rfidValidationPoints() {
+    const rows = this.rfidValidationRows, maximum = Math.max(...rows.map(row => row.value), 1);
+    return rows.map((row, index) => ({ ...row, x: 34 + index / Math.max(rows.length - 1, 1) * 310, y: 160 - row.value / maximum * 132 }));
+  }
+  get rfidValidationPolyline(): string { return this.rfidValidationPoints.map(point => `${point.x},${point.y}`).join(' '); }
+  get rfidValidationLabelPoints() {
+    const points = this.rfidValidationPoints;
+    if (points.length <= 8) return points;
+    const stride = Math.ceil(points.length / 8);
+    return points.filter((_point, index) => index % stride === 0 || index === points.length - 1);
+  }
   get financeCentreChartRows(): Array<{ label: string; value: number; color: string }> {
     const source = this.chartRows(this.data?.charts?.['finance_effective_by_centre']);
     const rows: Array<{ label: string; value: number; color: string }> = [];
@@ -1153,13 +1263,23 @@ export class RapportsComponent implements OnInit, OnDestroy {
     }
     if (this.tab === 'marketing') return this.marketingSourceRows.map(row => ({ metric: row.label, centre: this.centerLabel, count: this.formatNumber(row.value), amount: '—' }));
     if (this.tab === 'sessions') return this.sessionCentreRows().map(row => ({ metric: 'Séances validées', centre: row.centre, count: this.formatNumber(row.row_count), amount: '—' }));
-    if (this.tab === 'finance') return this.financeCentreChartRows.map(row => ({ metric: row.label.split(' · ').slice(1).join(' · '), centre: row.label.split(' · ')[0], count: '—', amount: this.formatMoney(row.value) }));
-    if (this.tab === 'packs') return this.packTypeRows.map(row => ({ metric: row.label, centre: this.centerLabel, count: this.formatNumber(row.value), amount: '—' }));
+    if (this.tab === 'finance') return this.financeSummaryRows;
+    if (this.tab === 'packs') {
+      const rows = this.scopedCentreSummaryRows().flatMap(summary => {
+        const centre = String(summary?.centre ?? summary?.center ?? this.centerLabel);
+        const statuses = summary?.packs_by_status;
+        const entries = Array.isArray(statuses) ? statuses : statuses && typeof statuses === 'object' ? Object.entries(statuses).map(([label, total]) => ({ label, total })) : [];
+        return entries.map((row: any) => ({ metric: `Packs ${row.label ?? row.status ?? 'Statut inconnu'}`, centre, count: this.formatNumber(Number(row.total ?? row.count ?? row.value)), amount: '—' }));
+      });
+      return [...rows, ...this.packTypeRows.map(row => ({ metric: `Packs actifs · ${row.label}`, centre: this.centerLabel, count: this.formatNumber(row.value), amount: '—' }))];
+    }
     if (this.tab === 'patients') {
       const rows = this.scopedCentreSummaryRows().map(row => ({ metric: 'Patients cumulés', centre: String(row.centre ?? row.center ?? ''), count: this.summaryNumber(row, ['patients_total']), amount: null as number | null }));
       return rows.filter(row => row.centre && row.count !== null).map(row => ({ metric: row.metric, centre: row.centre, count: this.formatNumber(row.count), amount: '—' }));
     }
-    const allowed = this.tab === 'billing' ? ['factures', 'invoice_payments', 'invoice_balance'] : this.tab === 'rfid' ? ['rfid_cards', 'rfid_history'] : this.tab === 'transfers' ? ['transfers'] : this.tab === 'recettes' ? ['receipts_summary', 'recettes'] : this.tab === 'depenses' ? ['expenses_summary', 'depenses'] : Object.keys(this.data?.metrics || {});
+    if (this.tab === 'rfid') return this.rfidSummaryRows;
+    if (this.tab === 'transfers') return this.transferDetailRows;
+    const allowed = this.tab === 'billing' ? ['factures', 'invoice_payments', 'invoice_balance'] : this.tab === 'recettes' ? ['receipts_summary', 'recettes'] : this.tab === 'depenses' ? ['expenses_summary', 'depenses'] : Object.keys(this.data?.metrics || {});
     for (const [key, value] of Object.entries(this.data?.metrics || {})) {
       if (!allowed.includes(key)) continue;
       const metric: any = value;
@@ -1184,4 +1304,41 @@ export class RapportsComponent implements OnInit, OnDestroy {
     return labels[key] || key;
   }
   get hasActiveBreakdown(): boolean { return this.distributionRows.length > 0; }
+
+  get financeSummaryRows(): Array<{metric:string; centre:string; count:string; amount:string}> {
+    const rows: Array<{metric:string; centre:string; count:string; amount:string}> = [];
+    for (const row of this.chartRows(this.data?.charts?.['finance_effective_by_centre'])) {
+      const centre = String(row?.centre ?? 'Centre inconnu');
+      for (const kind of ['recettes', 'depenses']) {
+        const totals = row?.[kind];
+        if (!totals) continue;
+        rows.push({
+          metric: kind === 'recettes' ? 'Recettes actives' : 'Dépenses actives', centre,
+          count: totals.active_count == null ? '—' : this.formatNumber(Number(totals.active_count)),
+          amount: totals.active_amount == null ? '—' : this.formatMoney(Number(totals.active_amount))
+        });
+      }
+    }
+    return rows;
+  }
+
+  get rfidSummaryRows(): Array<{metric:string; centre:string; count:string; amount:string}> {
+    const rows: Array<{metric:string; centre:string; count:string; amount:string}> = [];
+    for (const row of this.chartRows(this.data?.charts?.['rfid_summary_by_centre'])) {
+      const centre = String(row?.centre ?? 'Centre inconnu');
+      for (const [key, label] of [['cards_total','Cartes enregistrées'], ['cards_active','Cartes actives'], ['cards_inactive','Cartes inactives'], ['events_total','Événements RFID']] as const) {
+        const value = row?.[key];
+        if (value !== null && value !== undefined && Number.isFinite(Number(value))) rows.push({ metric: label, centre, count: this.formatNumber(Number(value)), amount: '—' });
+      }
+    }
+    return rows;
+  }
+  get transferDetailRows(): Array<{metric:string; centre:string; count:string; amount:string}> {
+    return this.chartRows(this.data?.charts?.['transfers_by_centre_type_status']).map((row: any) => ({
+      metric: `${row.transfer_type ?? 'Type indisponible'} · ${row.status ?? 'Statut indisponible'}`,
+      centre: String(row.centre ?? 'Centre inconnu'),
+      count: row.total == null ? '—' : this.formatNumber(Number(row.total)),
+      amount: row.amount == null ? '—' : this.formatMoney(Number(row.amount))
+    }));
+  }
 }

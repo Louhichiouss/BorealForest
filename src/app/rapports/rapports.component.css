@@ -45,6 +45,49 @@
 @media(max-width:920px){.report-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.period-control{grid-column:1/-1;grid-row:1}.generate-button{grid-column:2;grid-row:auto}.report-export-actions{grid-column:1/-1;justify-content:flex-start}.chart-shell{height:180px}.donut-layout{min-height:176px}.donut-shell{height:170px}}
 @media(max-width:620px){.report-export-actions{grid-column:1/-1;width:100%;flex-wrap:wrap;justify-content:flex-start}.report-export-actions .refresh-button{margin-left:auto}.chart-shell{height:190px}.donut-layout{min-height:186px;grid-template-columns:minmax(120px,.9fr) minmax(115px,1.1fr)}.donut-shell{height:180px}.professional-kpis .metric-card{min-height:90px}}
 
+/* Detailed data views: compact charts with the legend kept beside its plot. */
+.report-page>.report-status-strip{margin:0 0 2px}
+.report-status-strip{grid-template-columns:repeat(4,minmax(0,1fr))}
+.charts-grid.detail-report-view{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.charts-grid.detail-report-view:not(:has(.distribution-card)){grid-template-columns:minmax(0,1fr)}
+.detail-report-view .primary-chart-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,.42fr);grid-template-rows:auto 1fr;column-gap:12px;align-items:center}
+.detail-report-view .primary-chart-card>.chart-title{grid-column:1/-1}
+.detail-report-view .detail-svg-shell{height:230px;min-height:0;margin:0}
+.detail-large-donut{width:min(100%,220px);height:100%;margin:auto;display:block}
+.detail-report-view .distribution-card{display:flex;flex-direction:column;justify-content:center;min-height:0}
+.detail-legend{display:grid;gap:9px;margin:9px 0 0;padding:0;list-style:none}
+.detail-legend li{display:grid;grid-template-columns:9px minmax(0,1fr) auto;align-items:center;gap:3px 8px;padding:5px 0;border-bottom:1px solid #edf2f5;min-width:0}
+.detail-legend li:last-child{border-bottom:0}
+.detail-legend i{grid-row:1/3;width:9px;height:20px;border-radius:5px}
+.detail-legend span{color:#34556b;font-size:11px;font-weight:700;overflow-wrap:anywhere}
+.detail-legend strong{color:#142e4e;font-size:11px;font-variant-numeric:tabular-nums}
+.detail-legend small{grid-column:2/4;color:#81929e;font-size:9px}
+.detail-extras-grid,.rfid-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;min-width:0}
+.detail-extras-grid>.report-card,.rfid-report-grid>.report-card{min-width:0}
+.detail-extras-grid .chart-shell,.rfid-report-grid .chart-shell{height:205px}
+.rfid-report-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rfid-donut-layout{min-height:205px;display:grid;grid-template-columns:minmax(120px,.9fr) minmax(120px,1.1fr);align-items:center;gap:7px}
+.rfid-donut-layout>.native-donut{display:block;width:100%;height:205px}
+.finance-detail-grid{grid-template-columns:minmax(0,1fr)}
+.finance-centre-svg{height:100%;width:100%}
+.detail-table-card table tbody tr:nth-child(even){background:#f7fafc}
+.detail-table-card table th{background:#e4f3f8;color:#173a55}
+.detail-table-card table td{font-variant-numeric:tabular-nums}
+.ranking-list li:nth-child(6n+1) i>b{background:linear-gradient(90deg,#11aaa6,#29c4b8)}
+.ranking-list li:nth-child(6n+2) i>b{background:linear-gradient(90deg,#4986e8,#77a6fa)}
+.ranking-list li:nth-child(6n+3) i>b{background:linear-gradient(90deg,#8757e9,#b28afb)}
+.ranking-list li:nth-child(6n+4) i>b{background:linear-gradient(90deg,#f19a38,#ffc36d)}
+.ranking-list li:nth-child(6n+5) i>b{background:linear-gradient(90deg,#12a98f,#55cba9)}
+.ranking-list li:nth-child(6n) i>b{background:linear-gradient(90deg,#e45e6f,#f28a96)}
+.svg-growth-line{fill:none;stroke:#129fa5;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 3px #159ea533)}
+.svg-growth-point{fill:#fff;stroke:#0ba2a0;stroke-width:2.5;cursor:help}
+.svg-value,.donut-total{font-variant-numeric:tabular-nums}
+.svg-label{font-size:9px;fill:#526c7e;text-anchor:middle}
+.chart-card,.metric-card{transform:none!important;animation:none!important}
+.metric-card:hover,.chart-card:hover{transform:none!important}
+@media(max-width:920px){.charts-grid.detail-report-view,.detail-extras-grid,.rfid-report-grid{grid-template-columns:minmax(0,1fr)}.detail-report-view .primary-chart-card{grid-template-columns:minmax(0,1fr) minmax(145px,.42fr)}.report-status-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.detail-report-view .primary-chart-card{grid-template-columns:minmax(0,1fr)}.detail-report-view .detail-svg-shell{height:205px}.detail-report-view .distribution-card{padding-top:8px}.rfid-donut-layout{grid-template-columns:minmax(105px,.85fr) minmax(112px,1.15fr);min-height:175px}.rfid-donut-layout>.native-donut{height:175px}.detail-extras-grid .chart-shell,.rfid-report-grid .chart-shell{height:188px}.report-page>.report-status-strip{margin-bottom:0}}
+
 /* Compact, color-coded report navigation and stable BorealForest report cards. */
 .detailed-reports{padding:7px 9px;overflow:hidden}
 .report-card-grid{display:flex;flex-wrap:nowrap;gap:8px;padding:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
