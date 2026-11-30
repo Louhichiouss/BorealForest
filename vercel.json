@@ -1,3 +1,4 @@
+
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "npm ci",
@@ -6,7 +7,7 @@
   "rewrites": [
     {
       "source": "/borealforest-api/:path*",
-      "destination": "https://server.oxyboreal.com/borealforest-api/:path*"
+      "destination": "https://server.oxyboreal.com/api/:path*"
     },
     {
       "source": "/(.*)",
@@ -23,3 +24,4 @@
     }
   ]
 }
+
