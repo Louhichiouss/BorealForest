@@ -1,13 +1,12 @@
-import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable, Subscription, TimeoutError, forkJoin, of, throwError } from 'rxjs';
 import { catchError, distinctUntilChanged, finalize, map, timeout } from 'rxjs/operators';
-import { Chart, registerables } from 'chart.js';
 import { ServiceService } from '../model/service.service';
 import { AdminCenterContextService } from '../shared/admin-center-context.service';
 import { AuthSessionStateService } from '../shared/auth-session-state.service';
 
-type ReportTab = 'overview' | 'patients' | 'sessions' | 'billing' | 'recettes' | 'depenses' | 'packs' | 'rfid' | 'transfers' | 'custom';
+type ReportTab = 'overview' | 'patients' | 'appointments' | 'sessions' | 'billing' | 'recettes' | 'depenses' | 'finance' | 'packs' | 'rfid' | 'transfers' | 'marketing' | 'custom';
 interface ReportMetric { available: boolean; count: number | null; sum: number | null; by_centre: Array<{ centre: string; row_count: number; amount: number | null }>; by_status?: Array<{label:string;total:number}>; status_available?: boolean; reason?: string; notice?: string; }
 interface ReportResponse { success: number; source: string; tab: string; centre: string; period: { from: string | null; to: string | null }; generated_at: string; metrics: Record<string, any>; charts?: Record<string, any>; report_metadata?: { timezone?: string; period_days?: number | null; granularity?: 'day' | 'month' }; notice?: string; }
 interface CustomMetricOption { key: string; label: string; apiTab: string; metricKey: string; subMetric?: string; valueField: string; money?: boolean; }
@@ -17,25 +16,28 @@ class ReportPayloadError extends Error {
 }
 
 @Component({ selector: 'app-rapports', templateUrl: './rapports.component.html', styleUrls: ['./rapports.component.css'] })
-export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
+export class RapportsComponent implements OnInit, OnDestroy {
   readonly tabs: Array<{ id: ReportTab; label: string }> = [
     { id: 'overview', label: 'Vue d’ensemble' }, { id: 'patients', label: 'Patients' },
-    { id: 'sessions', label: 'Séances OHB' }, { id: 'billing', label: 'Facturation' },
-    { id: 'recettes', label: 'Recettes' }, { id: 'depenses', label: 'Dépenses' }, { id: 'packs', label: 'Packs' },
-    { id: 'rfid', label: 'RFID' }, { id: 'transfers', label: 'Virements' }, { id: 'custom', label: 'Personnalisé' }
+    { id: 'appointments', label: 'Rendez-vous' }, { id: 'sessions', label: 'Séances OHB' },
+    { id: 'billing', label: 'Facturation' }, { id: 'recettes', label: 'Recettes' },
+    { id: 'depenses', label: 'Dépenses' }, { id: 'finance', label: 'Recettes & dépenses' },
+    { id: 'packs', label: 'Packs' }, { id: 'rfid', label: 'RFID' },
+    { id: 'transfers', label: 'Virements' }, { id: 'marketing', label: 'Marketing' },
+    { id: 'custom', label: 'Personnalisé' }
   ];
   readonly detailReportCards: Array<{ label: string; tab: ReportTab; unavailable?: boolean; note?: string; icon: string }> = [
     { label: 'Patients', tab: 'patients', icon: 'patients' },
-    { label: 'Rendez-vous', tab: 'overview', icon: 'calendar' },
+    { label: 'Rendez-vous', tab: 'appointments', icon: 'calendar' },
     { label: 'Séances OHB', tab: 'sessions', icon: 'sessions' },
     { label: 'Packs', tab: 'packs', icon: 'packs' },
     { label: 'RFID', tab: 'rfid', icon: 'rfid' },
-    { label: 'Recettes & dépenses', tab: 'recettes', icon: 'finance' },
+    { label: 'Recettes & dépenses', tab: 'finance', icon: 'finance' },
     { label: 'Factures', tab: 'billing', icon: 'invoice' },
     { label: 'Virements bancaires', tab: 'transfers', icon: 'transfers' },
-    { label: 'Marketing', tab: 'custom', unavailable: true, note: 'L’API reports.php actuelle ne fournit pas de rapport Marketing.', icon: 'marketing' }
+    { label: 'Marketing', tab: 'marketing', icon: 'marketing' }
   ];
-  readonly marketingApiNotice = 'Champ backend manquant : metrics.marketing_sources (répartition des patients par source marketing, filtrée par période et centre).';
+  readonly marketingApiNotice = 'Champ backend manquant : charts.marketing_sources dans la réponse de reports.php?tab=patients.';
   tab: ReportTab = 'overview';
   period = 'month';
   centre = '';
@@ -71,26 +73,11 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   chartError = '';
   isAuthenticated = false;
   sourceLabel = 'Données autorisées · lecture seule';
-  @ViewChild('mainChart') mainChartCanvas?: ElementRef<HTMLCanvasElement>;
-  @ViewChild('secondaryChart') secondaryChartCanvas?: ElementRef<HTMLCanvasElement>;
-  @ViewChild('financeChart') financeChartCanvas?: ElementRef<HTMLCanvasElement>;
-  @ViewChild('sessionsCentreChart') sessionsCentreChartCanvas?: ElementRef<HTMLCanvasElement>;
-  @ViewChild('packTypeChart') packTypeChartCanvas?: ElementRef<HTMLCanvasElement>;
-  @ViewChild('appointmentStatusChart') appointmentStatusChartCanvas?: ElementRef<HTMLCanvasElement>;
-  @ViewChild('patientGrowthChart') patientGrowthChartCanvas?: ElementRef<HTMLCanvasElement>;
-  private mainChart?: Chart<any, any, any>;
-  private secondaryChart?: Chart<any, any, any>;
-  private financeChart?: Chart<any, any, any>;
-  private centerChart?: Chart<any, any, any>;
-  private overviewCharts: Chart<any, any, any>[] = [];
-  private chartsNeedRender = false;
-  private chartRenderFrame?: number;
   private authSubscription?: Subscription;
   private centreSubscription?: Subscription;
   private financeRefreshSubscription?: Subscription;
   private requestSubscription?: Subscription;
   private requestGeneration = 0;
-  private chartsRegistered = false;
   private readonly requestTimeoutMs = 15000;
   private readonly maxReportResponseChars = 512 * 1024;
   private readonly numberFormatter = new Intl.NumberFormat('fr-FR');
@@ -113,7 +100,6 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     ).subscribe(user => {
       this.isAuthenticated = !!user;
       this.data = null;
-      this.destroyCharts();
       if (user) {
         this.load('auth state');
       } else {
@@ -129,33 +115,7 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.authSubscription?.unsubscribe();
     this.centreSubscription?.unsubscribe();
     this.financeRefreshSubscription?.unsubscribe();
-    this.destroyCharts();
   }
-  ngAfterViewChecked(): void {
-    if (!this.chartsNeedRender || this.chartRenderFrame !== undefined) return;
-    // Charts are optional during server rendering, where requestAnimationFrame
-    // is unavailable.
-    if (typeof requestAnimationFrame !== 'function') {
-      this.chartsNeedRender = false;
-      return;
-    }
-    this.chartsNeedRender = false;
-    // Two animation frames let the browser paint the completed report before
-    // Chart.js does synchronous canvas work on the main thread.
-    this.chartRenderFrame = requestAnimationFrame(() => {
-      this.chartRenderFrame = requestAnimationFrame(() => {
-        this.chartRenderFrame = undefined;
-        if (!this.data) return;
-        try {
-          this.renderCharts();
-        } catch {
-          this.chartError = 'Les indicateurs sont chargés, mais un graphique n’a pas pu être affiché.';
-          this.changeDetector.markForCheck();
-        }
-      });
-    });
-  }
-
   selectTab(tab: ReportTab): void { if (tab === this.tab) return; this.tab = tab; this.load('tab selection'); }
   applyFilters(): void {
     if (this.period === 'custom' && (!this.from || !this.to || this.from > this.to)) {
@@ -218,7 +178,6 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       this.cancelActiveRequest();
       this.setLoading(false, 'not authenticated');
       this.data = null;
-      this.destroyCharts();
       return;
     }
 
@@ -250,22 +209,36 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.error = '';
     this.chartError = '';
     this.data = null;
-    this.destroyCharts();
 
     this.sourceLabel = 'Données autorisées · lecture seule';
     const range = this.periodRange();
     const request = this.tab === 'custom'
       ? this.requestCustomReport(range)
-      : this.requestReport(this.tab, range);
+      : this.tab === 'finance'
+        ? this.requestFinanceReport(range)
+        : this.requestReport(this.tab, range);
     this.runRequest(generation, request, response => { this.data = response; });
   }
 
   private requestReport(tab: string, range: { from: string; to: string }): Observable<ReportResponse> {
-    let params = new HttpParams().set('tab', tab).set('from', range.from).set('to', range.to);
+    // V6 exposes appointment status in overview and patient acquisition
+    // breakdowns (including marketing source) in the patients report.
+    const apiTab = tab === 'appointments' ? 'overview' : tab === 'marketing' ? 'patients' : tab;
+    let params = new HttpParams().set('tab', apiTab).set('from', range.from).set('to', range.to);
     if (this.centre) params = params.set('centre', this.centre);
     return this.http.get(this.api.baseUrl + 'api/reports.php', {
       params, withCredentials: true, observe: 'response', responseType: 'text'
     }).pipe(map(response => this.parseReportResponse(response)));
+  }
+
+  private requestFinanceReport(range: { from: string; to: string }): Observable<ReportResponse> {
+    return forkJoin([this.requestReport('recettes', range), this.requestReport('depenses', range)]).pipe(map(([receipts, expenses]) => ({
+      ...receipts,
+      tab: 'finance',
+      metrics: { ...receipts.metrics, ...expenses.metrics },
+      charts: { ...receipts.charts, ...expenses.charts },
+      notice: [receipts.notice, expenses.notice].filter(Boolean).join(' · ') || undefined
+    })));
   }
 
   private requestCustomReport(range: { from: string; to: string }): Observable<ReportResponse> {
@@ -377,7 +350,6 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
           try {
             onSuccess(response);
             this.setLoading(false, 'response accepted; KPI ready');
-            this.chartsNeedRender = true;
             this.changeDetector.markForCheck();
             this.requestSubscription = undefined;
           } catch (error) {
@@ -409,7 +381,6 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   private failed(error: any): void {
     this.setLoading(false, `request failed (${error?.status ?? 'unknown'})`);
     this.data = null;
-    this.destroyCharts();
     if (error instanceof TimeoutError) {
       this.error = 'Le rapport d\u00e9passe le d\u00e9lai de 15 secondes. V\u00e9rifiez le serveur API puis r\u00e9essayez.';
     } else if (error instanceof ReportPayloadError) {
@@ -832,6 +803,20 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
       return { label, value: available ? (money ? this.formatMoney(Number(metric[field])) : this.formatNumber(Number(metric[field]))) : '—', note: note || metric?.reason || (available ? 'Périmètre sélectionné' : 'Indicateur indisponible pour ce périmètre'), variation };
     };
     const totals = this.paymentTotals() || {};
+    if (this.tab === 'appointments') {
+      const appointments = this.metricOrCentreSummary('events', ['appointments']);
+      return [metricKpi('Rendez-vous', appointments), ...this.appointmentStatusRows.map(row => ({ label: row.label, value: this.formatNumber(row.total), note: 'Statut communiqué par le backend' }))];
+    }
+    if (this.tab === 'finance') {
+      const receipts = totals.recettes || this.summaryFinancialMetric(['recettes']);
+      const expenses = totals.depenses || this.summaryFinancialMetric(['depenses']);
+      const result = receipts?.active_amount == null || expenses?.active_amount == null ? null : Number(receipts.active_amount) - Number(expenses.active_amount);
+      return [metricKpi('Recettes actives', receipts, 'active_amount', 'Montant filtré du registre financier', true), metricKpi('Dépenses actives', expenses, 'active_amount', 'Montant filtré du registre financier', true), { label: 'Résultat financier', value: result === null ? '—' : this.formatMoney(result), note: result === null ? 'Indisponible pour ce périmètre' : 'Recettes moins dépenses' }];
+    }
+    if (this.tab === 'marketing') {
+      const total = this.marketingSourceRows.reduce((sum, row) => sum + row.value, 0);
+      return [{ label: 'Nouveaux patients par source', value: this.marketingSourceRows.length ? this.formatNumber(total) : '—', note: this.marketingSourceRows.length ? 'Somme des sources renvoyées par le rapport Patients' : 'Données Marketing indisponibles pour ce périmètre' }, { label: 'Sources disponibles', value: this.marketingSourceRows.length ? this.formatNumber(this.marketingSourceRows.length) : '—', note: 'Catégories renvoyées par l’API' }];
+    }
     if (this.tab === 'overview') {
       const patients = this.metricOrCentreSummary('patients_total', ['patients_total']);
       const newPatients = this.metricOrCentreSummary('patients', ['new_patients','patients_new','new_patient_count','patients_created']);
@@ -967,6 +952,75 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   get hasFinanceSeries(): boolean {
     return this.financeSeries('recettes').labels.length > 0 || this.financeSeries('depenses').labels.length > 0;
   }
+  readonly chartGridY = [35, 75, 115, 155];
+  private donutSegments(rows: Array<{ label: string; value: number; color: string }>) {
+    const circumference = 2 * Math.PI * 70;
+    const total = rows.reduce((sum, row) => sum + Math.max(0, row.value), 0);
+    let offset = 0;
+    return rows.filter(row => row.value > 0).map(row => {
+      const length = circumference * row.value / total;
+      const segment = { ...row, dash: `${length} ${circumference - length}`, offset: -offset };
+      offset += length;
+      return segment;
+    });
+  }
+  get patientDonutSegments() { return this.donutSegments(this.distributionRows); }
+  get packDonutSegments() { return this.donutSegments(this.packTypeRows); }
+  get appointmentDonutSegments() {
+    return this.donutSegments(this.appointmentStatusRows.map(row => ({ label: row.label, value: row.total, color: row.color })));
+  }
+  get packTypeTotal(): number { return this.packTypeRows.reduce((sum, row) => sum + row.value, 0); }
+  get appointmentTotal(): number { return this.appointmentStatusRows.reduce((sum, row) => sum + row.total, 0); }
+  private scaledBars(rows: Array<{ label: string; value: number; color: string }>) {
+    const top = 24, baseline = 165, left = 38, span = 306;
+    const maximum = Math.max(...rows.map(row => row.value), 1);
+    const slot = span / Math.max(rows.length, 1);
+    const width = Math.min(48, slot * .58);
+    return rows.map((row, index) => {
+      const height = row.value === 0 ? 0 : Math.max(2, (row.value / maximum) * (baseline - top));
+      return { ...row, x: left + slot * index + (slot - width) / 2, y: baseline - height, width, height };
+    });
+  }
+  get sessionChartBars() {
+    return this.scaledBars(this.sessionCentreRows().map(row => ({ label: row.centre, value: row.row_count, color: this.centerColors[row.centre] || '#10aaa7' })));
+  }
+  get financeComparisonBars() {
+    const receipts = this.financeSeries('recettes');
+    const expenses = this.financeSeries('depenses');
+    const labels = [...new Set([...receipts.labels, ...expenses.labels])].sort();
+    if (!labels.length) return [];
+    const receiptMap = new Map(receipts.labels.map((label, index) => [label, receipts.values[index]]));
+    const expenseMap = new Map(expenses.labels.map((label, index) => [label, expenses.values[index]]));
+    const values = labels.flatMap(label => [receiptMap.get(label), expenseMap.get(label)]).filter((value): value is number => value !== null && value !== undefined);
+    const max = Math.max(...values, 1), slot = 306 / labels.length;
+    const labelStride = Math.max(1, Math.ceil(labels.length / 8));
+    return labels.map((label, index) => {
+      const receipt = receiptMap.get(label), expense = expenseMap.get(label);
+      const height = (value: number | null | undefined) => value === null || value === undefined ? null : Math.max(0, value / max * 140);
+      const barWidth = Math.min(8, Math.max(2, slot * .34));
+      return { label: this.shortChartLabel(label), showLabel: index % labelStride === 0 || index === labels.length - 1, x: 38 + slot * index + Math.max(0, (slot - (barWidth * 2 + 2)) / 2), barWidth, receiptsHeight: height(receipt), expensesHeight: height(expense) };
+    });
+  }
+  private shortChartLabel(value: string): string {
+    const date = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (date) return `${date[3]}/${date[2]}`;
+    const month = value.match(/^(\d{4})-(\d{2})$/);
+    return month ? `${month[2]}/${month[1].slice(2)}` : value.length > 8 ? `${value.slice(0, 7)}…` : value;
+  }
+  get growthChartPoints() {
+    const series = this.patientGrowthSeries();
+    const valid = series.labels.map((label, index) => ({ label, value: series.values[index] })).filter((row): row is { label: string; value: number } => row.value !== null && row.value !== undefined);
+    if (!valid.length) return [];
+    const max = Math.max(...valid.map(row => row.value), 1);
+    return valid.map((row, index) => ({ ...row, x: 34 + (index / Math.max(valid.length - 1, 1)) * 310, y: 160 - (row.value / max) * 132 }));
+  }
+  get growthChartPolyline(): string { return this.growthChartPoints.map(point => `${point.x},${point.y}`).join(' '); }
+  get growthLabelPoints() {
+    const points = this.growthChartPoints;
+    if (points.length <= 8) return points.map(point => ({ ...point, label: this.shortChartLabel(point.label) }));
+    const stride = Math.ceil(points.length / 8);
+    return points.filter((_point, index) => index % stride === 0 || index === points.length - 1).map(point => ({ ...point, label: this.shortChartLabel(point.label) }));
+  }
   get hasMainChartSeries(): boolean {
     const charts: any = this.data?.charts || {};
     if (['recettes','depenses'].includes(this.tab)) {
@@ -1014,15 +1068,71 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
   get activeBalance(): number | null { const value = this.paymentTotals()?.active_balance; return value === null || value === undefined ? null : Number(value); }
   get confirmedBalance(): number | null { const value = this.paymentTotals()?.confirmed_balance; return value === null || value === undefined ? null : Number(value); }
+  get detailReportTitle(): string { return this.detailReportCards.find(item => item.tab === this.tab)?.label || this.tab; }
+  get detailViewDescription(): string { return `${this.periodLabel} · ${this.centerLabel} · données réellement renvoyées par le rapport API`; }
+  get detailDonutRows(): Array<{ label: string; value: number; color: string }> {
+    if (this.tab === 'appointments') return this.appointmentStatusRows.map(row => ({ label: row.label, value: row.total, color: row.color }));
+    if (this.tab === 'packs') return this.packTypeRows;
+    if (this.tab === 'transfers' || this.tab === 'patients') return this.distributionRows;
+    return [];
+  }
+  get detailChartRows(): Array<{ label: string; value: number; color: string }> {
+    if (this.tab === 'appointments') return this.appointmentStatusRows.map(row => ({ label: row.label, value: row.total, color: row.color }));
+    if (this.tab === 'sessions') return this.sessionCentreRows().map(row => ({ label: row.centre, value: row.row_count, color: this.centerColors[row.centre] || '#10aaa7' }));
+    if (this.tab === 'patients') return this.distributionRows;
+    if (this.tab === 'packs') return this.packTypeRows;
+    if (this.tab === 'marketing') return this.marketingSourceRows.map((row, index) => ({ label: row.label, value: row.value, color: ['#10aaa7', '#3985e8', '#8b5cf6', '#eaa62c'][index % 4] }));
+    if (this.tab === 'finance') return this.financeCentreChartRows;
+    if (this.tab === 'billing') {
+      const metric: any = this.metric('factures');
+      return (metric?.by_status || metric?.by_centre || []).map((row: any, index: number) => ({ label: String(row.label || row.status || row.centre || 'Autre'), value: Number(row.total ?? row.count ?? row.row_count), color: ['#10aaa7', '#3985e8', '#8b5cf6', '#eaa62c'][index % 4] })).filter((row: any) => Number.isFinite(row.value));
+    }
+    if (this.tab === 'transfers') return this.distributionRows;
+    const rfid: any = this.metric('rfid_cards');
+    return (rfid?.by_centre || rfid?.by_status || []).map((row: any, index: number) => ({ label: String(row.centre || row.label || row.status || 'Autre'), value: Number(row.row_count ?? row.total ?? row.count), color: ['#10aaa7', '#3985e8', '#8b5cf6'][index % 3] })).filter((row: any) => Number.isFinite(row.value));
+  }
+  get detailDonutSegments() { return this.donutSegments(this.detailDonutRows); }
+  get detailChartTotal(): number { return this.detailDonutRows.reduce((sum, row) => sum + row.value, 0); }
+  get detailBarChartRows() { return this.scaledBars(this.detailChartRows); }
+  get financeCentreChartRows(): Array<{ label: string; value: number; color: string }> {
+    const source = this.chartRows(this.data?.charts?.['finance_effective_by_centre']);
+    const rows: Array<{ label: string; value: number; color: string }> = [];
+    source.forEach((row: any, index: number) => {
+      for (const kind of ['recettes', 'depenses']) {
+        const value = row?.[kind]?.active_amount;
+        if (value !== null && value !== undefined && Number.isFinite(Number(value))) rows.push({ label: `${row.centre} · ${kind === 'recettes' ? 'Recettes' : 'Dépenses'}`, value: Number(value), color: kind === 'recettes' ? '#10aaa7' : '#e45e6f' });
+      }
+    });
+    return rows;
+  }
   get detailRows(): Array<{metric:string; centre:string; count:string; amount:string}> {
     const rows: Array<{metric:string; centre:string; count:string; amount:string}> = [];
+    if (this.tab === 'appointments') {
+      for (const centre of this.scopedCentreSummaryRows()) {
+        const name = String(centre?.centre ?? centre?.center ?? '');
+        const statuses = centre?.appointments_by_status;
+        const entries = Array.isArray(statuses) ? statuses : statuses && typeof statuses === 'object' ? Object.entries(statuses).map(([label, total]) => ({ label, total })) : [];
+        for (const row of entries) { const value = this.summaryNumber(row, ['total', 'count', 'value']); if (value !== null) rows.push({ metric: `Rendez-vous · ${row.label ?? row.status ?? row.name ?? 'Statut'}`, centre: name, count: this.formatNumber(value), amount: '—' }); }
+      }
+      return rows;
+    }
+    if (this.tab === 'marketing') return this.marketingSourceRows.map(row => ({ metric: row.label, centre: this.centerLabel, count: this.formatNumber(row.value), amount: '—' }));
+    if (this.tab === 'sessions') return this.sessionCentreRows().map(row => ({ metric: 'Séances validées', centre: row.centre, count: this.formatNumber(row.row_count), amount: '—' }));
+    if (this.tab === 'finance') return this.financeCentreChartRows.map(row => ({ metric: row.label.split(' · ').slice(1).join(' · '), centre: row.label.split(' · ')[0], count: '—', amount: this.formatMoney(row.value) }));
+    if (this.tab === 'packs') return this.packTypeRows.map(row => ({ metric: row.label, centre: this.centerLabel, count: this.formatNumber(row.value), amount: '—' }));
+    if (this.tab === 'patients') {
+      const rows = this.scopedCentreSummaryRows().map(row => ({ metric: 'Patients cumulés', centre: String(row.centre ?? row.center ?? ''), count: this.summaryNumber(row, ['patients_total']), amount: null as number | null }));
+      return rows.filter(row => row.centre && row.count !== null).map(row => ({ metric: row.metric, centre: row.centre, count: this.formatNumber(row.count), amount: '—' }));
+    }
+    const allowed = this.tab === 'billing' ? ['factures', 'invoice_payments', 'invoice_balance'] : this.tab === 'rfid' ? ['rfid_cards', 'rfid_history'] : this.tab === 'transfers' ? ['transfers'] : this.tab === 'recettes' ? ['receipts_summary', 'recettes'] : this.tab === 'depenses' ? ['expenses_summary', 'depenses'] : Object.keys(this.data?.metrics || {});
     for (const [key, value] of Object.entries(this.data?.metrics || {})) {
+      if (!allowed.includes(key)) continue;
       const metric: any = value;
       if (!metric || !Array.isArray(metric.by_centre)) continue;
       if (this.data?.metrics?.['payment_totals'] && ['recettes','depenses'].includes(key)) continue;
       for (const row of metric.by_centre) rows.push({ metric: this.metricLabel(key), centre: String(row.centre || 'Centre non déterminé'), count: row.row_count == null ? '—' : this.formatNumber(Number(row.row_count)), amount: row.amount == null ? '—' : this.formatMoney(Number(row.amount)) });
     }
-    const financeCentres: any[] = (this.data?.charts?.['finance_effective_by_centre'] as any[]) || [];
+    const financeCentres: any[] = this.tab === 'overview' || this.tab === 'recettes' || this.tab === 'depenses' ? this.chartRows(this.data?.charts?.['finance_effective_by_centre']) : [];
     for (const row of financeCentres) {
       const centre = String(row?.centre || 'Centre non déterminé');
       for (const kind of ['recettes', 'depenses']) {
@@ -1039,123 +1149,4 @@ export class RapportsComponent implements OnInit, OnDestroy, AfterViewChecked {
     return labels[key] || key;
   }
   get hasActiveBreakdown(): boolean { return this.distributionRows.length > 0; }
-  private destroyCharts(): void {
-    if (this.chartRenderFrame !== undefined && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(this.chartRenderFrame);
-      this.chartRenderFrame = undefined;
-    }
-    this.mainChart?.destroy(); this.secondaryChart?.destroy(); this.financeChart?.destroy(); this.centerChart?.destroy();
-    this.overviewCharts.forEach(chart => chart.destroy()); this.overviewCharts = [];
-    this.mainChart = undefined; this.secondaryChart = undefined; this.financeChart = undefined; this.centerChart = undefined;
-    this.chartsNeedRender = false;
-  }
-
-  private renderCharts(): void {
-    this.chartsNeedRender = false;
-    if (!this.chartsRegistered) { Chart.register(...registerables); this.chartsRegistered = true; }
-    this.mainChart?.destroy(); this.secondaryChart?.destroy(); this.financeChart?.destroy(); this.centerChart?.destroy();
-    this.overviewCharts.forEach(chart => chart.destroy()); this.overviewCharts = [];
-    const main = this.mainChartCanvas?.nativeElement;
-    const secondary = this.secondaryChartCanvas?.nativeElement;
-    if (!this.data) return;
-    const charts: any = this.data.charts || {};
-    const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const animation = { duration: reducedMotion ? 0 : 850, easing: 'easeOutQuart' as const };
-    const gradient = (canvas: HTMLCanvasElement, top: string, bottom: string): CanvasGradient => {
-      const context = canvas.getContext('2d')!;
-      const fill = context.createLinearGradient(0, 0, 0, Math.max(canvas.clientHeight, 180));
-      fill.addColorStop(0, top); fill.addColorStop(1, bottom); return fill;
-    };
-    const centerPlugin = (total: number) => ({ id: 'boreal-donut-center', afterDraw: (chart: any) => {
-      const { ctx, chartArea } = chart; if (!chartArea) return;
-      const x = (chartArea.left + chartArea.right) / 2; const y = (chartArea.top + chartArea.bottom) / 2;
-      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#17334a'; ctx.font = '800 25px Segoe UI, sans-serif'; ctx.fillText(this.formatNumber(total), x, y - 5);
-      ctx.fillStyle = '#75889a'; ctx.font = '600 10px Segoe UI, sans-serif'; ctx.fillText('TOTAL', x, y + 18); ctx.restore();
-    } });
-    const makeLine = (canvas: HTMLCanvasElement, labels: string[], sets: Array<{label:string;data:Array<number|null>;color:string}>) => {
-      if (!labels.length || !sets.length) return undefined;
-      return new Chart(canvas, { type: 'line', data: { labels, datasets: sets.map(set => ({ label: set.label, data: set.data, borderColor: set.color, backgroundColor: gradient(canvas, `${set.color}45`, `${set.color}00`), fill: true, tension: .36, borderWidth: 2.5, pointRadius: labels.length > 24 ? 1.5 : 3, pointHoverRadius: 5, spanGaps: false })) }, options: { responsive: true, maintainAspectRatio: false, animation, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 18 } }, tooltip: { enabled: true, callbacks: { title: (items: any[]) => String(items[0]?.label || '') } } }, scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } }, y: { beginAtZero: true, grid: { color: '#edf2f5' } } } } } as any);
-    };
-    const makeDonut = (canvas: HTMLCanvasElement | undefined, rows: Array<{label:string;value:number;color:string}>) => {
-      if (!canvas || !rows.length) return undefined;
-      return new Chart(canvas, { type: 'doughnut', data: { labels: rows.map(row => row.label), datasets: [{ data: rows.map(row => row.value), backgroundColor: rows.map(row => row.color), borderColor: '#fff', borderWidth: 3, hoverOffset: 8 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '72%', animation, plugins: { legend: { display: false }, tooltip: { enabled: true } } }, plugins: [centerPlugin(rows.reduce((total, row) => total + row.value, 0))] } as any);
-    };
-
-    if (main && ['recettes', 'depenses'].includes(this.tab)) {
-      const series = this.financeSeries(this.tab as 'recettes' | 'depenses');
-      const noun = this.tab === 'recettes' ? 'Recettes' : 'Dépenses';
-      const qualifier = series.source === 'month' ? 'historiques / confirmées' : 'actives';
-      this.mainChart = makeLine(main, series.labels, [{ label: `${noun} ${qualifier} (DT)`, data: series.values, color: this.tab === 'recettes' ? '#10a7a2' : '#e59a38' }]);
-    } else if (main && this.tab === 'sessions' && this.sessionCentreRows().length) {
-      const rows = this.sessionCentreRows();
-      this.mainChart = new Chart(main, { type: 'bar', data: { labels: rows.map(row => row.centre), datasets: [{ label: 'Séances validées', data: rows.map(row => row.row_count), backgroundColor: rows.map(row => this.centerColors[row.centre] || '#10aaa7'), borderRadius: 8, borderSkipped: false }] }, options: { responsive: true, maintainAspectRatio: false, animation, plugins: { legend: { display: false }, tooltip: { enabled: true } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#edf2f5' } } } } } as any);
-    } else if (main && (this.tab === 'overview' || this.tab === 'sessions')) {
-      const series = this.tab === 'overview' && charts.appointments_by_day?.available
-        ? charts.appointments_by_day
-        : this.tab === 'sessions'
-          ? (this.data.report_metadata?.granularity === 'day' ? charts.validated_sessions_by_day || charts.validated_sessions_by_month : charts.validated_sessions_by_month)
-          : (this.data.report_metadata?.granularity === 'day' ? charts.sessions_by_day || charts.sessions_by_month : charts.sessions_by_month);
-      const seriesRows = this.chartRows(series);
-      if (series?.available !== false && seriesRows.length) {
-        const field = this.tab === 'sessions' ? 'sessions' : 'appointments';
-        this.mainChart = makeLine(main, seriesRows.map((row: any) => String(row.period ?? row.date ?? row.month)), [{ label: this.tab === 'sessions' ? 'Séances OHB validées' : 'Rendez-vous', data: seriesRows.map((row: any) => { const value = row[field] ?? row.count ?? row.total ?? row.value; return value === null || value === undefined ? null : Number(value); }), color: '#11a7a0' }]);
-      }
-    } else if (main && (this.tab === 'patients' || this.tab === 'billing')) {
-      const metric = this.tab === 'patients' ? this.metric('patients_total') : this.metric('factures');
-      const rows = metric?.by_centre || [];
-      if (rows.length) {
-        const colors = rows.map(row => this.centerColors[String(row.centre)] || '#7b8db2');
-        this.mainChart = new Chart(main, { type: 'bar', data: { labels: rows.map(row => String(row.centre || 'Centre non déterminé')), datasets: [{ label: this.tab === 'patients' ? 'Patients' : 'Factures', data: rows.map(row => Number(row.row_count)), backgroundColor: colors, borderRadius: 8, borderSkipped: false }] }, options: { responsive: true, maintainAspectRatio: false, animation, indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { enabled: true } }, scales: { x: { beginAtZero: true, grid: { color: '#edf2f5' } }, y: { grid: { display: false } } } } } as any);
-      }
-    } else if (main && this.tab === 'packs') {
-      const rows = this.distributionRows;
-      if (rows.length) this.mainChart = new Chart(main, { type: 'doughnut', data: { labels: rows.map(row => row.label), datasets: [{ data: rows.map(row => row.value), backgroundColor: rows.map(row => row.color), borderColor: '#fff', borderWidth: 3, hoverOffset: 8 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '72%', animation, plugins: { legend: { display: false }, tooltip: { enabled: true } } }, plugins: [centerPlugin(this.distributionTotal)] } as any);
-    } else if (main && this.tab === 'transfers') {
-      const rows = this.distributionRows;
-      if (rows.length) this.mainChart = new Chart(main, { type: 'doughnut', data: { labels: rows.map(row => row.label), datasets: [{ data: rows.map(row => row.value), backgroundColor: rows.map(row => row.color), borderColor: '#fff', borderWidth: 3, hoverOffset: 8 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '72%', animation, plugins: { legend: { display: false }, tooltip: { enabled: true } } }, plugins: [centerPlugin(this.distributionTotal)] } as any);
-    }
-
-    if (secondary && this.distributionRows.length && !['packs', 'transfers'].includes(this.tab)) {
-      const rows = this.distributionRows;
-      this.secondaryChart = new Chart(secondary, { type: 'doughnut', data: { labels: rows.map(row => row.label), datasets: [{ data: rows.map(row => row.value), backgroundColor: rows.map(row => row.color), borderColor: '#fff', borderWidth: 3, hoverOffset: 8 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '72%', animation, plugins: { legend: { display: false }, tooltip: { enabled: true } } }, plugins: [centerPlugin(this.distributionTotal)] } as any);
-    }
-
-    if (this.tab === 'overview') {
-      const receipts = this.financeSeries('recettes');
-      const expenses = this.financeSeries('depenses');
-      const labels = [...new Set([...receipts.labels, ...expenses.labels])].sort();
-      const seriesMap = (series: { labels: string[]; values: Array<number | null> }) => new Map(series.labels.map((label, index) => [label, series.values[index]]));
-      const receiptValues = seriesMap(receipts);
-      const expenseValues = seriesMap(expenses);
-      const canvas = this.financeChartCanvas?.nativeElement;
-      if (canvas) this.financeChart = makeLine(canvas, labels, [
-        ...(receipts.source ? [{ label: receipts.source === 'month' ? 'Recettes historiques / confirmées (DT)' : 'Recettes actives (DT)', data: labels.map(label => receiptValues.get(label) ?? null), color: '#10a7a2' }] : []),
-        ...(expenses.source ? [{ label: expenses.source === 'month' ? 'Dépenses historiques / confirmées (DT)' : 'Dépenses actives (DT)', data: labels.map(label => expenseValues.get(label) ?? null), color: '#e59a38' }] : [])
-      ]);
-
-      const sessionCanvas = this.sessionsCentreChartCanvas?.nativeElement;
-      const sessionRows = this.sessionCentreRows();
-      if (sessionCanvas && sessionRows.length) this.overviewCharts.push(new Chart(sessionCanvas, {
-        type: 'bar', data: { labels: sessionRows.map(row => row.centre), datasets: [{ label: 'Séances validées', data: sessionRows.map(row => row.row_count), backgroundColor: sessionRows.map(row => this.centerColors[row.centre] || '#10aaa7'), borderRadius: 7, borderSkipped: false }] },
-        options: { responsive: true, maintainAspectRatio: false, animation, plugins: { legend: { display: false }, tooltip: { enabled: true } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#edf2f5' } } } }
-      } as any));
-
-      const packCanvas = this.packTypeChartCanvas?.nativeElement;
-      const packChart = makeDonut(packCanvas, this.packTypeRows);
-      if (packChart) this.overviewCharts.push(packChart);
-
-      const statusCanvas = this.appointmentStatusChartCanvas?.nativeElement;
-      const statusRows = this.appointmentStatusRows.map(row => ({ label: row.label, value: row.total, color: row.color }));
-      const statusChart = makeDonut(statusCanvas, statusRows);
-      if (statusChart) this.overviewCharts.push(statusChart);
-
-      const growth = this.patientGrowthSeries();
-      const growthCanvas = this.patientGrowthChartCanvas?.nativeElement;
-      if (growthCanvas) {
-        const growthChart = makeLine(growthCanvas, growth.labels, [{ label: 'Nouveaux patients', data: growth.values, color: '#3985e8' }]);
-        if (growthChart) this.overviewCharts.push(growthChart);
-      }
-    }
-  }
 }
