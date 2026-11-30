@@ -1,22 +1,182 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Chart, registerables } from 'chart.js';
+import { Component, OnDestroy, OnInit, NgZone } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { AppComponent } from '../app.component';
 import { ServiceService } from '../model/service.service';
 import { FormBuilder, Validators } from '@angular/forms';
 import { AdminCenterContextService } from '../shared/admin-center-context.service';
 import { AuthSessionStateService } from '../shared/auth-session-state.service';
+import { AdminPopupService } from '../shared/admin-popup.service';
+import { financePeriodRange } from '../shared/finance-period-range';
 
 type PeriodFilter = 'today' | 'month' | 'year' | 'all' | 'custom';
 
+Chart.register(...registerables);
 @Component({
   selector: 'app-recette',
   templateUrl: './recette.component.html',
   styleUrls: ['./recette.component.css']
 })
 export class RecetteComponent implements OnInit, OnDestroy {
-  readonly historicalFinanceReadOnly = true;
+
+  private revenueCenterChart: any;
+  private revenuePaymentChart: any;
+  private financeChartTimer: any;
+
+  get financeChartYears(): number[] {
+    const year = new Date().getFullYear();
+    return Array.from({length: Math.max(1, year - 2023 + 1)}, (_, i) => year - i);
+  }
+
+  revenuePaymentTotal(): number {
+    return this.filteredRecettes
+      .filter(r => this.isCountable(r) && r.amountAvailable)
+      .reduce((sum,r) => sum + this.toNumber(r.amount), 0);
+  }
+
+  revenuePaymentItems() {
+    const colors: Record<string,string> = {
+      'Especes': '#1A8FA0',
+      'Virement': '#7C3AED',
+      'Carte': '#0284C7',
+      'Cheque': '#D97706'
+    };
+
+    const groups = new Map<string,number>();
+
+    if (!this.recettesAvailable || !this.recetteAmountsAvailable) return [];
+
+    for (const r of this.filteredRecettes) {
+      if (!this.isCountable(r) || !r.amountAvailable) continue;
+
+      const name = String(r.moyen || 'Non renseigne').trim() || 'Non renseigne';
+      groups.set(name,(groups.get(name) || 0) + this.toNumber(r.amount));
+    }
+
+    const total = this.revenuePaymentTotal();
+
+    return Array.from(groups.entries())
+      .filter(([name, amount]) => amount > 0)
+      .map(([name, amount]) => ({
+        name,
+        amount,
+        color: colors[name.normalize('NFD').replace(/[\u0300-\u036f]/g,'')] || '#64748B',
+        percent: total > 0 ? amount / total * 100 : 0
+      }))
+      .sort((a,b) => b.amount - a.amount);
+  }
+
+  scheduleFinanceCharts(): void {
+    if (typeof document === 'undefined') return;
+
+    clearTimeout(this.financeChartTimer);
+
+    this.financeChartTimer = setTimeout(() => {
+      this.ngZone.runOutsideAngular(() => this.renderFinanceCharts());
+    }, 80);
+  }
+
+  renderFinanceCharts(): void {
+    const center = document.getElementById('revenueCenterChart') as HTMLCanvasElement;
+    const payment = document.getElementById('revenuePaymentChart') as HTMLCanvasElement;
+
+    this.revenueCenterChart?.destroy();
+    this.revenuePaymentChart?.destroy();
+
+    const available = this.recettesAvailable && this.recetteAmountsAvailable;
+
+    if (center) {
+      const colors = ['#7C3AED','#0284C7','#D97706'];
+
+      this.revenueCenterChart = new Chart(center,{
+        type: 'bar',
+        data: {
+          labels: this.months,
+          datasets: this.centres.map((c,i) => ({
+            label: c,
+            data: this.months.map((m,j) =>
+              available ? this.monthlyCenterTotal(c,j) : null
+            ),
+            backgroundColor: colors[i],
+            borderRadius: 6,
+            maxBarThickness: 20
+          }))
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0A2342',
+              padding: 12,
+              cornerRadius: 10,
+              callbacks: {
+                label: (ctx: any) =>
+                  ctx.dataset.label + ': ' + this.formatMoney(ctx.raw) + ' DT'
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: '#64748b', font: { size: 11 } }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#e8eef4' },
+              ticks: {
+                color: '#64748b',
+                callback: (value: any) =>
+                  Number(value).toLocaleString('fr-TN') + ' DT'
+              }
+            }
+          }
+        }
+      });
+    }
+
+    if (payment) {
+      const items = this.revenuePaymentItems();
+
+      this.revenuePaymentChart = new Chart(payment,{
+        type: 'doughnut',
+        data: {
+          labels: items.map(t => t.name),
+          datasets: [{
+            data: items.map(t => t.amount),
+            backgroundColor: items.map(t => t.color),
+            borderColor: '#ffffff',
+            borderWidth: 3,
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '76%',
+          layout: { padding: 10 },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0A2342',
+              padding: 12,
+              cornerRadius: 10,
+              callbacks: {
+                label: (ctx: any) =>
+                  ctx.label + ': ' + this.formatMoney(ctx.raw) + ' DT'
+              }
+            }
+          }
+        }
+      });
+    }
+  }
+
   financeLedgerAvailable = false;
   financeLedgerWriteEnabled = false;
+  financeLegacyWriteEnabled = false;
   financeLedgerConfirmEnabled = false;
   financeLedgerLoading = false;
   financeLedgerSaving = false;
@@ -32,6 +192,7 @@ export class RecetteComponent implements OnInit, OnDestroy {
   apiAuthenticated = false;
   recettes: any[] = [];
   depenses: any[] = [];
+  private paymentTotalsByCentre: Record<string, any | null> = {};
   filteredRecettes: any[] = [];
 
 logo = '';
@@ -39,6 +200,8 @@ photo = '';
   searchText = '';
   centerFilter = '';
   paymentFilter = '';
+  statusFilter: 'active' | 'cancelled' | 'all' = 'active';
+  readonly centres = ['Tunis', 'Sousse', 'Sfax'];
 
   selectedPeriod: PeriodFilter = 'month';
   showCustomDates = false;
@@ -57,11 +220,10 @@ photo = '';
     id: [null],
     recette: ['', Validators.required],
     date: ['', Validators.required],
-    jour: ['', Validators.required],
     region: ['', Validators.required],
     moyen: ['Espèces'],
-    statut: ['Reçu'],
-    notes: ['']
+    notes: [''],
+    payment_status: ['pending', Validators.required]
   });
 
   constructor(
@@ -69,14 +231,16 @@ photo = '';
     private service: ServiceService,
     private fb: FormBuilder,
     private centerContext: AdminCenterContextService,
-    private authState: AuthSessionStateService
+    private authState: AuthSessionStateService,
+    private popup: AdminPopupService, private ngZone: NgZone
   ) {}
 
   private centerSubscription?: Subscription;
   private authSubscription?: Subscription;
+  private financeRefreshSubscription?: Subscription;
 
-  onApiAuthenticated(): void { this.loadMutationCapabilities(); this.loadRecettes(); this.loadDepenses(); }
-  onApiLoggedOut(): void { this.apiAuthenticated = false; this.financeLedgerAvailable = false; this.financeLedgerWriteEnabled = false; this.financeLedgerConfirmEnabled = false; this.financeLedgerLoading = false; this.financeLedgerSaving = false; this.recettesAvailable = false; this.depensesAvailable = false; this.recetteStatusAvailable = false; this.depenseStatusAvailable = false; this.recetteAmountsAvailable = false; this.depenseAmountsAvailable = false; this.recettes = []; this.depenses = []; this.filteredRecettes = []; this.showFormModal = false; this.showDetailsModal = false; }
+  onApiAuthenticated(): void { this.apiAuthenticated = true; this.loadMutationCapabilities(); this.loadRecettes(); this.loadDepenses(); }
+  onApiLoggedOut(): void { this.apiAuthenticated = false; this.financeLedgerAvailable = false; this.financeLedgerWriteEnabled = false; this.financeLegacyWriteEnabled = false; this.financeLedgerConfirmEnabled = false; this.financeLedgerLoading = false; this.financeLedgerSaving = false; this.recettesAvailable = false; this.depensesAvailable = false; this.recetteStatusAvailable = false; this.depenseStatusAvailable = false; this.recetteAmountsAvailable = false; this.depenseAmountsAvailable = false; this.recettes = []; this.depenses = []; this.filteredRecettes = []; this.showFormModal = false; this.showDetailsModal = false; }
 
   ngOnInit(): void {
   this.centerSubscription = this.centerContext.selectedCentre$.subscribe(center => { this.centerFilter = center; this.applyFilters(); });
@@ -84,11 +248,15 @@ photo = '';
     if (user) { this.apiAuthenticated = true; this.loadAdmin(); this.loadMutationCapabilities(); this.loadRecettes(); this.loadDepenses(); }
     else this.onApiLoggedOut();
   });
+  this.financeRefreshSubscription = this.service.financeRefresh$.subscribe(() => { if (this.apiAuthenticated) { this.loadRecettes(); this.loadDepenses(); } });
 
   this.selectedPeriod = 'month';
   }
 
-  ngOnDestroy(): void { this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); }
+  ngOnDestroy(): void {
+    clearTimeout(this.financeChartTimer);
+    this.revenueCenterChart?.destroy();
+    this.revenuePaymentChart?.destroy(); this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); this.financeRefreshSubscription?.unsubscribe(); }
 
   onCenterFilterChange(value: string): void { this.centerFilter = this.centerContext.setSelectedCentre(value); this.applyFilters(); }
 
@@ -106,13 +274,15 @@ photo = '';
       const rows = result?.data || result || [];
       this.recettesAvailable = Number(result?.success) === 1 && Array.isArray(rows);
       this.recetteAmountsAvailable = Number(result?.success) === 1 && Array.isArray(rows) && rows.every((r: any) => this.hasAmount(r.recette ?? r.Recette ?? r.amount ?? r.montant));
-      this.recetteStatusAvailable = Array.isArray(result?.columns) && result.columns.includes('statut');
+      this.recetteStatusAvailable = Array.isArray(result?.columns) && (result.columns.includes('payment_status') || result.columns.includes('statut') || result.columns.includes('status'));
       this.recettesUnavailableMessage = this.recettesAvailable ? '' : String(result?.message || 'Données historiques indisponibles.');
       this.recettes = rows
         .map((r: any) => this.normalizeRecette(r))
         .sort((a: any, b: any) => {
           return String(b.date || '').localeCompare(String(a.date || '')) || Number(b.id || 0) - Number(a.id || 0);
         });
+
+      this.loadPaymentTotals();
 
       this.applyFilters();
       this.loadFinanceLedger('receipt');
@@ -136,9 +306,10 @@ photo = '';
     this.service.getMutationCapabilities().subscribe({
       next: (response: any) => {
         this.financeLedgerWriteEnabled = response?.success === 1 && response?.capabilities?.financeLedger === true;
+        this.financeLegacyWriteEnabled = response?.success === 1 && response?.capabilities?.financeLegacy === true;
         this.financeLedgerConfirmEnabled = response?.success === 1 && response?.capabilities?.financeLedgerConfirm === true;
       },
-      error: () => { this.financeLedgerWriteEnabled = false; this.financeLedgerConfirmEnabled = false; }
+      error: () => { this.financeLedgerWriteEnabled = false; this.financeLegacyWriteEnabled = false; this.financeLedgerConfirmEnabled = false; }
     });
   }
 
@@ -178,7 +349,18 @@ photo = '';
     };
   }
 
-  private isCountable(row: any): boolean { return row?.source !== 'ledger' || row?.ledgerStatus === 'confirmed'; }
+  private financeStatus(row: any): 'confirmed' | 'pending' | 'reversed' | 'unknown' {
+    if (row?.source === 'ledger') return ['confirmed', 'pending', 'reversed'].includes(String(row.ledgerStatus)) ? row.ledgerStatus : 'unknown';
+    if (row?.legacyStatus === 'reversed') return 'reversed';
+    const explicit = String(row?.payment_status || '').trim().toLowerCase();
+    if (explicit === 'confirmed' || explicit === 'pending' || explicit === 'cancelled') return explicit === 'cancelled' ? 'reversed' : explicit;
+    const status = String(row?.statut || row?.status || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    if (['annule', 'annulee', 'reversed', 'cancelled', 'canceled'].includes(status)) return 'reversed';
+    if (['recu', 'paye', 'payee', 'paid', 'confirmed', 'encaisse', 'encaissee'].includes(status)) return 'confirmed';
+    if (['en attente', 'impaye', 'impayee', 'pending', 'unpaid'].includes(status)) return 'pending';
+    return 'unknown';
+  }
+  private isCountable(row: any): boolean { return this.financeStatus(row) !== 'reversed'; }
 
   private requestId(): string { return `ui-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`; }
 
@@ -197,9 +379,23 @@ photo = '';
       jour: r.jour || r.Jour || '',
       region: r.region || r.Region || r.centre || r.center || 'Non renseigné',
       moyen: r.moyen || r.mode || r.payment || 'Non renseigné',
-      statut: r.statut || r.status || 'Non renseigné',
-      notes: r.notes || '—'
+      notes: r.notes || '—',
+      source: r.source || 'legacy',
+      legacyStatus: r.legacy_status || 'active',
+      payment_status: this.normalizeLegacyPaymentStatus(r.payment_status || r.statut || r.status),
+      statut: r.legacy_status === 'reversed' ? 'Annulée' : this.paymentStatusLabel(this.normalizeLegacyPaymentStatus(r.payment_status || r.statut || r.status))
     };
+  }
+
+  private normalizeLegacyPaymentStatus(value: any): 'confirmed' | 'pending' | 'cancelled' | 'unknown' {
+    const status = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    if (['recu','paye','payee','paid','confirmed','encaisse','encaissee'].includes(status)) return 'confirmed';
+    if (['en attente','impaye','impayee','pending','unpaid'].includes(status)) return 'pending';
+    if (['annule','annulee','reversed','cancelled','canceled'].includes(status)) return 'cancelled';
+    return 'unknown';
+  }
+  private paymentStatusLabel(status: string): string {
+    return ({ confirmed: 'Encaissé', pending: 'En attente', cancelled: 'Annulé', unknown: 'Statut inconnu' } as Record<string,string>)[status] || 'Statut inconnu';
   }
 
   normalizeDepense(d: any): any {
@@ -211,8 +407,10 @@ photo = '';
       amountAvailable,
       date: d.date || d.Date || '',
       region: d.region || d.Region || d.centre || d.center || 'Non renseigné',
-      statut: d.statut || d.status || 'Non renseigné',
-      type: d.type_depense || d.type || 'Non renseigné'
+      type: d.type_depense || d.type || 'Non renseigné',
+      source: d.source || 'legacy',
+      legacyStatus: d.legacy_status || 'active',
+      statut: d.legacy_status === 'reversed' ? 'Annulée' : (d.statut || d.status || 'Historique')
     };
   }
 
@@ -245,6 +443,7 @@ photo = '';
       this.showCustomDates = false;
     }
     this.applyFilters();
+    this.loadPaymentTotals();
   }
 
   toggleCustomFilter(): void {
@@ -256,12 +455,14 @@ photo = '';
     this.selectedPeriod = 'custom';
     this.showCustomDates = true;
     this.applyFilters();
+    this.loadPaymentTotals();
   }
 
   applyCustomFilter(): void {
     this.selectedPeriod = 'custom';
     this.showCustomDates = false;
     this.applyFilters();
+    this.loadPaymentTotals();
   }
 
   isInPeriod(dateStr: string): boolean {
@@ -307,15 +508,19 @@ photo = '';
       const matchCenter = !this.centerFilter || r.region === this.centerFilter;
       const matchPayment = !this.paymentFilter || r.moyen === this.paymentFilter;
       const matchPeriod = this.isInPeriod(r.date);
+      const matchStatus = this.statusFilter === 'all' || (this.statusFilter === 'cancelled'
+        ? this.financeStatus(r) === 'reversed' : this.financeStatus(r) !== 'reversed');
 
-      return matchSearch && matchCenter && matchPayment && matchPeriod;
+      return matchSearch && matchCenter && matchPayment && matchPeriod && matchStatus;
     });
+    this.scheduleFinanceCharts();
   }
 
   resetFilters(): void {
     this.searchText = '';
     this.centerFilter = '';
     this.paymentFilter = '';
+    this.statusFilter = 'active';
     this.selectedPeriod = 'all';
     this.showCustomDates = false;
     this.customStart = '';
@@ -324,6 +529,8 @@ photo = '';
   }
 
   openAddModal(): void {
+    if (!this.apiAuthenticated || !this.financeLedgerWriteEnabled || !this.financeLedgerAvailable) return;
+    this.recetteForm.get('region')?.enable();
     this.isEditMode = false;
     this.selectedRecette = null;
     const today = new Date().toISOString().split('T')[0];
@@ -332,36 +539,44 @@ photo = '';
       id: null,
       recette: '',
       date: today,
-      jour: this.getFrenchDay(today),
-      region: 'Tunis',
+      region: this.centerFilter || 'Tunis',
       moyen: 'Espèces',
-      statut: 'Reçu',
-      notes: ''
+      notes: '',
+      payment_status: 'pending'
     });
 
     this.showFormModal = true;
   }
 
   openEditModal(recette: any): void {
-    if (recette?.source !== 'ledger' || recette?.ledgerStatus !== 'pending' || !this.financeLedgerWriteEnabled) return;
-    this.isEditMode = true;
-    this.selectedRecette = recette;
-
-    this.recetteForm.patchValue({
-      id: recette.id,
-      recette: recette.amount,
-      date: recette.date,
-      jour: recette.jour,
-      region: recette.region,
-      moyen: recette.moyen,
-      statut: recette.statut,
-      notes: recette.notes
-    });
-
+    if (!this.canEditFinanceOperation(recette)) return;
+    this.isEditMode = true; this.selectedRecette = recette; this.recetteForm.get('region')?.enable();
+    this.recetteForm.patchValue({ id: recette.id, recette: recette.amount, date: String(recette.date || '').slice(0, 10), region: recette.region, moyen: recette.moyen, notes: recette.notes || recette.description || '', payment_status: recette.payment_status || this.normalizeLegacyPaymentStatus(recette.statut || recette.status) });
+    if (recette.source === 'ledger') this.recetteForm.get('region')?.disable();
     this.showFormModal = true;
   }
 
-openDetailsModal(recette: any): void {
+  canEditFinanceOperation(row: any): boolean {
+    if (!this.apiAuthenticated || this.financeLedgerSaving) return false;
+    if (row?.source === 'ledger') return row.ledgerStatus === 'pending' && this.financeLedgerWriteEnabled;
+    return row?.source === 'legacy' && row.legacyStatus !== 'reversed' && this.financeLegacyWriteEnabled;
+  }
+
+  canReverseFinanceOperation(row: any): boolean {
+    if (!this.apiAuthenticated || this.financeLedgerSaving) return false;
+    if (row?.source === 'ledger') return ['pending', 'confirmed'].includes(String(row.ledgerStatus)) && this.financeLedgerWriteEnabled;
+    return row?.source === 'legacy' && row.legacyStatus !== 'reversed' && this.financeLegacyWriteEnabled;
+  }
+
+  financeActionTitle(row: any, action: 'edit' | 'reverse'): string {
+    if (row?.source === 'legacy' && !this.financeLegacyWriteEnabled) return 'Modification historique désactivée par mutation_capabilities.php.';
+    if (row?.source === 'ledger' && !this.financeLedgerWriteEnabled) return 'Action désactivée par mutation_capabilities.php.';
+    if (row?.legacyStatus === 'reversed' || row?.ledgerStatus === 'reversed') return 'Cette opération est déjà annulée.';
+    if (row?.source === 'ledger' && action === 'edit' && row.ledgerStatus !== 'pending') return 'Seules les nouvelles écritures en attente peuvent être modifiées.';
+    return action === 'edit' ? 'Modifier avec journalisation financière' : 'Annuler sans supprimer la trace financière';
+  }
+
+  openDetailsModal(recette: any): void {
   this.selectedRecette = recette;
   this.showDetailsModal = true;
 }
@@ -372,56 +587,79 @@ openDetailsModal(recette: any): void {
 
   closeFormModal(): void {
     this.showFormModal = false;
+    this.isEditMode = false;
+    this.selectedRecette = null;
+    this.recetteForm.get('region')?.enable();
+    this.recetteForm.reset({ id: null, recette: '', date: '', region: this.centerFilter || 'Tunis', moyen: 'Espèces', notes: '', payment_status: 'pending' });
   }
 
   closeDetailsModal(): void {
     this.showDetailsModal = false;
   }
 
-  onDateChange(): void {
-    const date = this.recetteForm.value.date;
-    if (date) this.recetteForm.patchValue({ jour: this.getFrenchDay(date) });
-  }
-
-  saveRecette(): void {
-    if (!this.apiAuthenticated || !this.financeLedgerWriteEnabled || !this.financeLedgerAvailable || this.financeLedgerSaving) return;
-    if (this.recetteForm.invalid) { alert('Veuillez remplir tous les champs obligatoires.'); return; }
-    const payload: any = { amount: this.recetteForm.value.recette, date: this.recetteForm.value.date, centre: this.recetteForm.value.region, payment_method: this.recetteForm.value.moyen, category: 'Recette centre', description: this.recetteForm.value.notes || '', reference: '' };
+  async saveRecette(): Promise<void> {
+    if (!this.apiAuthenticated || this.financeLedgerSaving) return;
+    const editing = this.isEditMode;
+    const legacyEdit = editing && this.selectedRecette?.source === 'legacy';
+    const ledgerEdit = editing && this.selectedRecette?.source === 'ledger';
+    if (editing && !this.canEditFinanceOperation(this.selectedRecette)) return;
+    if (!editing && (!this.financeLedgerWriteEnabled || !this.financeLedgerAvailable)) return;
+    if (this.recetteForm.invalid) { this.popup.notify('Veuillez remplir les champs obligatoires.', 'error', 'Champs obligatoires'); return; }
     this.financeLedgerSaving = true;
-    const request = this.isEditMode && this.selectedRecette?.source === 'ledger'
-      ? this.service.updateFinanceLedgerEntry(Number(this.selectedRecette.ledgerId), payload, this.requestId())
-      : this.service.createFinanceLedgerEntry({ ...payload, entry_type: 'receipt', request_id: this.requestId() });
+    if (!await this.popup.confirm(editing ? 'Enregistrer la modification financière ?' : 'Ajouter cette recette au registre audité ?', editing ? 'Confirmer la modification' : 'Confirmer la recette', editing ? 'Enregistrer' : 'Ajouter')) { this.financeLedgerSaving = false; return; }
+    const value=this.recetteForm.getRawValue(); const requestId=this.requestId();
+    const payload={amount:value.recette,date:value.date,centre:value.region,payment_method:value.moyen,category:'Recette centre',description:value.notes||'',reference:''};
+    const paymentStatus=String(value.payment_status || 'unknown');
+    this.financeLedgerSaving=true;
+    const legacyValues: Record<string, unknown> = {amount:value.recette,date:value.date,centre:value.region,payment_method:value.moyen,description:value.notes||''};
+    const previousPaymentStatus=String(this.selectedRecette?.payment_status||this.normalizeLegacyPaymentStatus(this.selectedRecette?.statut||this.selectedRecette?.status));
+    if(legacyEdit&&paymentStatus!==previousPaymentStatus&&['confirmed','pending'].includes(paymentStatus))legacyValues['payment_status']=paymentStatus;
+    const request=legacyEdit
+      ? this.service.updateFinanceLegacyEntry('receipt',Number(this.selectedRecette.id),legacyValues,requestId)
+      : ledgerEdit
+        ? this.service.updateFinanceLedgerEntry(Number(this.selectedRecette.ledgerId),payload,requestId)
+        : this.service.createFinanceLedgerEntry({...payload,entry_type:'receipt',request_id:requestId});
     request.subscribe({
-      next: (response: any) => {
-        if (response?.success !== 1) { alert('La recette n’a pas été enregistrée.'); return; }
-        alert(this.isEditMode ? 'Écriture modifiée.' : 'Recette enregistrée en attente de confirmation.');
-        this.closeFormModal(); this.loadFinanceLedger('receipt');
-      },
-      error: () => { this.financeLedgerSaving = false; alert('La recette n’a pas pu être enregistrée.'); },
-      complete: () => { this.financeLedgerSaving = false; }
+      next:(response:any)=>{if(response?.success!==1){this.financeLedgerSaving=false;this.popup.notify(response?.message||'La recette n’a pas été enregistrée.','error');return;}
+        const ledgerId=Number(response.id || (ledgerEdit ? this.selectedRecette?.ledgerId : 0));
+        const transition = !legacyEdit && ledgerId > 0 && paymentStatus === 'confirmed' && this.financeLedgerConfirmEnabled && (!ledgerEdit || this.selectedRecette?.ledgerStatus === 'pending')
+          ? this.service.confirmFinanceLedgerEntry(ledgerId,this.requestId())
+          : !legacyEdit && ledgerId > 0 && paymentStatus === 'cancelled' && (!ledgerEdit || this.selectedRecette?.ledgerStatus === 'pending')
+            ? this.service.reverseFinanceLedgerEntry(ledgerId,this.requestId()) : null;
+        if (transition) { transition.subscribe({next:(result:any)=>{this.financeLedgerSaving=false;this.service.notifyFinanceChanged();if(result?.success!==1){this.popup.notify('Recette enregistrée en attente, mais le statut demandé n’a pas été modifié.','error');this.closeFormModal();return;}this.popup.notify('Recette enregistrée avec statut audité.','success');this.closeFormModal();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'Recette enregistrée en attente, mais le statut demandé n’a pas pu être modifié.','error');this.service.notifyFinanceChanged();this.closeFormModal();}});return;}
+        this.popup.notify(editing?'Recette modifiée avec trace d’audit.':'Recette enregistrée en attente de confirmation.','success');this.closeFormModal();this.service.notifyFinanceChanged();},
+      error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'La recette n’a pas pu être enregistrée.','error');},
+      complete:()=>{this.financeLedgerSaving=false;}
     });
   }
 
-  deleteRecette(recette: any): void {
-    if (recette?.source !== 'ledger' || !this.financeLedgerWriteEnabled || !confirm('Corriger cette écriture par une annulation ?')) return;
+  async deleteRecette(recette: any): Promise<void> {
+    if (!this.canDeleteFinanceOperation(recette) || this.financeLedgerSaving) return;
     this.financeLedgerSaving = true;
-    this.service.reverseFinanceLedgerEntry(Number(recette.ledgerId), this.requestId()).subscribe({
-      next: (response: any) => { if (response?.success !== 1) { alert('La correction a échoué.'); return; } this.loadFinanceLedger('receipt'); },
-      error: () => { this.financeLedgerSaving = false; alert('La correction de cette écriture a échoué.'); },
-      complete: () => { this.financeLedgerSaving = false; }
-    });
+    if (!await this.popup.confirm('Retirer cette opération de la liste active ? La ligne source sera conservée et l’action tracée.','Supprimer de la liste active','Supprimer')) { this.financeLedgerSaving = false; return; }
+    const requestId=this.requestId();
+    const request=recette.source==='legacy'?this.service.reverseFinanceLegacyEntry('receipt',Number(recette.id),requestId):this.service.reverseFinanceLedgerEntry(Number(recette.ledgerId),requestId);
+    request.subscribe({next:(response:any)=>{if(response?.success!==1){this.financeLedgerSaving=false;this.popup.notify(response?.message||'Le retrait a échoué.','error');return;}this.popup.notify('Opération retirée de la liste active avec trace d’audit.','success');this.statusFilter='active';this.service.notifyFinanceChanged();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'Le retrait de la recette a échoué.','error');},complete:()=>{this.financeLedgerSaving=false;}});
   }
 
-  confirmRecette(recette: any): void {
-    if (recette?.source !== 'ledger' || recette.ledgerStatus !== 'pending' || !this.financeLedgerConfirmEnabled) return;
+  async cancelRecette(recette: any): Promise<void> {
+    if (!this.canCancelFinanceOperation(recette) || this.financeLedgerSaving) return;
     this.financeLedgerSaving = true;
+    if (!await this.popup.confirm('Annuler cette opération active ? La trace financière sera conservée. Aucun motif n’est requis.','Annuler la recette','Confirmer l’annulation')) { this.financeLedgerSaving = false; return; }
+    const requestId=this.requestId();
+    const request=recette.source==='legacy'?this.service.reverseFinanceLegacyEntry('receipt',Number(recette.id),requestId):this.service.reverseFinanceLedgerEntry(Number(recette.ledgerId),requestId);
+    request.subscribe({next:(response:any)=>{if(response?.success!==1){this.financeLedgerSaving=false;this.popup.notify(response?.message||'L’annulation a échoué.','error');return;}this.popup.notify('Recette annulée avec trace d’audit.','success');this.statusFilter='active';this.service.notifyFinanceChanged();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'L’annulation de la recette a échoué.','error');},complete:()=>{this.financeLedgerSaving=false;}});
+  }
+  async confirmRecette(recette: any): Promise<void> {
+    if (recette?.source !== 'ledger' || recette.ledgerStatus !== 'pending' || !this.financeLedgerConfirmEnabled || this.financeLedgerSaving) return;
+    this.financeLedgerSaving = true;
+    if (!await this.popup.confirm('Confirmer cette recette en attente ?', 'Confirmer la recette', 'Confirmer')) { this.financeLedgerSaving = false; return; }
     this.service.confirmFinanceLedgerEntry(Number(recette.ledgerId), this.requestId()).subscribe({
-      next: (response: any) => { if (response?.success !== 1) { alert('La confirmation a échoué.'); return; } this.loadFinanceLedger('receipt'); },
-      error: () => { this.financeLedgerSaving = false; alert('La confirmation de cette recette a échoué.'); },
+      next: (response: any) => { if (response?.success !== 1) { this.financeLedgerSaving=false; this.popup.notify(response?.message || 'La confirmation a echoue.', 'error'); return; } this.popup.notify('Recette confirmee.', 'success'); this.service.notifyFinanceChanged(); },
+      error: (error: any) => { this.financeLedgerSaving = false; this.popup.notify(error?.error?.message || 'La confirmation de cette recette a echoue.', 'error'); },
       complete: () => { this.financeLedgerSaving = false; }
     });
-  }
-  getFrenchDay(dateValue: string): string {
+  }  getFrenchDay(dateValue: string): string {
     const days = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
     const d = new Date(dateValue);
     if (Number.isNaN(d.getTime())) return '';
@@ -432,6 +670,44 @@ openDetailsModal(recette: any): void {
     return this.filteredRecettes
       .filter((r: any) => r.region === center && this.isCountable(r))
       .reduce((sum: number, r: any) => sum + this.toNumber(r.amount), 0);
+  }
+
+  private loadPaymentTotals(): void {
+    if (!this.apiAuthenticated) return;
+    if (this.selectedPeriod === 'custom' && (!this.customStart || !this.customEnd || this.customStart > this.customEnd)) {
+      for (const centre of this.centres) this.paymentTotalsByCentre[centre] = null;
+      return;
+    }
+    const range = financePeriodRange(this.selectedPeriod, this.customStart, this.customEnd);
+    for (const centre of this.centres) {
+      this.paymentTotalsByCentre[centre] = null;
+      this.service.getrecette(centre, range.from, range.to).subscribe({
+        next: (response: any) => this.paymentTotalsByCentre[centre] = response?.success === 1 && response?.payment_totals ? response.payment_totals : null,
+        error: () => this.paymentTotalsByCentre[centre] = null
+      });
+    }
+  }
+
+  financeMetricAmount(center: string, status: 'active' | 'confirmed' | 'pending' | 'reversed' | 'unknown'): number | null {
+    const totals = this.paymentTotalsByCentre[center];
+    if (!totals) return null;
+    const key = status === 'active' ? 'active_amount' : status === 'confirmed' ? 'confirmed_amount' : status === 'pending' ? 'pending_amount' : null;
+    return key ? this.toNumber(totals[key]) : null;
+  }
+
+  financeOperationCount(center: string): number | null { const totals = this.paymentTotalsByCentre[center]; return totals ? Number(totals.active_count) : null; }
+  formatKpiAmount(value: number | null): string { return value === null ? 'Non renseigné' : `${this.formatMoney(value)} DT`; }
+
+  canDeleteFinanceOperation(row: any): boolean {
+    if (!this.apiAuthenticated || this.financeLedgerSaving || this.financeStatus(row) === 'reversed') return false;
+    if (row?.source === 'ledger') return row.ledgerStatus === 'pending' && this.financeLedgerWriteEnabled;
+    return row?.source === 'legacy' && this.financeLegacyWriteEnabled;
+  }
+
+  canCancelFinanceOperation(row: any): boolean {
+    if (!this.apiAuthenticated || this.financeLedgerSaving || this.financeStatus(row) === 'reversed') return false;
+    if (row?.source === 'ledger') return this.financeLedgerWriteEnabled;
+    return row?.source === 'legacy' && this.financeLegacyWriteEnabled;
   }
 
   totalDepenseByCenter(center: string): number {

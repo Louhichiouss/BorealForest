@@ -26,6 +26,12 @@
             <option value="Carte">Carte</option>
           </select>
 
+          <select [(ngModel)]="statusFilter" (ngModelChange)="applyFilters()" class="bf-select" aria-label="Filtrer les opérations">
+            <option value="active">Opérations actives</option>
+            <option value="cancelled">Annulées / retirées</option>
+            <option value="all">Toutes les opérations</option>
+          </select>
+
 
         <button [class.active]="selectedPeriod === 'today'" (click)="setPeriod('today')">Aujourd'hui</button>
         <button [class.active]="selectedPeriod === 'month'" (click)="setPeriod('month')">Mois en cours</button>
@@ -40,34 +46,14 @@
         </ng-container>
       </section>
 
-      <section class="centers-grid">
-        <div class="center-card tunis-card">
-          <div class="center-head">
-            <h3><app-kpi-icon name="money"></app-kpi-icon>Tunis</h3>
-          </div>
-          <p><span>Total recettes</span><b class="money">{{formatAvailableMoney(totalByCenter('Tunis'), recettesAvailable && recetteAmountsAvailable)}}</b></p>
-          <p><span>Reçu</span><b class="money">{{formatAvailableStatusMoney(totalByCenterStatus('Tunis', 'Reçu'), recetteStatusAvailable)}}</b></p>
-          <p><span>En attente</span><b class="orange-money">{{formatAvailableStatusMoney(totalByCenterStatus('Tunis', 'En attente'), recetteStatusAvailable)}}</b></p>
-        </div>
-
-        <div class="center-card sousse-card">
-          <div class="center-head">
-            <h3><app-kpi-icon name="money"></app-kpi-icon>Sousse</h3>
-          </div>
-          <p><span>Total recettes</span><b class="money">{{formatAvailableMoney(totalByCenter('Sousse'), recettesAvailable && recetteAmountsAvailable)}}</b></p>
-          <p><span>Reçu</span><b class="money">{{formatAvailableStatusMoney(totalByCenterStatus('Sousse', 'Reçu'), recetteStatusAvailable)}}</b></p>
-          <p><span>En attente</span><b class="orange-money">{{formatAvailableStatusMoney(totalByCenterStatus('Sousse', 'En attente'), recetteStatusAvailable)}}</b></p>
-        </div>
-
-        <div class="center-card sfax-card">
-          <div class="center-head">
-            <h3><app-kpi-icon name="money"></app-kpi-icon>Sfax</h3>
-          </div>
-          <p><span>Total recettes</span><b class="orange-money">{{formatAvailableMoney(totalByCenter('Sfax'), recettesAvailable && recetteAmountsAvailable)}}</b></p>
-          <p><span>Reçu</span><b class="money">{{formatAvailableStatusMoney(totalByCenterStatus('Sfax', 'Reçu'), recetteStatusAvailable)}}</b></p>
-          <p><span>En attente</span><b class="orange-money">{{formatAvailableStatusMoney(totalByCenterStatus('Sfax', 'En attente'), recetteStatusAvailable)}}</b></p>
-        </div>
-      </section>
+      <section class="centers-grid finance-kpi-grid">
+  <article class="center-card" *ngFor="let centre of centres" [ngClass]="centre.toLowerCase() + '-card'">
+    <h3><app-kpi-icon name="money"></app-kpi-icon>{{centre}} <small>{{financeOperationCount(centre)}} opérations</small></h3>
+    <p><span>Total actif</span><b class="money">{{recettesAvailable ? formatKpiAmount(financeMetricAmount(centre, 'active')) : 'Indisponible'}}</b></p>
+    <p><span>Réellement encaissé</span><b class="money">{{recettesAvailable ? formatKpiAmount(financeMetricAmount(centre, 'confirmed')) : 'Indisponible'}}</b></p>
+    <p><span>En attente</span><b class="orange-money">{{recettesAvailable ? formatKpiAmount(financeMetricAmount(centre, 'pending')) : 'Indisponible'}}</b></p>
+  </article>
+</section>
 
       <section class="summary-strip">
         <div>
@@ -85,86 +71,66 @@
           <strong class="money">{{recettesAvailable && depensesAvailable && recetteAmountsAvailable && depenseAmountsAvailable ? formatMoney(netProfit) + ' DT' : 'Indisponible'}}</strong>
         </div>
       </section>
-      <p class="finance-readonly-note">Cet écart compare les montants enregistrés dans les tables historiques; il ne prouve pas l’encaissement ni le paiement.</p>
 
-      <section class="charts-grid">
-  <div class="bf-card chart-card">
-    <div class="bf-card-head">
-      <h3>Recettes par centre</h3>
-      <select [(ngModel)]="selectedYear">
-        <option [ngValue]="2026">2026</option>
-        <option [ngValue]="2025">2025</option>
-        <option [ngValue]="2024">2024</option>
-        <option [ngValue]="2023">2023</option>
+      <section class="charts-grid finance-charts-pro">
+
+  <article class="bf-card chart-pro-card">
+    <div class="chart-pro-header">
+      <div>
+        <h3>Recettes par centre</h3>
+        <p>&Eacute;volution annuelle des recettes</p>
+      </div>
+
+      <select class="chart-year-select" [(ngModel)]="selectedYear" (ngModelChange)="scheduleFinanceCharts()">
+        <option *ngFor="let year of financeChartYears" [ngValue]="year">{{year}}</option>
       </select>
     </div>
 
-    <div class="bar-chart">
-      <div class="y-axis">
-        <span>10,000</span><span>9,000</span><span>8,000</span><span>7,000</span>
-        <span>6,000</span><span>5,000</span><span>4,000</span><span>3,000</span>
-        <span>2,000</span><span>1,000</span><span>0</span>
-      </div>
+    <div class="finance-center-legend">
+      <span><i style="background:#7C3AED"></i>Tunis</span>
+      <span><i style="background:#0284C7"></i>Sousse</span>
+      <span><i style="background:#D97706"></i>Sfax</span>
+    </div>
 
-      <div class="bar-row">
-        <div class="bar-group" *ngFor="let month of months; let i = index">
-          <div class="bars">
-            <div class="bar tunis"
-              [style.height.px]="monthlyCenterHeight('Tunis', i)"
-              (mousemove)="showChartTooltip($event, month, 'Tunis', monthlyCenterTotal('Tunis', i), '#7C3AED')"
-              (mouseleave)="hideChartTooltip()"></div>
+    <div class="finance-bar-canvas">
+      <canvas id="revenueCenterChart"></canvas>
+    </div>
+  </article>
 
-            <div class="bar sousse"
-              [style.height.px]="monthlyCenterHeight('Sousse', i)"
-              (mousemove)="showChartTooltip($event, month, 'Sousse', monthlyCenterTotal('Sousse', i), '#0284C7')"
-              (mouseleave)="hideChartTooltip()"></div>
-
-            <div class="bar sfax"
-              [style.height.px]="monthlyCenterHeight('Sfax', i)"
-              (mousemove)="showChartTooltip($event, month, 'Sfax', monthlyCenterTotal('Sfax', i), '#D97706')"
-              (mouseleave)="hideChartTooltip()"></div>
-          </div>
-
-          <span>{{month}}</span>
-        </div>
+  <article class="bf-card chart-pro-card">
+    <div class="chart-pro-header">
+      <div>
+        <h3>Moyens de paiement</h3>
+        <p>R&eacute;partition des recettes</p>
       </div>
     </div>
 
-    <div class="chart-legend">
-      <span><i class="tunis"></i> Tunis</span>
-      <span><i class="sousse"></i> Sousse</span>
-      <span><i class="sfax"></i> Sfax</span>
-    </div>
-  </div>
-
-  <div class="bf-card">
-    <h3>Moyens de paiement</h3>
-
-    <div class="donut-fake" [style.background]="paymentDonutGradient()">
-      <div class="donut-center">
-        <strong>{{formatAvailableMoney(totalRecettes, recettesAvailable && recetteAmountsAvailable)}}</strong>
+    <div class="finance-donut-wrap">
+      <canvas id="revenuePaymentChart"></canvas>
+      <div class="finance-donut-total">
         <span>Total</span>
+        <strong>{{formatAvailableMoney(revenuePaymentTotal(), recettesAvailable && recetteAmountsAvailable).replace('DT','').trim()}}</strong>
+        <small *ngIf="recettesAvailable && recetteAmountsAvailable">DT</small>
       </div>
     </div>
 
-    <div class="donut-legend">
-      <span (mousemove)="showChartTooltip($event, 'Paiement', 'Espèces', paymentTotal('Espèces'), '#1A8FA0')" (mouseleave)="hideChartTooltip()">
-        <i class="especes"></i> Espèces
-      </span>
+    <div class="finance-type-legend">
+      <div class="finance-type-item" *ngFor="let t of revenuePaymentItems()">
+        <div class="finance-type-row">
+          <i [style.background]="t.color"></i>
+          <span>{{t.name}}</span>
+          <strong>{{formatAvailableMoney(t.amount, recettesAvailable && recetteAmountsAvailable)}}</strong>
+        </div>
 
-      <span (mousemove)="showChartTooltip($event, 'Paiement', 'Virement', paymentTotal('Virement'), '#7C3AED')" (mouseleave)="hideChartTooltip()">
-        <i class="purple"></i> Virement
-      </span>
+        <div class="finance-progress-track">
+          <div [style.width.%]="t.percent" [style.background]="t.color"></div>
+        </div>
 
-      <span (mousemove)="showChartTooltip($event, 'Paiement', 'Carte', paymentTotal('Carte'), '#0284C7')" (mouseleave)="hideChartTooltip()">
-        <i class="blue"></i> Carte
-      </span>
-
-      <span (mousemove)="showChartTooltip($event, 'Paiement', 'Chèque', paymentTotal('Chèque'), '#D97706')" (mouseleave)="hideChartTooltip()">
-        <i class="orange"></i> Chèque
-      </span>
+        <small>{{t.percent | number:'1.0-1'}} %</small>
+      </div>
     </div>
-  </div>
+  </article>
+
 </section>
 
       <section class="bf-table-card">
@@ -197,27 +163,7 @@
                 <td><strong class="money">{{formatRecordMoney(rec.amountAvailable ? rec.amount : null)}}</strong></td>
                 <td><span class="bf-badge badge-payment">{{rec.moyen}}</span></td>
 <td>
-  <span
-    class="bf-badge"
-    [ngClass]="{
-      'badge-paid': rec.statut?.trim() === 'Reçu',
-      'badge-pending': rec.statut?.trim() === 'En attente',
-      'badge-partial': rec.statut?.trim() === 'Partiel'
-    }">
-
-    <ng-container *ngIf="rec.statut?.trim() === 'Reçu'">
-      ✔ {{rec.statut}}
-    </ng-container>
-
-    <ng-container *ngIf="rec.statut?.trim() === 'En attente'">
-      ⏳ {{rec.statut}}
-    </ng-container>
-
-    <ng-container *ngIf="rec.statut?.trim() === 'Partiel'">
-      ⚡ {{rec.statut}}
-    </ng-container>
-
-  </span>
+  <span class="bf-badge" [ngClass]="['Reçu','Encaissé'].includes(rec.statut?.trim()) ? 'badge-paid' : rec.statut?.trim() === 'En attente' ? 'badge-pending' : ['Annulé','Annulée'].includes(rec.statut?.trim()) ? 'badge-cancelled' : 'badge-unknown'">{{rec.statut || 'Statut inconnu'}}</span>
 </td>
 
 <td>
@@ -225,10 +171,20 @@
 </td>
 
 <td class="bf-actions">
-  <button type="button" title="Voir" (click)="openDetailsModal(rec)">👁️</button>
-                <button type="button" title="Modifier cette écriture en attente" *ngIf="rec.source === 'ledger'" (click)="openEditModal(rec)" [disabled]="rec.ledgerStatus !== 'pending' || !financeLedgerWriteEnabled">Modifier</button>
+  <button type="button" class="finance-action-btn" title="Voir" aria-label="Voir la recette" (click)="openDetailsModal(rec)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                <button type="button" class="finance-action-btn" [attr.title]="financeActionTitle(rec, 'edit')" [attr.aria-label]="financeActionTitle(rec, 'edit')" (click)="openEditModal(rec)" [disabled]="!canEditFinanceOperation(rec)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+                  <span class="sr-only">Modifier</span>
+                </button>
                 <button type="button" title="Confirmer" *ngIf="rec.source === 'ledger' && rec.ledgerStatus === 'pending'" (click)="confirmRecette(rec)" [disabled]="!financeLedgerConfirmEnabled || financeLedgerSaving">Confirmer</button>
-                <button type="button" title="Corriger par annulation" class="danger" *ngIf="rec.source === 'ledger' && rec.ledgerStatus !== 'reversed'" (click)="deleteRecette(rec)" [disabled]="!financeLedgerWriteEnabled || financeLedgerSaving">Annuler</button>
+                <button type="button" class="finance-action-btn danger" title="Supprimer de la liste active (conserver la trace)" aria-label="Supprimer de la liste active" (click)="deleteRecette(rec)" [disabled]="!canDeleteFinanceOperation(rec)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>
+                  <span class="sr-only">Supprimer de la liste active</span>
+                </button>
+                <button type="button" class="finance-action-btn danger cancel-action" [attr.title]="financeActionTitle(rec, 'reverse')" [attr.aria-label]="financeActionTitle(rec, 'reverse')" (click)="cancelRecette(rec)" [disabled]="!canCancelFinanceOperation(rec)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>
+                  <span class="sr-only">Annuler l’écriture</span>
+                </button>
 </td>
               </tr>
 
@@ -277,20 +233,7 @@
       </label>
 
       <label>Date
-        <input type="date" formControlName="date" (change)="onDateChange()" />
-      </label>
-
-      <label>Jour
-        <select formControlName="jour">
-          <option value="">Choisir</option>
-          <option value="Lundi">Lundi</option>
-          <option value="Mardi">Mardi</option>
-          <option value="Mercredi">Mercredi</option>
-          <option value="Jeudi">Jeudi</option>
-          <option value="Vendredi">Vendredi</option>
-          <option value="Samedi">Samedi</option>
-          <option value="Dimanche">Dimanche</option>
-        </select>
+        <input type="date" formControlName="date" />
       </label>
 
       <label>Centre
@@ -311,12 +254,13 @@
       </label>
 
       <label>Statut
-        <select formControlName="statut">
-          <option value="Reçu">Reçu</option>
-          <option value="En attente">En attente</option>
-          <option value="Partiel">Partiel</option>
+        <select formControlName="payment_status">
+          <option value="unknown" *ngIf="isEditMode && selectedRecette?.source === 'legacy'" [disabled]="selectedRecette?.payment_status !== 'unknown'">Inconnu — conserver sans correction</option>
+          <option value="confirmed" [disabled]="!financeLedgerConfirmEnabled">Encaissé</option>
+          <option value="pending">En attente</option>
         </select>
       </label>
+
 
       <label class="full">Notes
         <textarea formControlName="notes" rows="4" placeholder="Notes optionnelles..."></textarea>
@@ -324,7 +268,7 @@
 
       <div class="bf-modal-actions full">
         <button class="bf-btn" type="button" (click)="closeFormModal()">Annuler</button>
-        <button class="bf-btn bf-btn-primary" type="submit" [disabled]="!financeLedgerWriteEnabled || !financeLedgerAvailable || financeLedgerSaving">Enregistrer</button>
+        <button class="bf-btn bf-btn-primary" type="submit" [disabled]="financeLedgerSaving || (isEditMode ? (selectedRecette?.source === 'legacy' ? !financeLegacyWriteEnabled : !financeLedgerWriteEnabled) : (!financeLedgerWriteEnabled || !financeLedgerAvailable))">Enregistrer</button>
       </div>
     </form>
   </div>
