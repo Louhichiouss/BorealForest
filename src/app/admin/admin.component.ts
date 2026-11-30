@@ -33,6 +33,9 @@ export class AdminComponent implements OnInit, OnDestroy {
   patientSessionsPlanned: number | null = null;
   validatedSessionsCount: number | null = null;
   validatedSessionsByCentre: Array<{ centre: CenterFilter; count: number }> | null = null;
+  validatedSessionsByDay: Array<{ date: string; count: number }> | null = null;
+  activePatientsByCentre: Record<string, number> | null = null;
+  activePatientsMetricAvailable = false;
   periodEvents: any[] | null = null;
   recettes: any[] = [];
   depenses: any[] = [];
@@ -62,6 +65,7 @@ export class AdminComponent implements OnInit, OnDestroy {
   todayAppointmentsCount: number | null = null;
 marketingAlertsCount = 0;
   selectedPeriod: PeriodFilter = 'today';
+  activityMetric: 'appointments' | 'sessions' = 'appointments';
   selectedCenter: CenterFilter = '';
  currentYear = new Date().getFullYear();
 
@@ -125,6 +129,9 @@ for (let year = this.currentYear; year >= 2022; year--) {
     this.financialMetrics = null;
     this.validatedSessionsCount = null;
     this.validatedSessionsByCentre = null;
+    this.validatedSessionsByDay = null;
+    this.activePatientsByCentre = null;
+    this.activePatientsMetricAvailable = false;
     this.newPatientsCount = null;
     this.todayAppointmentsCount = null;
     this.dashboardPacksAvailable = false;
@@ -170,6 +177,15 @@ for (let year = this.currentYear; year >= 2022; year--) {
               return ['Tunis', 'Sousse', 'Sfax'].includes(centre) && count !== null && count !== undefined
                 ? [{ centre, count: Number(count) }] : [];
             }) : null;
+        this.validatedSessionsByDay = Array.isArray(res.validated_sessions_by_day)
+          ? res.validated_sessions_by_day.flatMap((row: any) => {
+              const date = String(row?.date || row?.session_day || '');
+              const count = row?.count ?? row?.total;
+              return /^\d{4}-\d{2}-\d{2}$/.test(date) && count !== null && count !== undefined
+                ? [{ date, count: Number(count) }] : [];
+            }) : null;
+        this.activePatientsMetricAvailable = Object.prototype.hasOwnProperty.call(res, 'active_patients_by_centre');
+        this.activePatientsByCentre = this.dashboardCentreCountMap(res.active_patients_by_centre);
         this.recettes = (res.recettes || []).map((r: any) => this.normalizeRecette(r));
         this.depenses = (res.depenses || []).map((d: any) => this.normalizeDepense(d));
         this.events = res.events || [];
@@ -225,6 +241,9 @@ this.am =
     this.patientSessionsPlanned = null;
     this.validatedSessionsCount = null;
     this.validatedSessionsByCentre = null;
+    this.validatedSessionsByDay = null;
+    this.activePatientsByCentre = null;
+    this.activePatientsMetricAvailable = false;
     this.recettes = [];
     this.depenses = [];
     this.events = [];
@@ -311,6 +330,19 @@ this.am =
 
   formatDashboardMoney(value: number | null): string { return value === null ? 'Indisponible' : this.formatMoney(value); }
 
+  private dashboardCentreCountMap(rows: any): Record<string, number> | null {
+    if (!Array.isArray(rows)) return null;
+    const result: Record<string, number> = {};
+    rows.forEach((row: any) => {
+      const centre = String(row?.centre || row?.center || '');
+      const count = row?.count ?? row?.total;
+      if (['Tunis', 'Sousse', 'Sfax'].includes(centre) && count !== null && count !== undefined && Number.isFinite(Number(count))) {
+        result[centre] = Number(count);
+      }
+    });
+    return result;
+  }
+
   moduleCount(key: string, field = 'count'): string {
     const metric = this.moduleMetrics?.[key];
     const value = metric?.[field];
@@ -341,6 +373,12 @@ this.am =
   }
 
   get activePatientsValue(): string {
+    if (this.activePatientsMetricAvailable) {
+      if (!this.activePatientsByCentre) return 'Indisponible';
+      const centres = this.selectedCenter ? [this.selectedCenter] : ['Tunis', 'Sousse', 'Sfax'];
+      if (centres.some(centre => !Object.prototype.hasOwnProperty.call(this.activePatientsByCentre, centre))) return 'Indisponible';
+      return new Intl.NumberFormat('fr-FR').format(centres.reduce((sum, centre) => sum + this.activePatientsByCentre![centre], 0));
+    }
     if (!this.dashboardPacksAvailable) return 'Indisponible';
     const ids = new Set<number>();
     this.currentDashboardTreatments.forEach(row => {
@@ -449,6 +487,7 @@ this.am =
   }
 
   get activityBuckets(): Array<{ label: string; value: number }> {
+    if (this.activityMetric === 'sessions') return this.sessionActivityBuckets;
     if (!this.periodEvents) return [];
     if (this.selectedPeriod === 'today') return [8, 10, 12, 14, 16, 18, 20].map(hour => ({
       label: `${String(hour).padStart(2, '0')}h`,
@@ -478,10 +517,11 @@ this.am =
   }
 
   get activityChartAvailable(): boolean {
-    return this.periodEvents !== null;
+    return this.activityMetric === 'sessions' ? this.validatedSessionsByDay !== null : this.periodEvents !== null;
   }
 
   get activityGranularityLabel(): string {
+    if (this.activityMetric === 'sessions') return 'Séances validées par jour';
     return this.selectedPeriod === 'today' ? 'Rendez-vous par tranche horaire' : 'Rendez-vous par jour';
   }
 
@@ -501,6 +541,25 @@ this.am =
   }
 
   get activityMaxValue(): number { return Math.max(...this.activityBuckets.map(point => point.value), 1); }
+
+  get sessionActivityBuckets(): Array<{ label: string; value: number }> {
+    if (!this.validatedSessionsByDay) return [];
+    const range = this.activityDateRange();
+    if (!range) return [];
+    const dayCount = Math.max(1, Math.round((Date.parse(`${range.end}T00:00:00Z`) - Date.parse(`${range.start}T00:00:00Z`)) / 86400000));
+    const bucketCount = Math.min(7, dayCount);
+    return Array.from({ length: bucketCount }, (_, index) => {
+      const fromOffset = Math.floor(index * dayCount / bucketCount);
+      const toOffset = Math.floor((index + 1) * dayCount / bucketCount);
+      const from = this.addDaysISO(range.start, fromOffset);
+      const to = this.addDaysISO(range.start, Math.max(fromOffset + 1, toOffset));
+      const value = this.validatedSessionsByDay!.filter(row => row.date >= from && row.date < to)
+        .reduce((sum, row) => sum + row.count, 0);
+      return { label: from.slice(5).replace('-', '/'), value };
+    });
+  }
+
+  setActivityMetric(metric: 'appointments' | 'sessions'): void { this.activityMetric = metric; }
 
   get dashboardPackSummary(): { active: number; depleted: number; expired: number; total: number } | null {
     if (!this.dashboardPacksAvailable) return null;
@@ -657,7 +716,7 @@ this.am =
     this.packDashboardRequest?.unsubscribe();
     this.dashboardPacksAvailable = false;
     this.dashboardPacks = [];
-    this.packDashboardRequest = this.service.getPatientPacks(undefined, this.selectedCenter || undefined).subscribe({
+    this.packDashboardRequest = this.service.getPatientPacks(undefined, this.selectedCenter || undefined, { treatment_type: 'all' }).subscribe({
       next: (response: any) => {
         if (Number(response?.success) !== 1 || !Array.isArray(response?.data)) return;
         this.dashboardPacks = response.data;
@@ -917,7 +976,7 @@ this.am =
     return amount === null || amount === undefined ? null : Number(amount);
   }
 
-  get centerSummaryRows(): Array<{ name: CenterFilter; patients: number | null; appointments: number | null; receipts: number | null; expenses: number | null; result: number | null }> {
+  get centerSummaryRows(): Array<{ name: CenterFilter; patients: number | null; activePatients: number | null; appointments: number | null; receipts: number | null; expenses: number | null; result: number | null }> {
     const centres: CenterFilter[] = this.selectedCenter ? [this.selectedCenter] : ['Tunis', 'Sousse', 'Sfax'];
     return centres.map(name => {
       const receipts = this.centerRevenue(name);
@@ -925,6 +984,7 @@ this.am =
       return {
         name,
         patients: this.centerPatientCount(name),
+        activePatients: this.activePatientsByCentre?.[name] ?? null,
         appointments: this.centerRdvToday(name),
         receipts,
         expenses,

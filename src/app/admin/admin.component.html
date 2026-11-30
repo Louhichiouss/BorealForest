@@ -120,10 +120,15 @@
       </article>
 
       <article class="dashboard-card activity-chart-card">
-        <div class="card-heading"><div><h2>Évolution de l’activité</h2><p>{{ activityGranularityLabel }} · {{ filterLabel }}</p></div><span class="card-mark">03</span></div>
+        <div class="card-heading"><div><h2>Évolution de l’activité</h2><p>{{ activityGranularityLabel }} · {{ filterLabel }}</p></div>
+          <div class="activity-metric-switch" role="group" aria-label="Indicateur du graphique">
+            <button type="button" [class.active]="activityMetric === 'appointments'" [attr.aria-pressed]="activityMetric === 'appointments'" (click)="setActivityMetric('appointments')">RDV</button>
+            <button type="button" [class.active]="activityMetric === 'sessions'" [attr.aria-pressed]="activityMetric === 'sessions'" (click)="setActivityMetric('sessions')">Séances</button>
+          </div>
+        </div>
         <ng-container *ngIf="activityChartAvailable; else activityUnavailable">
           <div class="activity-chart">
-            <div class="chart-axis"><span>+ RDV</span><span>0</span></div>
+            <div class="chart-axis"><span>+ {{ activityMetric === 'sessions' ? 'séances' : 'RDV' }}</span><span>0</span></div>
             <svg viewBox="0 0 440 132" preserveAspectRatio="none" role="img" [attr.aria-label]="activityChartAriaLabel">
               <path class="chart-gridline" d="M16 28H424M16 70H424M16 112H424" />
               <polyline class="activity-area" [attr.points]="'16,112 ' + activityLinePoints + ' 424,112'" />
@@ -152,7 +157,7 @@
           <div class="center-summary-row center-summary-head"><span>Centre</span><span>Patients</span><span>RDV</span><span>Recettes</span><span>Dépenses</span><span>Résultat</span></div>
           <div class="center-summary-row" *ngFor="let row of centerSummaryRows">
             <strong class="center-summary-name">{{ row.name }}</strong>
-            <span data-label="Patients">{{ row.patients === null ? 'Indisponible' : row.patients }}</span>
+            <span data-label="Patients">{{ row.patients === null ? 'Indisponible' : row.patients }}<small class="center-active-count">Actifs&nbsp;: {{ row.activePatients === null ? 'Indisponible' : row.activePatients }}</small></span>
             <span data-label="RDV aujourd’hui">{{ row.appointments === null ? 'Indisponible' : row.appointments }}</span>
             <span data-label="Recettes">{{ row.receipts === null ? 'Indisponible' : formatMoney(row.receipts) }}</span>
             <span data-label="Dépenses">{{ row.expenses === null ? 'Indisponible' : formatMoney(row.expenses) }}</span>

@@ -155,7 +155,19 @@ describe('AdminComponent', () => {
     expect(component.formatDashboardMoney(component.totalRecettes)).toBe('Indisponible');
   });
 
-  it('builds the activity trend from the selected range event response', () => {
+  it('uses the backend active-patient totals by centre when available, including true zeroes', () => {
+    component.activePatientsMetricAvailable = true;
+    component.activePatientsByCentre = { Tunis: 0, Sousse: 4, Sfax: 2 };
+    expect(component.activePatientsValue).toBe('6');
+    component.selectedCenter = 'Tunis';
+    expect(component.activePatientsValue).toBe('0');
+    component.activePatientsByCentre = { Tunis: 0 };
+    expect(component.activePatientsValue).toBe('0');
+    component.selectedCenter = '';
+    expect(component.activePatientsValue).toBe('Indisponible');
+  });
+
+  it('builds filtered rendezvous and validated-session trends from API responses', () => {
     component.periodEvents = [];
     component.selectedPeriod = 'today';
     expect(component.activityChartAvailable).toBeTrue();
@@ -163,5 +175,10 @@ describe('AdminComponent', () => {
     component.periodEvents = [{ start: `${component.todayISO()}T10:00:00` }];
     expect(component.activityChartAvailable).toBeTrue();
     expect(component.activityBuckets.reduce((total, bucket) => total + bucket.value, 0)).toBe(1);
+
+    component.activityMetric = 'sessions';
+    component.validatedSessionsByDay = [{ date: component.todayISO(), count: 2 }];
+    expect(component.activityChartAvailable).toBeTrue();
+    expect(component.activityBuckets.reduce((total, bucket) => total + bucket.value, 0)).toBe(2);
   });
 });
