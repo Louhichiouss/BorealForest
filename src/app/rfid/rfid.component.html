@@ -1,7 +1,7 @@
 <app-admin-layout title="Cartes RFID" subtitle="Association et validation des séances">
   <main class="bf-page-content rfid-page">
       <app-ohb-banner title="Cartes RFID" description="Association des cartes et validation des séances OHB." image="assets/img/ohb3.png" icon="rfid"></app-ohb-banner>
-      <div class="patient-data-state" role="status">Consultation autorisée. L’association, la validation, le remplacement et la désactivation des cartes restent suspendus jusqu’à l’activation sécurisée des écritures.</div>
+
 
       <section class="rfid-toolbar">
 
@@ -148,11 +148,11 @@
                 </td>
 
                 <td>
-                  <strong>{{ patient.P_n }}</strong>
+                  <strong>{{ patient.pack_sessions_total ?? patient.P_n ?? '—' }}</strong>
                 </td>
 
                 <td>
-                  <strong>{{ patient.P_nbs }}</strong>
+                  <strong>{{ patient.pack_sessions_completed ?? patient.P_nbs ?? '—' }}</strong>
                 </td>
 
                 <td>
@@ -161,7 +161,7 @@
                     class="remaining-badge"
                     [class.low]="patient.remaining_sessions <= 2">
 
-                    {{ patient.remaining_sessions }}
+                    {{ patient.pack_id ? patient.remaining_sessions : (patient.lifetime_remaining_sessions ?? "—") }}
 
                   </span>
 
@@ -181,9 +181,10 @@
                       type="button"
                       class="mini-btn validate"
                       [disabled]="
-                        !rfidMutationsEnabled ||
+                        !sessionValidationEnabled ||
                         validating ||
-                        patient.remaining_sessions <= 0
+                        patient.remaining_sessions <= 0 ||
+                        patient.session_validation_allowed !== true
                       "
                       (click)="validateSession()">
 
@@ -198,7 +199,7 @@
                     <button
                       type="button"
                       class="mini-btn edit"
-                      [disabled]="!rfidMutationsEnabled"
+                      [disabled]="!rfidCardsEnabled"
                       title="Modification suspendue jusqu’à l’activation des écritures sécurisées"
                       (click)="openReplace()">
                       ✎ Modifier
@@ -306,20 +307,20 @@
 
           <div>
             <span>Pack</span>
-            <strong>{{ patient.P_n }}</strong>
+            <strong>{{ patient.pack_sessions_total ?? patient.P_n ?? '—' }}</strong>
             <small>séances</small>
           </div>
 
           <div>
             <span>Effectuées</span>
-            <strong>{{ patient.P_nbs }}</strong>
+            <strong>{{ patient.pack_sessions_completed ?? patient.P_nbs ?? '—' }}</strong>
             <small>séances</small>
           </div>
 
           <div class="modal-stat-green">
             <span>Restantes</span>
             <strong>
-              {{ patient.remaining_sessions }}
+              {{ patient.pack_id ? patient.remaining_sessions : (patient.lifetime_remaining_sessions ?? "—") }}
             </strong>
             <small>séances</small>
           </div>
@@ -334,30 +335,38 @@
 
         </div>
 
+        <p *ngIf="patient.session_validation_allowed === false" class="patient-data-state" role="status">{{sessionValidationStatusLabel(patient.session_validation_status)}}</p>
+        <section class="session-appointment-picker" aria-label="Rendez-vous de la séance">
+          <label *ngIf="appointments.length">Rendez-vous correspondant
+            <select name="rfidAppointment" [ngModel]="selectedAppointmentId" (ngModelChange)="setAppointmentSelection($event)">
+              <option [ngValue]="null">Sélectionner un rendez-vous</option>
+              <option *ngFor="let appointment of appointments" [ngValue]="appointment.id">{{appointment.start | date:'short'}} · {{appointment.text}} · {{appointment.status}}</option>
+            </select>
+          </label>
+          <p *ngIf="!appointments.length">Aucun rendez-vous disponible aujourd’hui pour cette carte.</p>
+          <button type="button" (click)="openAppointments()">Créer ou consulter les rendez-vous</button>
+        </section>
+
         <div class="modal-actions">
 
           <button
             type="button"
             class="action-btn validate"
             [disabled]="
-              !rfidMutationsEnabled ||
+              !sessionValidationEnabled ||
               validating ||
-              patient.remaining_sessions <= 0
+              patient.remaining_sessions <= 0 ||
+              patient.session_validation_allowed !== true ||
+              (appointments.length > 0 && !selectedAppointmentId)
             "
             (click)="validateSession()">
-
-            {{
-              validating
-                ? 'Validation...'
-                : '✓ Valider séance'
-            }}
-
+            {{ validating ? 'Validation...' : '✓ Valider séance' }}
           </button>
 
           <button
             type="button"
             class="action-btn renew"
-            [disabled]="!rfidMutationsEnabled"
+            [disabled]="!packMutationsEnabled"
             title="Renouvellement suspendu jusqu’à l’activation des écritures sécurisées"
             (click)="openRenew()">
             + Renouveler pack
@@ -366,7 +375,7 @@
           <button
             type="button"
             class="action-btn replace"
-            [disabled]="!rfidMutationsEnabled"
+            [disabled]="!rfidCardsEnabled"
             title="Modification suspendue jusqu’à l’activation des écritures sécurisées"
             (click)="openReplace()">
             ✎ Modifier carte
@@ -499,7 +508,7 @@
             <button
               type="button"
               class="edit-card-btn"
-              [disabled]="!rfidMutationsEnabled"
+              [disabled]="!rfidCardsEnabled"
               title="Modification suspendue jusqu’à l’activation des écritures sécurisées"
               (click)="openReplace()">
               ✎ Modifier carte
@@ -508,7 +517,7 @@
             <button
               type="button"
               class="disable-card-btn"
-              [disabled]="disabling || !rfidMutationsEnabled"
+              [disabled]="disabling || !rfidCardsEnabled"
               title="Désactivation suspendue jusqu’à l’activation des écritures sécurisées"
               (click)="disableCard()">
 
@@ -521,101 +530,6 @@
             </button>
 
           </div>
-
-        </div>
-
-      </div>
-
-    </div>
-
-  </div>
-
-
-  <!-- ===================================================== -->
-  <!-- RENEW POPUP -->
-  <!-- ===================================================== -->
-
-  <div
-    class="small-modal-backdrop"
-    *ngIf="renewPopupOpen"
-    (click)="closeRenew()">
-
-    <div
-      class="small-modal"
-      (click)="$event.stopPropagation()">
-
-      <div class="small-modal-header">
-
-        <div>
-
-          <h3>
-            Renouveler le pack
-          </h3>
-
-          <p *ngIf="patient">
-            {{ patient.P_prenom }}
-            {{ patient.P_nom }}
-          </p>
-
-        </div>
-
-        <button
-          type="button"
-          class="modal-close"
-          (click)="closeRenew()">
-          ×
-        </button>
-
-      </div>
-
-      <div class="small-modal-body">
-
-        <label>
-
-          Nombre de séances
-
-          <input
-            type="number"
-            min="1"
-            [(ngModel)]="renewSessions">
-
-        </label>
-
-        <label>
-
-          Montant payé (DT)
-
-          <input
-            type="number"
-            min="0"
-            step="0.001"
-            [(ngModel)]="renewAmount">
-
-        </label>
-
-        <div class="small-modal-actions">
-
-          <button
-            type="button"
-            class="cancel-btn"
-            (click)="closeRenew()">
-            Annuler
-          </button>
-
-          <button
-            type="button"
-            class="confirm-btn"
-            [disabled]="renewing || !rfidMutationsEnabled"
-            title="Renouvellement suspendu jusqu’à l’activation des écritures sécurisées"
-            (click)="renewPack()">
-
-            {{
-              renewing
-                ? 'Enregistrement...'
-                : 'Confirmer'
-            }}
-
-          </button>
 
         </div>
 
@@ -713,7 +627,7 @@
             type="button"
             class="confirm-btn"
             [disabled]="
-              !rfidMutationsEnabled ||
+              !rfidCardsEnabled ||
               replacing ||
               !replaceUid
             "
@@ -927,7 +841,7 @@
             type="button"
             class="confirm-btn"
             [disabled]="
-              !rfidMutationsEnabled ||
+              !rfidCardsEnabled ||
               associating ||
               !selectedPatient ||
               !unknownCardUid

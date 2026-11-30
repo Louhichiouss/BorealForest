@@ -1269,3 +1269,63 @@ input {
     flex:1;
   }
 }
+.session-appointment-picker{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;margin:14px 0;padding:14px;border:1px solid #dce8ee;border-radius:12px;background:#f6fafc}.session-appointment-picker label{display:flex;flex-direction:column;gap:6px;color:#27465c;font-size:13px;font-weight:650}.session-appointment-picker select{min-height:40px;width:100%;border:1px solid #cadbe5;border-radius:8px;padding:8px 10px;background:#fff;color:#17384f}.session-appointment-picker p{margin:0;color:#647d8e;font-size:13px}.session-appointment-picker button{min-height:40px;padding:0 12px;border:1px solid #c8dde5;border-radius:8px;background:#fff;color:#174d66;font-weight:650;cursor:pointer}.session-appointment-picker button:hover{background:#e9f7f8;border-color:#4ab9bd}.session-appointment-picker button:focus-visible,.session-appointment-picker select:focus-visible{outline:3px solid #45b7be55;outline-offset:2px}@media(max-width:620px){.session-appointment-picker{grid-template-columns:1fr}.session-appointment-picker button{width:100%}}
+
+/* BF-RFID-ACTIONS-V2 */
+.rfid-page .mini-btn.validate,
+.action-btn.validate {
+    background: #16a34a !important;
+    color: #fff !important;
+    border: 1px solid #16a34a !important;
+    border-radius: 8px;
+    font-weight: 700;
+}
+
+.rfid-page .mini-btn.validate:disabled,
+.action-btn.validate:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.rfid-page .mini-btn.edit {
+    background: #2563eb !important;
+    color: #fff !important;
+    border: 1px solid #2563eb !important;
+    border-radius: 8px;
+}
+
+.rfid-page .scanner-inline {
+    min-width: 0;
+}
+
+@media (max-width: 768px) {
+    .rfid-page .rfid-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 15px;
+    }
+
+    .rfid-page .scanner-inline {
+        width: 100%;
+        flex-wrap: wrap;
+        box-sizing: border-box;
+    }
+
+    .rfid-page .rfid-input-compact {
+        flex: 1;
+        min-width: 0;
+        font-size: 16px;
+    }
+
+    .rfid-page .table-scroll {
+        overflow-x: auto;
+    }
+
+    .rfid-page .rfid-table {
+        min-width: 850px;
+    }
+}
+
+
+/* BF-RFID-MODAL-PRO-V3 */
+.action-btn.renew,.action-btn.replace{color:#fff!important;font-weight:700}.patient-modal{width:min(920px,95vw);max-height:92vh;overflow-y:auto;border-radius:16px}.modal-body{padding:20px}.modal-actions{gap:10px}.modal-actions .action-btn{min-height:44px;border-radius:9px}.modal-stats>div{text-align:center;padding:18px 10px}.management-actions .edit-card-btn{display:none}@media(max-width:768px){.patient-modal{width:96vw;max-height:94dvh}.modal-body{padding:12px}.modal-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.card-summary,.patient-details,.modal-actions{display:grid;grid-template-columns:1fr}.modal-actions .action-btn{width:100%}.card-management{flex-wrap:wrap;gap:12px}.session-appointment-picker{display:flex;flex-direction:column;gap:10px}}
