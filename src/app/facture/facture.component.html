@@ -12,14 +12,14 @@
         <ng-container *ngIf="showCustomDates"><input class="bf-unified-date" type="date" [(ngModel)]="customStart" aria-label="Date de d&#233;but"><input class="bf-unified-date" type="date" [(ngModel)]="customEnd" aria-label="Date de fin"><button class="bf-unified-apply" type="button" (click)="applyCustomPeriod()">Appliquer</button></ng-container>
         <select [(ngModel)]="statusFilter" aria-label="Filtrer par statut"><option value="">Tous les statuts</option><option value="Paid">Pay&#233;</option><option value="Unpaid">Impay&#233;</option><option value="Partial">Partiellement pay&#233;</option></select>
       </section>
-      <p class="bf-kpi-filter-note">Les KPI reflètent toutes les factures correspondant au centre et à la période; la recherche et le statut filtrent la liste.</p>
+      
       <section class="facture-kpi-grid" aria-label="Indicateurs filtrés par centre et période">
-        <article class="facture-kpi blue"><app-kpi-icon name="invoice"></app-kpi-icon><span>Total factures</span><strong>{{invoicesLoading ? '…' : invoicesLoadError ? 'Indisponible' : invoiceCount}}</strong><small>Résultats filtrés par centre et période</small></article>
-        <article class="facture-kpi teal"><app-kpi-icon name="money"></app-kpi-icon><span>Montant total facturé</span><strong>{{invoicesLoading ? '…' : invoicesLoadError ? 'Indisponible' : formatMoney(totalBilledTtc) + ' DT'}}</strong><small>Calculé à partir des lignes chargées</small></article>
-        <article class="facture-kpi green"><app-kpi-icon name="check"></app-kpi-icon><span>Montant encaissé</span><strong>Indisponible</strong><small>L’API ne fournit pas les paiements reçus</small></article>
-        <article class="facture-kpi orange"><app-kpi-icon name="clock"></app-kpi-icon><span>Reste à encaisser</span><strong>Indisponible</strong><small>Montant payé non disponible</small></article>
-        <article class="facture-kpi green"><app-kpi-icon name="check"></app-kpi-icon><span>Factures payées</span><strong>{{invoicesLoading ? '…' : paidInvoiceCount === null ? 'Indisponible' : paidInvoiceCount}}</strong><small>Selon le statut fourni par l’API</small></article>
-        <article class="facture-kpi orange"><app-kpi-icon name="clock"></app-kpi-icon><span>Partielles ou impayées</span><strong>{{invoicesLoading ? '…' : partialOrUnpaidInvoiceCount === null ? 'Indisponible' : partialOrUnpaidInvoiceCount}}</strong><small>Selon les statuts disponibles</small></article>
+        <article class="facture-kpi blue"><app-kpi-icon name="invoice"></app-kpi-icon><span>Total factures</span><strong>{{invoicesLoading ? '…' : invoicesLoadError ? 'Indisponible' : invoiceCount}}</strong></article>
+        <article class="facture-kpi teal"><app-kpi-icon name="money"></app-kpi-icon><span>Montant total facturé</span><strong>{{invoicesLoading ? '…' : invoicesLoadError ? 'Indisponible' : formatMoney(totalBilledTtc) + ' DT'}}</strong></article>
+        
+        
+        <article class="facture-kpi green"><app-kpi-icon name="check"></app-kpi-icon><span>Factures payées</span><strong>{{invoicesLoading ? '…' : paidInvoiceCount === null ? 'Indisponible' : paidInvoiceCount}}</strong></article>
+        <article class="facture-kpi orange"><app-kpi-icon name="clock"></app-kpi-icon><span>Partielles ou impayées</span><strong>{{invoicesLoading ? '…' : partialOrUnpaidInvoiceCount === null ? 'Indisponible' : partialOrUnpaidInvoiceCount}}</strong></article>
       </section>
       <div class="invoice-data-error" *ngIf="invoicesLoadError" role="alert">{{invoicesLoadError}}</div>
 
@@ -51,13 +51,13 @@
                 <td>{{formatMoney(totalHt(invoice))}} DT</td>
                 <td>{{formatMoney(totalTva(invoice))}} DT</td>
                 <td><strong>{{formatMoney(totalTtc(invoice))}} DT</strong></td>
-                <td><span class="status-badge" [ngClass]="getStatusClass(invoice.status)">{{invoice.status}}</span></td>
+                <td><span class="status-badge" [ngClass]="getStatusClass(invoice.status)">{{invoice.status === 'Paid' ? 'Pay\u00e9e' : invoice.status === 'Partial' ? 'Partiellement pay\u00e9e' : invoice.status === 'Unpaid' ? 'Impay\u00e9e' : invoice.status}}</span></td>
                 <td class="bf-actions">
-                  <button type="button" *ngIf="invoicePaymentsEnabled" title="Règlements et paiement" (click)="openPaymentModal(invoice)">💳</button>
-                  <button type="button" title="Voir" (click)="openDetailsModal(invoice)">👁️</button>
-                  <button type="button" title="Modification suspendue jusqu’à autorisation" (click)="openEditModal(invoice)" [disabled]="!invoiceMutationsEnabled">✏️</button>
-                  <button type="button" title="Suppression désactivée pour l’historique" class="danger" (click)="deleteInvoice(invoice)" [disabled]="!invoiceMutationsEnabled">🗑️</button>
-                  <button type="button" title="PDF" (click)="openDetailsModal(invoice)">📄</button>
+                  <button type="button" class="finance-action-btn" *ngIf="invoicePaymentsEnabled" title="Règlements et paiement" aria-label="Règlements et paiement" (click)="openPaymentModal(invoice)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg></button>
+                  <button type="button" class="finance-action-btn" title="Voir" aria-label="Voir la facture" (click)="openDetailsModal(invoice)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                  <button type="button" class="finance-action-btn" title="Modifier" aria-label="Modifier la facture" (click)="openEditModal(invoice)" [disabled]="!invoiceMutationsEnabled"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+                  <button type="button" class="finance-action-btn danger" title="Supprimer" aria-label="Suppression désactivée pour l’historique" (click)="deleteInvoice(invoice)" [disabled]="!invoiceMutationsEnabled"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 5v5m4-5v5"/></svg></button>
+                  <button type="button" class="finance-action-btn" title="Ouvrir le détail et télécharger" aria-label="PDF / Imprimer" (click)="openDetailsModal(invoice)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v6h5M9 15h8M9 18h8"/></svg></button>
                 </td>
               </tr>
 
@@ -73,7 +73,7 @@
 
 
 <div class="bf-modal-backdrop" *ngIf="showFormModal">
-  <div class="bf-modal">
+  <div class="bf-modal invoice-form-modal">
     <div class="bf-modal-head">
       <h2>{{isEditMode ? 'Modifier facture' : 'Nouvelle facture'}}</h2>
       <button type="button" (click)="closeFormModal()">×</button>
@@ -81,7 +81,7 @@
 
     <form [formGroup]="invoiceForm" (ngSubmit)="saveInvoice()" class="bf-form-grid">
       <label>N° Facture
-        <input type="text" formControlName="invoiceNumber" placeholder="Attribué après enregistrement" readonly>
+        <input type="text" formControlName="invoiceNumber" placeholder="Generation automatique" readonly aria-label="Numéro de facture">
       </label>
 
       <label>Date
@@ -104,24 +104,27 @@
       </label>
 
       <label>Centre
-        <input type="text" formControlName="center" readonly>
+        <input type="text" formControlName="center" placeholder="Centre du patient" readonly>
       </label>
 
       <label>Séances
-        <input type="number" formControlName="sessions">
+        <input type="number" min="1" step="1" placeholder="Nombre de seances" formControlName="sessions">
       </label>
 
       <label>Prix unitaire TTC (DT)
-        <input type="number" formControlName="unitPriceTtc">
+        <input type="number" min="0.001" step="0.001" placeholder="0,000 DT" formControlName="unitPriceTtc">
       </label>
 
-      <div class="total-box full">
-        <p><span>HT</span><strong>{{formatMoney(formTotalHt())}} DT</strong></p>
-        <p><span>TVA 19%</span><strong>{{formatMoney(formTotalTva())}} DT</strong></p>
-        <p class="total-line"><span>Total TTC</span><strong>{{formatMoney(formTotalTtc())}} DT</strong></p>
-      </div>
+      <label>Statut de paiement
+  <input type="text" readonly
+    [value]="invoiceForm.get('status')?.value === 'Paid' ? 'Payee' : invoiceForm.get('status')?.value === 'Partial' ? 'Partiellement payee' : 'Impayee'">
+</label>
 
-      <p class="full invoice-payment-note">La facture est créée impayée. Les règlements sont enregistrés séparément et calculent le solde.</p>
+<div class="total-box full">
+        <p><span>HT</span><strong>{{formatMoney(formTotalHt() ?? 0)}} DT</strong></p>
+        <p><span>TVA 19%</span><strong>{{formatMoney(formTotalTva() ?? 0)}} DT</strong></p>
+        <p class="total-line"><span>Total TTC</span><strong>{{formatMoney(formTotalTtc() ?? 0)}} DT</strong></p>
+      </div>
 
       <div class="bf-modal-actions full">
         <button class="bf-btn" type="button" (click)="closeFormModal()">Annuler</button>
@@ -143,16 +146,23 @@
       <p *ngIf="invoicePayments.length === 0">Aucun règlement enregistré.</p>
       <article *ngFor="let payment of invoicePayments" class="invoice-payment-row">
         <span><strong>{{formatMoney(payment.amount)}} DT</strong><small>{{payment.paid_at || 'Date indisponible'}} · {{payment.payment_method || 'Moyen non renseigné'}} · {{payment.status}}</small></span>
-        <button type="button" *ngIf="payment.status === 'confirmed'" [disabled]="paymentSaving" (click)="reverseInvoicePayment(payment)">Corriger par annulation</button>
+        <button type="button" *ngIf="payment.status === 'confirmed'" [disabled]="!invoicePaymentsEnabled || paymentSaving" (click)="reverseInvoicePayment(payment)">Corriger par annulation</button>
       </article>
     </div>
     <form [formGroup]="invoicePaymentForm" (ngSubmit)="saveInvoicePayment()" class="bf-form-grid">
       <label>Montant (DT)<input type="number" min="0.001" step="0.001" formControlName="amount" required></label>
-      <label>Moyen de paiement<input type="text" maxlength="40" formControlName="payment_method"></label>
+      <label>Moyen de paiement<select formControlName="payment_method">
+  <option value="">Choisir le moyen de paiement</option>
+  <option value="Esp&egrave;ces">Esp&egrave;ces</option>
+  <option value="Ch&egrave;que">Ch&egrave;que</option>
+  <option value="Virement">Virement bancaire</option>
+  <option value="Carte bancaire">Carte bancaire</option>
+  <option value="Autre">Autre</option>
+</select></label>
       <label class="full">Référence<input type="text" maxlength="120" formControlName="payment_reference"></label>
       <div class="bf-modal-actions full">
         <button type="button" class="bf-btn" (click)="closePaymentModal()">Fermer</button>
-        <button type="submit" class="bf-btn bf-btn-primary" [disabled]="invoicePaymentForm.invalid || paymentSaving">Enregistrer le règlement</button>
+        <button type="submit" class="bf-btn bf-btn-primary" [disabled]="!invoicePaymentsEnabled || invoicePaymentForm.invalid || paymentSaving">Enregistrer le règlement</button>
       </div>
     </form>
   </section>

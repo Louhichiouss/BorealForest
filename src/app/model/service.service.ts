@@ -486,6 +486,10 @@ deleteFacturePatient(id: any) {
   return this.securePost<any>('api/invoices.php', { id, action: 'delete', request_id: this.newRequestId() });
 }
 
+archiveFacturePatient(id: any) {
+  return this.securePost<any>('api/invoices.php', { id, action: 'archive', request_id: this.newRequestId() });
+}
+
 uploadDepenseFile(ledgerId: number, file: File, requestId = this.newRequestId()) {
   const formData = new FormData();
   formData.append('file', file);

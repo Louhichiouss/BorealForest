@@ -6,6 +6,7 @@ import { ServiceService } from '../model/service.service';
 import { DatePeriod, filterFinanceRows } from '../shared/date-period';
 import { AdminCenterContextService } from '../shared/admin-center-context.service';
 import { AuthSessionStateService } from '../shared/auth-session-state.service';
+import { AdminPopupService } from '../shared/admin-popup.service';
 
 type InvoiceStatus = 'Paid' | 'Unpaid' | 'Partial';
 
@@ -88,7 +89,8 @@ photo = '';
     private fb: FormBuilder,
     private service: ServiceService,
     private centerContext: AdminCenterContextService,
-    private authState: AuthSessionStateService
+    private authState: AuthSessionStateService,
+    private popup: AdminPopupService
   ) {}
 
   private centerSubscription?: Subscription;
@@ -274,11 +276,11 @@ photo = '';
 
   saveInvoice(): void {
     if (!this.invoiceMutationsEnabled) {
-      this.invoiceMutationNotice = 'Les factures historiques sont consultables. Ajout, modification et suppression attendent l’autorisation des écritures et la politique de correction des factures.';
+      this.popup.notify('Les factures historiques sont consultables. Ajout, modification et suppression attendent l’autorisation des écritures et la politique de correction des factures.', "error", "Facturation");
       return;
     }
     if (this.invoiceForm.invalid) {
-      alert('Veuillez choisir un patient et remplir tous les champs.');
+      this.popup.notify('Veuillez choisir un patient et remplir tous les champs.', 'error', 'Champs obligatoires');
       return;
     }
 
@@ -304,27 +306,28 @@ photo = '';
     request.subscribe({
       next: (result: any) => {
         if (Number(result?.success) !== 1) {
-          this.invoiceMutationNotice = result?.message || 'Le serveur n’a pas confirmé l’enregistrement de la facture.';
+          this.popup.notify(result?.message || 'Le serveur n’a pas confirmé l’enregistrement de la facture.', "error", "Facturation");
           return;
         }
-        alert(this.isEditMode ? 'Facture modifiée avec succès.' : 'Facture ajoutée avec succès.');
+        this.popup.notify(this.isEditMode ? 'Facture modifiée avec succès.' : 'Facture ajoutée avec succès.', 'success');
         this.closeFormModal();
         this.loadInvoices();
       },
-      error: () => alert('Erreur sauvegarde facture.')
+      error: (error: any) => this.popup.notify(error?.error?.message || `Enregistrement de la facture impossible (HTTP ${error?.status || 'inconnu'}).`, 'error')
     });
   }
 
-  deleteInvoice(invoice: PatientInvoice): void {
+  async deleteInvoice(invoice: PatientInvoice): Promise<void> {
     if (!this.invoiceMutationsEnabled) return;
-    if (!confirm('Archiver cette facture ? Elle restera conservée dans l’historique.')) return;
+    if (!await this.popup.confirm('Cette facture sera archivée et restera conservée dans son historique.', 'Archiver la facture ?', 'Archiver')) return;
 
-    this.service.deleteFacturePatient(invoice.id).subscribe({
+    this.service.archiveFacturePatient(invoice.id).subscribe({
       next: (result: any) => {
-        if (Number(result?.success) !== 1) { this.invoiceMutationNotice = result?.message || 'Archivage non confirmé.'; return; }
+        if (Number(result?.success) !== 1) { this.popup.notify(result?.message || 'Archivage non confirmé.', 'error', 'Facturation'); return; }
+        this.popup.notify('Facture archivée avec succès.', 'success', 'Facturation');
         this.loadInvoices();
       },
-      error: (error: any) => { this.invoiceMutationNotice = error?.error?.message || `Archivage impossible (HTTP ${error?.status || 'réseau'}).`; }
+      error: (error: any) => { this.popup.notify(error?.error?.message || `Archivage impossible (HTTP ${error?.status || 'réseau'}).`, 'error', 'Facturation'); }
     });
   }
 
@@ -369,6 +372,7 @@ photo = '';
           this.paymentError = response?.message || 'Le serveur n’a pas confirmé le paiement.';
           return;
         }
+        this.popup.notify('Règlement enregistré.', 'success', 'Facturation');
         this.closePaymentModal();
         this.loadInvoices();
       },
@@ -376,8 +380,8 @@ photo = '';
     });
   }
 
-  reverseInvoicePayment(payment: any): void {
-    if (!this.invoicePaymentsEnabled || payment?.status !== 'confirmed' || !confirm('Corriger ce règlement par une opération d’annulation auditée ?')) return;
+  async reverseInvoicePayment(payment: any): Promise<void> {
+    if (!this.invoicePaymentsEnabled || payment?.status !== 'confirmed' || !await this.popup.confirm('Le règlement sera corrigé par une opération d’annulation auditée.', 'Corriger le règlement', 'Annuler le règlement')) return;
     this.paymentSaving = true;
     this.paymentError = '';
     this.service.reverseInvoicePayment(Number(payment.id), this.newRequestId()).pipe(finalize(() => { this.paymentSaving = false; })).subscribe({
@@ -386,6 +390,7 @@ photo = '';
           this.paymentError = response?.message || 'La correction du règlement a échoué.';
           return;
         }
+        this.popup.notify('Règlement corrigé par annulation auditée.', 'success', 'Facturation');
         if (this.paymentInvoice) this.openPaymentModal(this.paymentInvoice);
         this.loadInvoices();
       },
@@ -532,7 +537,7 @@ printInvoice(): void {
   const content = document.getElementById('invoice-print-area');
  
   if (!content) {
-    alert('Facture introuvable');
+    this.popup.notify('La zone à imprimer est introuvable.', 'error', 'Impression impossible');
     return;
   }
 
