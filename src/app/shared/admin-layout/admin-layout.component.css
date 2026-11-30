@@ -23,7 +23,7 @@
 @media(max-width:380px){.centre-select{display:none}.topbar-controls{gap:4px}.user-menu{position:fixed;top:57px;right:8px}}
 @media(prefers-reduced-motion:reduce){.bf-sidebar,.bf-main,.bf-nav-item{transition:none}}
 
-.bf-app-shell{width:100%;min-width:0;overflow-x:clip}.bf-layout-content{min-width:0;overflow-x:clip}
+.bf-app-shell{width:100%;min-width:0}.bf-layout-content{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 @media(min-width:768px) and (max-width:1100px){.bf-topbar-heading{min-width:105px}.bf-topbar-sub{display:none}.global-search{min-width:38px;width:38px;max-width:38px;flex:0 0 38px;justify-content:center;padding:0}.global-search input{display:none}}
 
 
@@ -58,5 +58,464 @@
 @media(max-width:767px){.bf-topbar{gap:4px;padding:7px 8px}.topbar-controls{gap:4px}.bf-date-pill{display:block;min-width:0;max-width:none;flex:1 1 120px;padding:6px 5px;white-space:normal;font-size:9px;line-height:1.25}.centre-picker{flex:0 1 116px}.centre-picker-trigger{height:38px;gap:5px;padding-inline:7px;font-size:10px}.centre-picker-trigger>svg:first-child{width:15px;height:15px;flex-basis:15px}.centre-picker-trigger .centre-chevron{width:12px;height:12px;flex-basis:12px}.centre-popover{left:auto;right:0;width:205px}.topbar-login{min-width:68px;padding-inline:9px}.bf-topbar .hamburger{width:36px;height:36px;flex-basis:36px}.global-search,.help-button{display:none}}
 @media(max-width:380px){.bf-topbar{padding-inline:6px}.topbar-controls{gap:3px}.centre-picker{flex-basis:104px}.bf-date-pill{font-size:8.5px;padding-inline:3px}.topbar-login{min-width:64px;padding-inline:7px;font-size:10px}.bf-topbar .hamburger{width:34px;height:34px;flex-basis:34px}}
 
+@media(max-width:1023px){.bf-topbar .hamburger{width:44px;height:44px;flex:0 0 44px;min-height:44px}.bf-nav-item,.bf-logout{min-height:44px}}
+@media(max-width:767px){
+  .centre-picker-trigger,.topbar-login,.user-menu-trigger{min-height:44px;height:44px}
+  .bf-topbar .hamburger{width:44px;height:44px;flex-basis:44px}
+  .login-modal-overlay{place-items:start center;overflow-y:auto;padding:12px 12px max(12px,env(safe-area-inset-bottom))}
+  .login-modal{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+  .login-modal-close,.password-toggle{width:44px;height:44px}
+}
 
 .bf-nav-stethoscope{display:block;flex:0 0 20px;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+
+/* BorealForest responsive navigation */
+
+@media screen and (max-width:1024px) {
+    .bf-main {
+        width:100%;
+        margin-left:0;
+        min-width:0;
+    }
+
+    .bf-sidebar {
+        width:280px;
+        max-width:86vw;
+        transform:translateX(-105%);
+        z-index:3000;
+    }
+
+    .bf-sidebar.mobile-open {
+        transform:translateX(0);
+    }
+
+    .mobile-overlay {
+        position:fixed;
+        inset:0;
+        z-index:2500;
+        border:0;
+        display:block;
+        background:#08182a80;
+    }
+
+    .sidebar-collapsed .bf-brand-copy,
+    .sidebar-collapsed .bf-nav-item span,
+    .sidebar-collapsed .bf-sidebar-footer {
+        display:flex;
+    }
+
+    .sidebar-collapsed .bf-nav-item,
+    .sidebar-collapsed .bf-sidebar-header {
+        justify-content:flex-start;
+    }
+
+    .bf-sidebar-nav {
+        min-height:0;
+        overflow-y:auto;
+    }
+
+    .global-search,
+    .help-button,
+    .bf-date-pill {
+        display:none;
+    }
+}
+
+/* BOREALFOREST OXYGEN SIDEBAR V1 */
+
+.bf-sidebar {
+    isolation: isolate;
+    background:
+        radial-gradient(ellipse at 100% 8%, #087e9270, transparent 32%),
+        radial-gradient(ellipse at 100% 85%, #0099af40, transparent 34%),
+        linear-gradient(165deg, #06263c, #071c32 55%, #063448);
+    border-right: 1px solid #21c9da35;
+    box-shadow: 5px 0 25px #082f4925;
+}
+
+.bf-sidebar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(circle at 88% 9%, #d2ffff66 0%, #00bcd430 1.6%, transparent 2.1%),
+        radial-gradient(circle at 94% 19%, #d2ffff55 0%, #00bcd430 2.1%, transparent 2.6%),
+        radial-gradient(circle at 84% 75%, #d2ffff55 0%, #00bcd440 2.2%, transparent 2.8%),
+        radial-gradient(circle at 93% 80%, #d2ffff55 0%, #00bcd430 1%, transparent 1.6%);
+    animation: bf-oxygen-bubbles 8s ease-in-out infinite alternate;
+}
+
+.bf-sidebar::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 110px;
+    height: 180px;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(ellipse at 10% 100%, #0ebdd42b 0%, transparent 65%),
+        repeating-radial-gradient(ellipse at 85% 145%, transparent 0 34px, #29c9e235 35px 36px, transparent 38px 54px);
+}
+
+.bf-sidebar-header {
+    min-height: 92px;
+    border-bottom: 1px solid #24cce440;
+    background: linear-gradient(110deg, transparent, #16b8cc12);
+}
+
+.bf-logo {
+    background: #0a354b;
+    border: 1px solid #42dce65c;
+    border-radius: 50%;
+    box-shadow: 0 0 18px #00d9f02b;
+}
+
+.bf-brand-copy strong {
+    font-size: 17px;
+    font-weight: 850;
+    color: #ffffff;
+}
+
+.bf-brand-copy small {
+    color: #67dbe7;
+    font-size: 9px;
+    letter-spacing: .7px;
+}
+
+.bf-sidebar-nav {
+    gap: 4px;
+    padding: 12px 10px;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #25889c transparent;
+}
+
+.bf-nav-item {
+    min-height: 44px;
+    gap: 10px;
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    font-weight: 600;
+    color: #dfedf6;
+    transition: background .2s, border-color .2s, box-shadow .2s;
+}
+
+.bf-sidebar-nav .bf-nav-item app-kpi-icon,
+.bf-sidebar-nav .bf-nav-item > svg {
+    box-sizing: border-box;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    padding: 6px;
+    border-radius: 9px;
+    background: #47c9e415;
+    color: #c5f6ff;
+}
+
+.bf-nav-item:hover {
+    background: #10a7bb20;
+    border-color: #3cdaed30;
+    color: #fff;
+}
+
+.bf-nav-item.active {
+    background: linear-gradient(110deg, #08758b, #15b5c4);
+    border: 1px solid #58e8f3;
+    color: #ffffff;
+    box-shadow:
+        inset 0 0 15px #4ee8f22b,
+        0 0 15px #00d7ef30;
+}
+
+.bf-sidebar-footer {
+    border-top: 1px solid #4dd6e32b;
+    background: #061d30c9;
+    padding: 12px;
+}
+
+.bf-admin-mini {
+    padding: 10px;
+    border: 1px solid #37c3d42b;
+    border-radius: 12px;
+    background: #0b597526;
+}
+
+.bf-admin-avatar {
+    background: linear-gradient(145deg, #10bdce, #086c89);
+    border: 1px solid #55e4f3;
+    box-shadow: 0 0 10px #00cfe628;
+}
+
+.bf-logout {
+    border-radius: 10px;
+    border: 1px solid #f18b8b66;
+    background: #e8616112;
+}
+
+@keyframes bf-oxygen-bubbles {
+    from { transform: translateY(0); opacity: .65; }
+    to { transform: translateY(-18px); opacity: 1; }
+}
+
+@media (max-height: 800px) {
+    .bf-sidebar-header {
+        min-height: 76px;
+    }
+
+    .bf-nav-item {
+        min-height: 40px;
+    }
+
+    .bf-sidebar-nav {
+        gap: 2px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bf-sidebar::before {
+        animation: none;
+    }
+}
+
+/* BOREAL OXYGEN SIDEBAR V2 */
+
+.bf-sidebar {
+    background:
+        radial-gradient(ellipse at 100% 5%, #087f965c, transparent 34%),
+        radial-gradient(ellipse at 100% 85%, #087a9145, transparent 35%),
+        linear-gradient(155deg, #062a40, #061d32 52%, #07364b);
+}
+
+.bf-sidebar::before {
+    background: none;
+    animation: none;
+    opacity: 1;
+}
+
+.bf-sidebar::after {
+    bottom: 115px;
+    height: 190px;
+    opacity: .85;
+    background:
+        radial-gradient(ellipse at 80% 125%, transparent 58%, #1bcad65c 59%, #14aabc19 60%, transparent 61%),
+        radial-gradient(ellipse at 25% 155%, transparent 60%, #4ee9fa55 61%, transparent 62%),
+        radial-gradient(ellipse at 90% 115%, #087c9525, transparent 65%);
+}
+
+.bf-oxygen-decoration {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.bf-o2-bubble {
+    position: absolute;
+    display: block;
+    width: var(--bubble-size);
+    height: var(--bubble-size);
+    border-radius: 50%;
+    border: 1px solid #7af1ff80;
+    background: radial-gradient(
+        circle at 30% 23%,
+        #c9ffff80 0%,
+        #2bc6dc28 18%,
+        #0b9fb10d 55%,
+        #10c8e03b 85%,
+        #83efff50 100%
+    );
+    box-shadow:
+        inset -2px -3px 5px #40d8ef30,
+        0 0 8px #10c7db12;
+    animation: bf-bubble-float 7s ease-in-out infinite alternate;
+    animation-delay: var(--bubble-delay);
+}
+
+.bf-o2-bubble:nth-child(1) {
+    top: 8%; right: 9%;
+    --bubble-size: 22px;
+    --bubble-delay: -2s;
+}
+
+.bf-o2-bubble:nth-child(2) {
+    top: 14%; right: 4%;
+    --bubble-size: 11px;
+    --bubble-delay: -4s;
+}
+
+.bf-o2-bubble:nth-child(3) {
+    top: 21%; right: 12%;
+    --bubble-size: 16px;
+    --bubble-delay: -1s;
+}
+
+.bf-o2-bubble:nth-child(4) {
+    top: 68%; right: 7%;
+    --bubble-size: 25px;
+    --bubble-delay: -3s;
+}
+
+.bf-o2-bubble:nth-child(5) {
+    top: 76%; right: 17%;
+    --bubble-size: 13px;
+    --bubble-delay: -5s;
+}
+
+.bf-o2-bubble:nth-child(6) {
+    top: 81%; right: 5%;
+    --bubble-size: 19px;
+    --bubble-delay: -2s;
+}
+
+.bf-ohb-decoration {
+    position: absolute;
+    bottom: 124px;
+    right: -16px;
+    width: 165px;
+    height: auto;
+    opacity: .24;
+    filter: drop-shadow(0 0 9px #00e5ff80);
+}
+
+.bf-sidebar-nav .bf-nav-item {
+    position: relative;
+}
+
+.bf-sidebar-nav .bf-nav-item.active {
+    background: linear-gradient(115deg, #09657c, #11aebe);
+    border-color: #69efff;
+    box-shadow:
+        inset 0 0 13px #50edff30,
+        0 0 12px #00d2ee40;
+}
+
+.bf-sidebar-nav .bf-nav-item.active::after {
+    content: "";
+    position: absolute;
+    right: 13px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #b6ffff;
+    box-shadow: 0 0 9px #7affff;
+}
+
+.bf-sidebar-nav .bf-nav-item > svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+@keyframes bf-bubble-float {
+    from { transform: translateY(0); }
+    to { transform: translateY(-15px); }
+}
+
+@media (min-width: 1025px) {
+    .sidebar-collapsed .bf-ohb-decoration,
+    .sidebar-collapsed .bf-nav-item.active::after {
+        display: none;
+    }
+}
+
+@media (max-height: 750px) {
+    .bf-ohb-decoration {
+        width: 130px;
+        opacity: .14;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bf-o2-bubble {
+        animation: none;
+    }
+}
+
+/* BOREAL OXYGEN SIDEBAR V3 */
+
+.bf-sidebar {
+    background:
+        radial-gradient(ellipse at 100% 0%, #087b9255, transparent 35%),
+        linear-gradient(155deg, #052b42, #061d32 58%, #06384e);
+}
+
+.bf-sidebar::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 116px;
+    height: 145px;
+    opacity: .85;
+    pointer-events: none;
+    background-image:
+        linear-gradient(to bottom, #061d32 0%, transparent 35%, transparent 75%, #063448 100%),
+        url('/assets/img/boreal-sidebar-chamber.webp');
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: cover;
+}
+
+.bf-ohb-decoration {
+    display: none;
+}
+
+.bf-sidebar-nav {
+    position: relative;
+    z-index: 1;
+}
+
+.bf-sidebar-nav .bf-nav-item {
+    text-shadow: 0 1px 4px #001525;
+    border-radius: 11px;
+}
+
+.bf-sidebar-nav .bf-nav-item.active {
+    background: linear-gradient(110deg, #08758b, #17bfd0);
+    border: 1px solid #71e8f5;
+    box-shadow:
+        inset 0 0 16px #9efaff24,
+        0 0 15px #00cee435;
+}
+
+.bf-sidebar-footer {
+    position: relative;
+    z-index: 2;
+    background: linear-gradient(145deg, #062d42, #061d32);
+}
+
+@media (min-height: 1050px) {
+    .bf-sidebar-nav {
+        padding-bottom: 150px;
+    }
+}
+
+@media (max-height: 1049px) {
+    .bf-sidebar::after {
+        opacity: .22;
+    }
+}
+
+@media (min-width: 1025px) {
+    .sidebar-collapsed .bf-sidebar::after {
+        display: none;
+    }
+}
+
+@media (max-width: 767px) {
+    .bf-sidebar::after {
+        height: 120px;
+        opacity: .25;
+    }
+}
+

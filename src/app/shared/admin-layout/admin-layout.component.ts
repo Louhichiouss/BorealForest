@@ -87,17 +87,17 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
         this.loginPending = false;
         this.loginPassword = '';
         this.loginError = error?.status === 401 ? 'Identifiant ou mot de passe incorrect.'
-          : error?.status === 403 ? 'Accès refusé (HTTP 403). Vérifiez les autorisations et la configuration CORS.'
-          : error?.status === 429 ? 'Trop de tentatives. Attendez avant de réessayer.'
-          : error?.status === 0 ? 'API inaccessible depuis le navigateur (réseau ou CORS). Vérifiez la disponibilité du service et l’origine autorisée.'
-          : error?.status === 503 ? 'Service d’authentification indisponible. Vérifiez MySQL local.'
-          : `Connexion refusée (HTTP ${error?.status || 'inconnu'}).`;
+          : error?.status === 403 ? 'AccÃ¨s refusÃ© (HTTP 403). VÃ©rifiez les autorisations et la configuration CORS.'
+          : error?.status === 429 ? 'Trop de tentatives. Attendez avant de rÃ©essayer.'
+          : error?.status === 0 ? 'API inaccessible depuis le navigateur (rÃ©seau ou CORS). VÃ©rifiez la disponibilitÃ© du service et lâ€™origine autorisÃ©e.'
+          : error?.status === 503 ? 'Service dâ€™authentification indisponible. VÃ©rifiez MySQL local.'
+          : `Connexion refusÃ©e (HTTP ${error?.status || 'inconnu'}).`;
       }
     });
   }
 
   toggleSidebar(): void {
-    if (window.matchMedia('(max-width: 767px)').matches) this.mobileMenuOpen = !this.mobileMenuOpen;
+    if (window.matchMedia('(max-width: 1024px)').matches) this.mobileMenuOpen = !this.mobileMenuOpen;
     else this.sidebarCollapsed = !this.sidebarCollapsed;
   }
 
@@ -122,7 +122,7 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.logoutPending = false;
-        this.logoutError = 'La fermeture de session serveur a échoué. Réessayez.';
+        this.logoutError = 'La fermeture de session serveur a Ã©chouÃ©. RÃ©essayez.';
       }
     });
   }
@@ -139,7 +139,7 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
     const time = new Intl.DateTimeFormat('fr-FR', {
       hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Tunis'
     }).format(now);
-    this.tunisiaDateTime = `${date.charAt(0).toLocaleUpperCase('fr-FR')}${date.slice(1)} • ${time}`;
+    this.tunisiaDateTime = `${date.charAt(0).toLocaleUpperCase('fr-FR')}${date.slice(1)} \u2022 ${time}`;
   }
 
   get initials(): string {
@@ -151,11 +151,11 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
   get selectedCentreLabel(): string { return this.centreOptions.find(option => option.value === this.selectedCentre)?.label || 'Tous les centres'; }
 
   private describeHttpError(error: any): string {
-    if (error?.status === 401) return 'Session absente ou expirée (HTTP 401). Connectez-vous pour consulter les données.';
-    if (error?.status === 403) return 'Requête refusée (HTTP 403). Vérifiez les autorisations et la configuration de l’origine.';
-    if (error?.status === 0) return 'API inaccessible depuis le navigateur (réseau ou CORS). Vérifiez que le service est disponible.';
-    if (error?.status) return `Vérification de session échouée (HTTP ${error.status}).`;
-    return 'Impossible de vérifier la session auprès de l’API locale.';
+    if (error?.status === 401) return 'Session absente ou expirÃ©e (HTTP 401). Connectez-vous pour consulter les donnÃ©es.';
+    if (error?.status === 403) return 'RequÃªte refusÃ©e (HTTP 403). VÃ©rifiez les autorisations et la configuration de lâ€™origine.';
+    if (error?.status === 0) return 'API inaccessible depuis le navigateur (rÃ©seau ou CORS). VÃ©rifiez que le service est disponible.';
+    if (error?.status) return `VÃ©rification de session Ã©chouÃ©e (HTTP ${error.status}).`;
+    return 'Impossible de vÃ©rifier la session auprÃ¨s de lâ€™API locale.';
   }
 
   @HostListener('document:keydown.escape') closeMenus(): void {
