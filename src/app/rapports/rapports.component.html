@@ -78,9 +78,8 @@
       </ng-template>
 
 
-      <p class="report-notice" *ngIf="data.notice">{{data.notice}}</p>
+      <p class="report-notice" *ngIf="visibleNotice">{{visibleNotice}}</p>
 
-      <p class="report-footnote">Les tableaux et exports reprennent les indicateurs agrégés renvoyés par l’API. Les données nominatives ne sont pas exportées.</p>
     </ng-container>
   </main>
 </app-admin-layout>

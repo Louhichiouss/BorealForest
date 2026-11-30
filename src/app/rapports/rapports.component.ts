@@ -67,6 +67,15 @@ export class RapportsComponent implements OnInit, OnDestroy {
     patients_total: true, events: true, validated_sessions: true, recettes: true, depenses: true, balance: true
   };
   data: ReportResponse | null = null;
+  get visibleNotice(): string {
+    const notices = [
+      'Rapport agrégé, généré depuis les données historiques en lecture seule. Les dossiers nominatifs ne sont pas exportés.',
+      'Les tableaux et exports reprennent les indicateurs agrégés renvoyés par l’API. Les données nominatives ne sont pas exportées.'
+    ];
+    let notice = (this.data?.notice || '').replace(/\s+/g, ' ').trim();
+    for (const phrase of notices) notice = notice.split(phrase).join('');
+    return notice.split('·').map(part => part.trim()).filter(Boolean).join(' · ').trim();
+  }
   loading = false;
   error = '';
   chartError = '';
