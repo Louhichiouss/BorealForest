@@ -1,27 +1,52 @@
-<app-admin-layout title="Profil administrateur" subtitle="Informations du compte autorisées">
-  <main class="bf-page-content">
-    <app-ohb-banner title="Profil administrateur" description="Informations de profil accessibles en lecture seule." image="assets/img/ohb3.png" icon="settings"></app-ohb-banner>
-    <p role="status" *ngIf="loading">Chargement du profil…</p>
-    <p class="profile-error" role="alert" *ngIf="profileError">{{profileError}}</p>
-    <section class="container rounded bg-white mt-4 mb-5 p-4" aria-labelledby="profile-heading" *ngIf="adminProfile">
-      <h2 id="profile-heading">{{adminProfile.nom || 'Profil'}} {{adminProfile.prenom || ''}}</h2>
-      <p>Lecture seule. La modification du profil, du mot de passe, de la photo et du logo nécessite des endpoints dédiés et une validation des permissions.</p>
-      <div class="row align-items-start">
-        <div class="col-md-4" *ngIf="imageur || logour">
-          <img *ngIf="imageur" class="rounded-circle mt-3" width="150" height="150" [src]="imageur" alt="Photo du profil administrateur">
-          <img *ngIf="logour" class="d-block mt-3" width="180" height="90" [src]="logour" alt="Logo BorealForest">
+<app-admin-layout title="Profil" subtitle="Gestion sécurisée du profil et des accès">
+  <main class="bf-page-content profile-page">
+    <app-ohb-banner title="Profil administrateur" description="Informations du compte, photo, logo et sécurité." image="assets/img/ohb3.png" icon="settings"></app-ohb-banner>
+
+    <p class="profile-message error" role="alert" *ngIf="profileError">{{profileError}}</p>
+    <p class="profile-message success" role="status" *ngIf="profileNotice">{{profileNotice}}</p>
+    <p class="profile-message" role="status" *ngIf="loading">Chargement du profil…</p>
+
+    <ng-container *ngIf="adminProfile">
+      <section class="profile-card" aria-labelledby="profile-heading">
+        <header class="profile-card-heading">
+          <div><span class="profile-eyebrow">COMPTE PERSONNEL</span><h2 id="profile-heading">{{adminProfile.nom || 'Profil'}} {{adminProfile.prenom || ''}}</h2><p>{{adminProfile.role || ''}}</p></div>
+          <span class="profile-avatar" aria-hidden="true">{{(adminProfile.prenom || adminProfile.nom || 'U').slice(0, 1)}}</span>
+        </header>
+
+        <div class="profile-grid">
+          <form class="profile-section" [formGroup]="profile" (ngSubmit)="saveProfile()" autocomplete="off">
+            <h3>Informations du profil</h3>
+            <label>Nom <span>*</span><input type="text" formControlName="nom" maxlength="120" autocomplete="name"></label>
+            <label>Prénom<input type="text" formControlName="prenom" maxlength="120" autocomplete="given-name"></label>
+            <label>Téléphone<input type="tel" formControlName="tel" maxlength="40" autocomplete="tel"></label>
+            <label>Adresse e-mail<input type="email" formControlName="email" maxlength="254" autocomplete="email"></label>
+            <p class="profile-hint" *ngIf="!profileEnabled">La modification du profil est temporairement indisponible pour ce compte.</p>
+            <button class="profile-button primary" type="submit" [disabled]="!profileEnabled || profile.invalid || savingProfile">{{savingProfile ? 'Enregistrement…' : 'Enregistrer le profil'}}</button>
+          </form>
+
+          <section class="profile-section assets-section" aria-labelledby="assets-heading">
+            <h3 id="assets-heading">Photo et logo</h3>
+            <div class="asset-preview">
+              <div class="photo-preview"><img *ngIf="imageur" [src]="imageur" alt="Photo du profil"><span *ngIf="!imageur">{{(adminProfile.prenom || adminProfile.nom || 'U').slice(0, 1)}}</span></div>
+              <img class="logo-preview" *ngIf="logour" [src]="logour" alt="Logo du compte">
+            </div>
+            <label class="file-control">Photo de profil<input type="file" accept="image/jpeg,image/png,image/webp" (change)="uploadPhoto($any($event.target).files?.[0])" [disabled]="!assetsEnabled || uploadingPhoto"></label>
+            <label class="file-control">Logo<input type="file" accept="image/jpeg,image/png,image/webp" (change)="uploadLogo($any($event.target).files?.[0])" [disabled]="!assetsEnabled || uploadingLogo"></label>
+            <p class="profile-hint" *ngIf="!assetsEnabled">Le téléversement sécurisé est temporairement indisponible pour ce compte.</p>
+            <small>JPEG, PNG ou WebP · 2 Mo maximum par fichier.</small>
+          </section>
+
+          <form class="profile-section password-section" [formGroup]="passwordForm" (ngSubmit)="changePassword()" autocomplete="off">
+            <h3>Modifier le mot de passe</h3>
+            <label>Mot de passe actuel <span>*</span><input type="password" formControlName="currentPassword" autocomplete="current-password"></label>
+            <label>Nouveau mot de passe <span>*</span><input type="password" formControlName="newPassword" autocomplete="new-password"></label>
+            <label>Confirmer le nouveau mot de passe <span>*</span><input type="password" formControlName="confirmPassword" autocomplete="new-password"></label>
+            <small>12 caractères minimum. Après modification, reconnectez-vous.</small>
+            <p class="profile-hint" *ngIf="!passwordEnabled">Le changement de mot de passe est temporairement indisponible pour ce compte.</p>
+            <button class="profile-button primary" type="submit" [disabled]="!passwordEnabled || passwordForm.invalid || savingPassword">{{savingPassword ? 'Mise à jour…' : 'Modifier le mot de passe'}}</button>
+          </form>
         </div>
-        <form class="col-md-8" [formGroup]="profile" autocomplete="off">
-          <label class="labels" for="profile-nom">Nom</label>
-          <input id="profile-nom" type="text" class="form-control mb-3" formControlName="nom" readonly>
-          <label class="labels" for="profile-prenom">Prénom</label>
-          <input id="profile-prenom" type="text" class="form-control mb-3" formControlName="prenom" readonly>
-          <label class="labels" for="profile-tel">Téléphone</label>
-          <input id="profile-tel" type="text" class="form-control mb-3" formControlName="tel" readonly>
-          <label class="labels" for="profile-email">Adresse e-mail</label>
-          <input id="profile-email" type="text" class="form-control mb-3" formControlName="email" readonly>
-        </form>
-      </div>
-    </section>
+      </section>
+    </ng-container>
   </main>
 </app-admin-layout>
