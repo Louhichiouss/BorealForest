@@ -357,6 +357,43 @@ export class PacksComponent implements OnInit, OnDestroy {
       : 'Indisponible';
   }
 
+
+  deletingPack = false;
+
+  async deletePack(row: any): Promise<void> {
+    if (!this.packMutationsEnabled || this.deletingPack || !row?.pack_id) return;
+
+    const confirmed = await this.popup.confirm(
+      'Supprimer ce pack ? Les compteurs du patient seront actualises si la suppression est autorisee.',
+      'Supprimer le pack',
+      'Supprimer'
+    );
+
+    if (!confirmed || this.deletingPack) return;
+
+    this.deletingPack = true;
+    this.message = '';
+    this.loadError = '';
+
+    this.service.deletePatientPack(Number(row.pack_id)).subscribe({
+      next: (res: any) => {
+        this.deletingPack = false;
+
+        if (Number(res?.success) !== 1) {
+          this.loadError = res?.message || 'Suppression impossible.';
+          return;
+        }
+
+        this.detailPack = null;
+        this.message = 'Pack supprimé avec succès.';
+        this.service.notifyPatientDataChanged();
+      },
+      error: (err: any) => {
+        this.deletingPack = false;
+        this.loadError = err?.error?.message || 'Impossible de supprimer ce pack.';
+      }
+    });
+  }
   detailPack: any = null;
   openPackDetails(row: any): void { if (row?.pack_id) this.detailPack = row; }
   closePackDetails(): void { this.detailPack = null; }
