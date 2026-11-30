@@ -5,6 +5,7 @@ import { ServiceService } from '../model/service.service';
 import { DatePeriod } from '../shared/date-period';
 import { AdminCenterContextService } from '../shared/admin-center-context.service';
 import { AuthSessionStateService } from '../shared/auth-session-state.service';
+import { AdminPopupService } from '../shared/admin-popup.service';
 
 interface TransferRow {
   id: number;
@@ -23,6 +24,8 @@ interface TransferRow {
   destination_account_id?: number | null;
   reason?: string | null;
   description?: string | null;
+  updated_at?: string;
+  correction_version?: number;
 }
 
 interface TransferAccount {
@@ -41,6 +44,10 @@ export class VirementsComponent implements OnInit, OnDestroy {
   loading = false;
   saving = false;
   transferMutationsEnabled = false;
+  transferCreateEnabled = false;
+  transferEditEnabled = false;
+  transferConfirmEnabled = false;
+  transferCancelEnabled = false;
   error = '';
   notice = '';
   transfers: TransferRow[] = [];
@@ -62,10 +69,11 @@ export class VirementsComponent implements OnInit, OnDestroy {
   editing: TransferRow | null = null;
   details: any = null;
   selectedFile: File | null = null;
+  private correctionRequestId: string | null = null;
   draft: any = this.emptyDraft();
   private searchTimer: any;
 
-  constructor(private app: AppComponent, private service: ServiceService, private centerContext: AdminCenterContextService, private authState: AuthSessionStateService) {}
+  constructor(private app: AppComponent, private service: ServiceService, private centerContext: AdminCenterContextService, private authState: AuthSessionStateService, private popup: AdminPopupService) {}
 
   private centerSubscription?: Subscription;
   private authSubscription?: Subscription;
@@ -81,7 +89,7 @@ export class VirementsComponent implements OnInit, OnDestroy {
     });
   }
 
-  ngOnDestroy(): void { this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); clearTimeout(this.searchTimer); }
+  ngOnDestroy(): void { this.capabilitySubscription?.unsubscribe(); this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); clearTimeout(this.searchTimer); }
 
   onAuthenticated(user: any): void {
     this.authenticated = true;
@@ -90,13 +98,129 @@ export class VirementsComponent implements OnInit, OnDestroy {
     this.loadTransfers();
     this.loadAccounts();
   }
-  onLoggedOut(): void { this.authenticated = false; this.role = ''; this.transferMutationsEnabled = false; this.transfers = []; this.summary = null; this.accounts = []; this.accountsLoading = false; this.accountsError = ''; this.details = null; this.editing = null; this.selectedFile = null; this.showForm = false; this.offset = 0; }
+  onLoggedOut(): void { this.showAccountForm = false; this.accountError = ''; this.capabilitySubscription?.unsubscribe(); this.authenticated = false; this.role = ''; this.transferMutationsEnabled = false; this.transferCreateEnabled = false; this.transferEditEnabled = false; this.transferConfirmEnabled = false; this.transferCancelEnabled = false; this.transfers = []; this.summary = null; this.accounts = []; this.accountsLoading = false; this.accountsError = ''; this.details = null; this.editing = null; this.selectedFile = null; this.showForm = false; this.offset = 0; }
+
+  private capabilitySubscription?: Subscription;
 
   private loadMutationCapabilities(): void {
+    this.capabilitySubscription?.unsubscribe();
     this.transferMutationsEnabled = false;
-    this.service.getMutationCapabilities().subscribe({
-      next: (response: any) => { this.transferMutationsEnabled = Number(response?.success) === 1 && response?.capabilities?.transfers === true; },
-      error: () => { this.transferMutationsEnabled = false; }
+    this.transferCreateEnabled = false;
+    this.transferEditEnabled = false;
+    this.transferConfirmEnabled = false;
+    this.transferCancelEnabled = false;
+
+    if (!this.authenticated) return;
+
+    this.capabilitySubscription = this.service.getMutationCapabilities().subscribe({
+      next: (response: any) => {
+        const available = this.authenticated && Number(response?.success) === 1 ? response?.capabilities || {} : {};
+        this.transferCreateEnabled = available.transfersCreate === true || available.transfers === true;
+        this.transferEditEnabled = available.transfersEdit === true;
+        this.transferConfirmEnabled = available.transfersConfirm === true;
+        this.transferCancelEnabled = available.transfersCancel === true;
+        this.transferMutationsEnabled = this.transferCreateEnabled || this.transferEditEnabled || this.transferConfirmEnabled || this.transferCancelEnabled;
+      },
+      error: () => {
+        this.transferMutationsEnabled = false;
+        this.transferCreateEnabled = false;
+        this.transferEditEnabled = false;
+        this.transferConfirmEnabled = false;
+        this.transferCancelEnabled = false;
+      }
+    });
+  }
+
+  showAccountForm = false;
+  accountSaving = false;
+  accountError = '';
+
+  accountDraft = {
+    centre: 'Tunis',
+    bank_name: '',
+    account_label: '',
+    account_last4: ''
+  };
+
+  openAccountCreate(): void {
+    if (!this.authenticated ||
+        !this.transferMutationsEnabled ||
+        this.role !== 'admin') return;
+
+    this.accountDraft = {
+      centre: this.showForm
+        ? this.draft.centre
+        : (this.centerFilter || 'Tunis'),
+      bank_name: '',
+      account_label: '',
+      account_last4: ''
+    };
+
+    this.accountError = '';
+    this.showAccountForm = true;
+  }
+
+  closeAccountForm(): void {
+    if (!this.accountSaving) {
+      this.showAccountForm = false;
+      this.accountError = '';
+    }
+  }
+
+  saveBankAccount(): void {
+    if (this.accountSaving ||
+        !this.authenticated ||
+        !this.transferMutationsEnabled ||
+        this.role !== 'admin') return;
+
+    const data = {
+      centre: this.accountDraft.centre,
+      bank_name: this.accountDraft.bank_name.trim(),
+      account_label: this.accountDraft.account_label.trim(),
+      account_last4: this.accountDraft.account_last4.trim()
+    };
+
+    if (!data.bank_name || !data.account_label) {
+      this.accountError = 'La banque et le libelle sont obligatoires.';
+      return;
+    }
+
+    if (data.account_last4 &&
+        !/^[0-9]{4}$/.test(data.account_last4)) {
+      this.accountError = 'Saisissez uniquement les quatre derniers chiffres.';
+      return;
+    }
+
+    this.accountSaving = true;
+    this.accountError = '';
+
+    this.service.createBankAccount(data).subscribe({
+      next: (res: any) => {
+        this.accountSaving = false;
+
+        if (!this.authenticated || this.role !== 'admin') return;
+
+        if (Number(res?.success) !== 1) {
+          this.accountError =
+            res?.message || 'Enregistrement refuse par le serveur.';
+          return;
+        }
+
+        this.showAccountForm = false;
+        this.notice = 'Compte bancaire enregistre.';
+
+        if (this.showForm) {
+          this.loadAccountsForForm(this.draft.centre);
+        } else {
+          this.loadAccounts();
+        }
+      },
+      error: (e: any) => {
+        this.accountSaving = false;
+        this.accountError =
+          e?.error?.message ||
+          'Impossible de creer le compte bancaire.';
+      }
     });
   }
 
@@ -203,10 +327,15 @@ export class VirementsComponent implements OnInit, OnDestroy {
   typeLabel(type: string): string { return ({ incoming: 'Entrant', outgoing: 'Sortant', internal: 'Interne' } as any)[type] || type; }
   statusLabel(status: string): string { return ({ draft: 'Brouillon', pending: 'En attente', confirmed: 'Confirmé', rejected: 'Rejeté', cancelled: 'Annulé' } as any)[status] || status; }
 
-  openCreate(): void { this.editing = null; this.draft = this.emptyDraft(); this.selectedFile = null; this.error = ''; this.showForm = true; this.loadAccountsForForm(this.draft.centre); }
+  openCreate(): void { if (!this.transferCreateEnabled) return; this.editing = null; this.correctionRequestId = null; this.draft = this.emptyDraft(); this.selectedFile = null; this.error = ''; this.showForm = true; this.loadAccountsForForm(this.draft.centre); }
+  canEditTransfer(row: TransferRow): boolean { return this.transferEditEnabled && (row.status === 'draft' || row.status === 'confirmed'); }
+  canConfirmTransfer(row: TransferRow): boolean { return this.transferConfirmEnabled && (row.status === 'draft' || row.status === 'pending'); }
+  canCancelTransfer(row: TransferRow): boolean { return this.transferCancelEnabled && ['draft', 'pending', 'rejected'].includes(row.status); }
+  canRemoveDraft(row: TransferRow): boolean { return this.transferEditEnabled && row.status === 'draft'; }
   openEdit(row: TransferRow): void {
-    if (!this.transferMutationsEnabled) return;
-    if (row.status !== 'draft') return;
+    if (!this.transferEditEnabled) return;
+    if (row.status !== 'draft' && row.status !== 'confirmed') return;
+    this.correctionRequestId = null;
     this.editing = row; this.draft = { ...row, transfer_date: String(row.transfer_date || '').slice(0, 10), source_account_id: row.source_account_id || '', destination_account_id: row.destination_account_id || '' }; this.selectedFile = null; this.error = ''; this.showForm = true;
     this.loadAccountsForForm(row.centre);
   }
@@ -234,21 +363,27 @@ export class VirementsComponent implements OnInit, OnDestroy {
     if (this.draft.transfer_type === 'outgoing') this.draft.destination_account_id = '';
   }
 
-  save(): void {
+  async save(): Promise<void> {
     if (this.saving) return;
-    if (!this.transferMutationsEnabled) { this.error = 'La création et la modification des virements sont suspendues jusqu’à l’autorisation des écritures sur la base historique.'; return; }
+    if (this.editing ? !this.transferEditEnabled : !this.transferCreateEnabled) { this.error = 'Le serveur n’autorise pas cette opération.'; return; }
     if (!this.draft.centre || !this.draft.transfer_date || !this.draft.transfer_type || !(Number(this.draft.amount) > 0)) { this.error = 'Centre, date, type et montant positif sont obligatoires.'; return; }
     if (this.draft.transfer_type === 'incoming' && !this.draft.destination_account_id) { this.error = 'Sélectionnez le compte BorealForest qui reçoit ce virement.'; return; }
     if (this.draft.transfer_type === 'outgoing' && !this.draft.source_account_id) { this.error = 'Sélectionnez le compte BorealForest depuis lequel ce virement est émis.'; return; }
     if (this.draft.transfer_type === 'internal' && (!this.draft.source_account_id || !this.draft.destination_account_id || this.draft.source_account_id === this.draft.destination_account_id)) { this.error = 'Un transfert interne exige deux comptes bancaires différents.'; return; }
+    const correctingConfirmed = this.editing?.status === 'confirmed';
+    if (correctingConfirmed && !await this.popup.confirm('Cette correction modifiera le virement confirmé. Les valeurs avant et après seront conservées dans le journal d’audit.', 'Corriger le virement confirmé', 'Corriger')) return;
     this.saving = true; this.error = '';
-    const payload = { ...this.draft, amount: String(this.draft.amount), request_id: this.editing ? undefined : this.requestId() };
-    const request = this.editing ? this.service.updateTransfer({ ...payload, id: this.editing.id }) : this.service.createTransfer(payload);
+    const payload: any = { ...this.draft, amount: String(this.draft.amount) };
+    const request = this.editing
+      ? correctingConfirmed
+        ? this.service.correctTransfer({ ...payload, id: this.editing.id, expected_version: this.editing.correction_version ?? 0, request_id: this.correctionRequestId || (this.correctionRequestId = this.requestId()) })
+        : this.service.updateTransfer({ ...payload, id: this.editing.id })
+      : this.service.createTransfer({ ...payload, request_id: this.requestId() });
     request.subscribe({
       next: (res: any) => {
         if (!res?.success) { this.saving = false; this.error = res?.message || 'Le serveur n’a pas confirmé l’opération.'; return; }
         const id = Number(res.id || this.editing?.id);
-        const finish = () => { this.saving = false; this.showForm = false; this.notice = this.editing ? 'Brouillon modifié.' : 'Brouillon créé.'; this.loadTransfers(); };
+        const finish = () => { this.saving = false; this.showForm = false; this.notice = correctingConfirmed ? 'Virement confirmé corrigé et journalisé.' : this.editing ? 'Brouillon modifié.' : 'Brouillon créé.'; this.correctionRequestId = null; this.loadTransfers(); };
         if (this.selectedFile && id) this.service.uploadTransferAttachment(id, this.selectedFile).subscribe({ next: () => finish(), error: () => { this.saving = false; this.error = 'Le brouillon est enregistré, mais le justificatif n’a pas été téléversé.'; this.loadTransfers(); } });
         else finish();
       },
@@ -275,11 +410,11 @@ export class VirementsComponent implements OnInit, OnDestroy {
     this.service.getTransferDetails(row.id).subscribe({ next: (res: any) => this.details = res?.success ? res : null, error: () => this.error = 'Impossible de consulter le détail et l’historique.' });
   }
   closeDetails(): void { this.details = null; }
-  confirm(row: TransferRow): void { if (!confirm('Confirmer ce virement ?')) return; this.action(this.service.confirmTransfer(row.id), 'Virement confirmé par le serveur.'); }
-  cancel(row: TransferRow): void { if (!confirm('Annuler ce virement ?')) return; this.action(this.service.cancelTransfer(row.id), 'Virement annulé par le serveur.'); }
-  removeDraft(row: TransferRow): void { if (!confirm('Retirer ce brouillon ? Il sera conservé dans l’historique d’audit.')) return; this.action(this.service.deleteTransferDraft(row.id), 'Brouillon retiré.'); }
+  async confirm(row: TransferRow): Promise<void> { if (!this.canConfirmTransfer(row) || !await this.popup.confirm('Confirmer ce virement ?', 'Confirmer le virement', 'Confirmer')) return; this.action(this.service.confirmTransfer(row.id), 'Virement confirmé par le serveur.'); }
+  async cancel(row: TransferRow): Promise<void> { if (!this.canCancelTransfer(row) || !await this.popup.confirm('Annuler ce virement ?', 'Annuler le virement', 'Annuler')) return; this.action(this.service.cancelTransfer(row.id), 'Virement annulé par le serveur.'); }
+  async removeDraft(row: TransferRow): Promise<void> { if (!this.canRemoveDraft(row) || !await this.popup.confirm('Retirer ce brouillon ? Il sera conservé dans l’historique d’audit.', 'Retirer le brouillon', 'Retirer')) return; this.action(this.service.deleteTransferDraft(row.id), 'Brouillon retiré.'); }
   private action(request: any, success: string): void {
-    if (!this.transferMutationsEnabled) { this.error = 'Les opérations sur les virements sont suspendues jusqu’à validation des écritures.'; return; }
+    if (!this.transferMutationsEnabled) { this.error = 'Le serveur n’autorise pas cette opération.'; return; }
     this.error = ''; this.notice = '';
     request.subscribe({ next: (r: any) => { if (r?.success) { this.notice = success; this.loadTransfers(); } else this.error = r?.message || 'Action refusée par le serveur.'; }, error: (e: any) => this.error = e?.error?.message || 'Action refusée ou non disponible.' });
   }

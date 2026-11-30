@@ -1,7 +1,7 @@
 <app-admin-layout title="Virements bancaires" subtitle="Suivi sécurisé des mouvements bancaires">
   <main class="bf-page-content transfer-page">
     <app-ohb-banner title="Virements bancaires" description="Consultez les opérations, leurs justificatifs et leur historique d’audit." image="assets/img/ohb3.png" icon="finance">
-      <button banner-actions type="button" (click)="openCreate()" [disabled]="!authenticated || !transferMutationsEnabled || !['admin','manager','finance'].includes(role)">+ Ajouter un virement</button>
+      <button banner-actions type="button" (click)="openCreate()" [disabled]="!authenticated || !transferCreateEnabled">+ Ajouter un virement</button>
     </app-ohb-banner>
       <p class="transfer-readonly-note" *ngIf="authenticated && !transferMutationsEnabled" role="status">Les modifications des virements sont indisponibles pour le moment.</p>
       <section class="transfer-filters" aria-label="Recherche et filtres des virements">
@@ -33,7 +33,7 @@
         <div class="transfer-table-scroll"><table><thead><tr><th>Date</th><th>Centre</th><th>Type</th><th>Émetteur / bénéficiaire</th><th>Référence</th><th>Montant</th><th>Statut</th><th>Actions</th></tr></thead>
           <tbody>
             <tr *ngFor="let row of transfers"><td>{{formatTransferDate(row.transfer_date)}}</td><td>{{row.centre}}</td><td>{{typeLabel(row.transfer_type)}}</td><td>{{row.sender_name || '—'}} <span *ngIf="row.beneficiary_name">→ {{row.beneficiary_name}}</span></td><td>{{row.bank_reference || '—'}}</td><td>{{money(row.amount)}}</td><td><span class="transfer-status" [attr.data-status]="row.status">{{statusLabel(row.status)}}</span></td>
-              <td class="transfer-actions"><button type="button" title="Voir le détail et l’historique" aria-label="Voir" (click)="view(row)"><app-kpi-icon name="invoice"></app-kpi-icon></button><button *ngIf="row.status === 'draft' && ['admin','manager','finance'].includes(role)" type="button" title="Modification suspendue jusqu’à autorisation" aria-label="Modifier" (click)="openEdit(row)" [disabled]="!transferMutationsEnabled"><app-kpi-icon name="settings"></app-kpi-icon></button><button *ngIf="['draft','pending'].includes(row.status) && ['admin','finance'].includes(role)" type="button" (click)="confirm(row)" [disabled]="!transferMutationsEnabled">Confirmer</button><button *ngIf="row.status !== 'confirmed' && row.status !== 'cancelled' && ['admin','finance'].includes(role)" type="button" (click)="cancel(row)" [disabled]="!transferMutationsEnabled">Annuler</button><button *ngIf="row.status === 'draft' && ['admin','manager','finance'].includes(role)" type="button" class="danger" (click)="removeDraft(row)" [disabled]="!transferMutationsEnabled">Retirer</button></td></tr>
+              <td class="transfer-actions"><button type="button" title="Voir le détail et l’historique" aria-label="Voir" (click)="view(row)"><app-kpi-icon name="invoice"></app-kpi-icon></button><button *ngIf="canEditTransfer(row)" type="button" [title]="row.status === 'confirmed' ? 'Corriger avec journal d’audit' : 'Modifier le brouillon'" aria-label="Modifier" (click)="openEdit(row)"><app-kpi-icon name="settings"></app-kpi-icon></button><button *ngIf="canConfirmTransfer(row)" type="button" (click)="confirm(row)">Confirmer</button><button *ngIf="canCancelTransfer(row)" type="button" (click)="cancel(row)">Annuler</button><button *ngIf="canRemoveDraft(row)" type="button" class="danger" (click)="removeDraft(row)">Retirer</button></td></tr>
             <tr *ngIf="!loading && transfers.length === 0"><td colspan="8" class="transfer-empty">Aucun virement correspondant aux filtres.</td></tr>
             <tr *ngIf="loading"><td colspan="8" class="transfer-empty">Chargement…</td></tr>
           </tbody></table></div>
@@ -41,7 +41,7 @@
       </section>
 
     <div class="transfer-modal-backdrop" *ngIf="showForm" (click)="closeForm()"><section class="transfer-modal" role="dialog" aria-modal="true" aria-labelledby="transfer-form-title" (click)="$event.stopPropagation()">
-      <header><div><h2 id="transfer-form-title">{{editing ? 'Modifier le brouillon' : 'Nouveau virement'}}</h2><p>Les changements sont enregistrés uniquement après confirmation du serveur.</p></div><button type="button" aria-label="Fermer" (click)="closeForm()">×</button></header>
+      <header><div><h2 id="transfer-form-title">{{editing?.status === 'confirmed' ? 'Corriger le virement confirmé' : editing ? 'Modifier le brouillon' : 'Nouveau virement'}}</h2><p *ngIf="editing?.status === 'confirmed'">La correction est contrôlée par le serveur et enregistrée dans le journal d’audit.</p><p *ngIf="editing?.status !== 'confirmed'">Les changements sont enregistrés uniquement après confirmation du serveur.</p></div><button type="button" aria-label="Fermer" (click)="closeForm()">×</button></header>
       <form (ngSubmit)="save()" #transferForm="ngForm">
         <div class="transfer-form-grid">
           <label>Centre<select name="centre" [(ngModel)]="draft.centre" (change)="loadAccountsForForm(draft.centre)" required><option value="Tunis">Tunis</option><option value="Sousse">Sousse</option><option value="Sfax">Sfax</option></select></label>
@@ -62,7 +62,7 @@
           <label class="full">Justificatif (PDF, JPEG ou PNG, 5 Mo max)<input type="file" accept="application/pdf,image/jpeg,image/png" (change)="onFileSelected($event)"></label>
         </div>
         <p class="transfer-message error" *ngIf="error" role="alert">{{error}}</p>
-        <footer><button type="button" (click)="closeForm()" [disabled]="saving">Fermer</button><button type="submit" [disabled]="saving || transferForm.invalid || !transferMutationsEnabled">{{saving ? 'Enregistrement…' : transferMutationsEnabled ? 'Enregistrer le virement' : 'Enregistrement indisponible'}}</button></footer>
+        <footer><button type="button" (click)="closeForm()" [disabled]="saving">Fermer</button><button type="submit" [disabled]="saving || transferForm.invalid || (editing ? !transferEditEnabled : !transferCreateEnabled)">{{saving ? 'Enregistrement…' : (editing ? transferEditEnabled : transferCreateEnabled) ? 'Enregistrer le virement' : 'Enregistrement indisponible'}}</button></footer>
       </form>
     </section></div>
 

@@ -207,6 +207,7 @@ export class ServiceService {
 
   createTransfer(data: any): Observable<any> { return this.securePost<any>('api/transfers.php?action=create', data); }
   updateTransfer(data: any): Observable<any> { return this.securePost<any>('api/transfers.php?action=update', data); }
+  correctTransfer(data: any): Observable<any> { return this.securePost<any>('api/transfers.php?action=correct', data); }
   confirmTransfer(id: number): Observable<any> { return this.securePost<any>('api/transfers.php?action=confirm', { id }); }
   cancelTransfer(id: number): Observable<any> { return this.securePost<any>('api/transfers.php?action=cancel', { id }); }
   deleteTransferDraft(id: number): Observable<any> { return this.securePost<any>('api/transfers.php?action=delete', { id }); }
