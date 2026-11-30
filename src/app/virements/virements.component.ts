@@ -353,7 +353,7 @@ export class VirementsComponent implements OnInit, OnDestroy {
   canEditTransfer(row: TransferRow): boolean { return this.transferEditEnabled && (row.status === 'draft' || row.status === 'confirmed'); }
   canConfirmTransfer(row: TransferRow): boolean { return this.transferConfirmEnabled && (row.status === 'draft' || row.status === 'pending'); }
   canCancelTransfer(row: TransferRow): boolean { return this.transferCancelEnabled && ['draft', 'pending', 'rejected'].includes(row.status); }
-  canRemoveDraft(row: TransferRow): boolean { return this.transferEditEnabled && row.status === 'draft'; }
+  canRemoveDraft(row: TransferRow): boolean { return this.transferEditEnabled && (row.status !== 'confirmed' || this.transferCancelEnabled); }
   openEdit(row: TransferRow): void {
     if (!this.transferEditEnabled) return;
     if (row.status !== 'draft' && row.status !== 'confirmed') return;
@@ -440,7 +440,7 @@ export class VirementsComponent implements OnInit, OnDestroy {
   closeDetails(): void { this.details = null; if (this.activeModal === 'details') this.activeModal = null; }
   async confirm(row: TransferRow): Promise<void> { if (!this.canConfirmTransfer(row) || !await this.popup.confirm('Confirmer ce virement ?', 'Confirmer le virement', 'Confirmer')) return; this.action(this.service.confirmTransfer(row.id), 'Virement confirmé par le serveur.'); }
   async cancel(row: TransferRow): Promise<void> { if (!this.canCancelTransfer(row) || !await this.popup.confirm('Annuler ce virement ?', 'Annuler le virement', 'Annuler')) return; this.action(this.service.cancelTransfer(row.id), 'Virement annulé par le serveur.'); }
-  async removeDraft(row: TransferRow): Promise<void> { if (!this.canRemoveDraft(row) || !await this.popup.confirm('Retirer ce brouillon ? Il sera conservé dans l’historique d’audit.', 'Retirer le brouillon', 'Retirer')) return; this.action(this.service.deleteTransferDraft(row.id), 'Brouillon retiré.'); }
+  async removeDraft(row: TransferRow): Promise<void> { if (!this.canRemoveDraft(row) || !await this.popup.confirm('Supprimer ce virement ? Il sera retiré des listes et des totaux. Cette action ne doit être utilisée que pour un enregistrement erroné.', 'Supprimer le virement', 'Supprimer')) return; this.action(this.service.deleteTransferDraft(row.id), 'Virement supprimé avec succès.'); }
   private action(request: any, success: string): void {
     if (!this.transferMutationsEnabled) { this.error = 'Le serveur n’autorise pas cette opération.'; return; }
     this.error = ''; this.notice = '';
