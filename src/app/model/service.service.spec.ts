@@ -156,6 +156,34 @@ describe('ServiceService', () => {
     request.flush({ success: 1, id: 3, next_payment: '2026-12-23' });
   });
 
+  it('archives Marketing activities with the action accepted by the VPS', () => {
+    (service as any).csrfToken = 'test-csrf-token';
+    service.deleteMarketingEvent(17).subscribe();
+
+    const request = http.expectOne(service.baseUrl + 'api/marketing_events.php');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.withCredentials).toBeTrue();
+    expect(request.request.headers.get('X-CSRF-Token')).toBe('test-csrf-token');
+    expect(request.request.body.action).toBe('archive');
+    expect(request.request.body.id).toBe(17);
+    expect(request.request.body.request_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    request.flush({ success: 1, id: 17, action: 'archive' });
+  });
+
+  it('routes confirmed transfer corrections through the audited endpoint with CSRF and versioning', () => {
+    (service as any).csrfToken = 'test-csrf-token';
+    service.correctTransfer({ id: 4, expected_version: 2, request_id: 'transfer-correction-4-v2', amount: '120.000' }).subscribe();
+
+    const request = http.expectOne(service.baseUrl + 'api/transfers.php?action=correct');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.withCredentials).toBeTrue();
+    expect(request.request.headers.get('X-CSRF-Token')).toBe('test-csrf-token');
+    expect(request.request.body.id).toBe(4);
+    expect(request.request.body.expected_version).toBe(2);
+    expect(request.request.body.request_id).toBe('transfer-correction-4-v2');
+    request.flush({ success: 1, id: 4, status: 'confirmed', correction_version: 3 });
+  });
+
   it('routes invoice mutations through the protected invoice API with CSRF', () => {
     (service as any).csrfToken = 'test-csrf-token';
     service.addFacturePatient({ patient_id: 7, centre: 'Tunis' }).subscribe();

@@ -5,6 +5,7 @@ import { ServiceService } from '../model/service.service';
 import { FormBuilder, Validators, FormGroup } from '@angular/forms';
 import { admin } from '../model/user';
 import { AuthSessionStateService } from '../shared/auth-session-state.service';
+import { AdminPopupService } from '../shared/admin-popup.service';
 
 @Component({
   selector: 'app-parametre',
@@ -40,7 +41,8 @@ export class ParametreComponent implements OnInit, OnDestroy {
     private service: ServiceService,
     private formbuilder: FormBuilder,
     private cdr: ChangeDetectorRef,
-    private authState: AuthSessionStateService
+    private authState: AuthSessionStateService,
+    private popup: AdminPopupService
   ) {
     this.addForm = this.formbuilder.group({
       id: [],
@@ -165,7 +167,7 @@ export class ParametreComponent implements OnInit, OnDestroy {
 
     this.service.logoUpload(file).subscribe({
       next: () => this.loadAdmin(),
-      error: () => alert('Erreur upload logo.')
+      error: () => this.popup.notify('Erreur upload logo.', 'error')
     });
   }
 
@@ -174,23 +176,23 @@ export class ParametreComponent implements OnInit, OnDestroy {
     const data = { nom: this.addForm.value.nom, prenom: this.addForm.value.prenom, tel: this.addForm.value.tel, email: this.addForm.value.email };
     this.service.editadmin(data).subscribe({
       next: () => {
-        if (!this.selectedPhoto) { alert('Profil enregistré.'); this.loadAdmin(); return; }
-        if (!this.profileAssetsEnabled) { alert('Profil enregistré, photo non envoyée : capacité indisponible.'); return; }
+        if (!this.selectedPhoto) { this.popup.notify('Profil enregistré.', 'success'); this.loadAdmin(); return; }
+        if (!this.profileAssetsEnabled) { this.popup.notify('Profil enregistré, photo non envoyée : capacité indisponible.', 'error'); return; }
         this.service.adminPhotoUpload(this.selectedPhoto).subscribe({
-          next: () => { this.selectedPhoto = null; alert('Profil et photo enregistrés.'); this.loadAdmin(); },
-          error: () => { alert('Profil enregistré, mais l’envoi de la photo a échoué.'); this.loadAdmin(); }
+          next: () => { this.selectedPhoto = null; this.popup.notify('Profil et photo enregistrés.', 'success'); this.loadAdmin(); },
+          error: () => { this.popup.notify('Profil enregistré, mais l’envoi de la photo a échoué.', 'error'); this.loadAdmin(); }
         });
       },
-      error: (error: any) => alert(error?.error?.message || 'Échec de l’enregistrement du profil.')
+      error: (error: any) => this.popup.notify(error?.error?.message || 'Échec de l’enregistrement du profil.', 'error')
     });
   }
   updatePassword(): void {
     if (!this.apiAuthenticated || !this.profilePasswordEnabled) return;
-    if (this.passwordForm.invalid) { alert('Veuillez remplir tous les champs du mot de passe.'); return; }
-    if (this.passwordForm.value.newPassword !== this.passwordForm.value.confirmPassword) { alert('Le nouveau mot de passe et la confirmation ne correspondent pas.'); return; }
+    if (this.passwordForm.invalid) { this.popup.notify('Veuillez remplir tous les champs du mot de passe.', 'error'); return; }
+    if (this.passwordForm.value.newPassword !== this.passwordForm.value.confirmPassword) { this.popup.notify('Le nouveau mot de passe et la confirmation ne correspondent pas.', 'error'); return; }
     this.service.changeAdminPassword(this.passwordForm.value.currentPassword, this.passwordForm.value.newPassword).subscribe({
-      next: () => { this.passwordForm.reset(); alert('Mot de passe modifié. Reconnectez-vous.'); },
-      error: (error: any) => alert(error?.error?.message || 'Échec du changement de mot de passe.')
+      next: () => { this.passwordForm.reset(); this.popup.notify('Mot de passe modifié. Reconnectez-vous.', 'success'); },
+      error: (error: any) => this.popup.notify(error?.error?.message || 'Échec du changement de mot de passe.', 'error')
     });
   }
   removeLogo(): void {
@@ -200,10 +202,10 @@ export class ParametreComponent implements OnInit, OnDestroy {
         this.previewLogo = '';
         this.selectedLogo = null;
         this.addForm.patchValue({ logo: null });
-        alert('Logo supprimé avec succès.');
+        this.popup.notify('Logo supprimé avec succès.', 'success');
         this.loadAdmin();
       },
-      error: () => alert('Erreur suppression logo.')
+      error: () => this.popup.notify('Erreur suppression logo.', 'error')
     });
   }
 }

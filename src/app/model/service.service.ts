@@ -595,7 +595,7 @@ updateMarketingEvent(data: any) {
 }
 
 deleteMarketingEvent(id: any) {
-  return this.securePost<any>('api/marketing_events.php', { id, action: 'delete', request_id: this.newRequestId() });
+  return this.securePost<any>('api/marketing_events.php', { id, action: 'archive', request_id: this.newRequestId() });
 }
 
 sendMarketingSms(data: any) {

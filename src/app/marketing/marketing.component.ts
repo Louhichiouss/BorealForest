@@ -5,6 +5,7 @@ import { AppComponent } from '../app.component';
 import { ServiceService } from '../model/service.service';
 import { AdminCenterContextService } from '../shared/admin-center-context.service';
 import { AuthSessionStateService } from '../shared/auth-session-state.service';
+import { AdminPopupService } from '../shared/admin-popup.service';
 
 type MarketingTab = 'overview' | 'roi' | 'renewals' | 'activities';
 
@@ -88,7 +89,8 @@ customEnd = '';
     private fb: FormBuilder,
     private service: ServiceService,
     private centerContext: AdminCenterContextService,
-    private authState: AuthSessionStateService
+    private authState: AuthSessionStateService,
+    private popup: AdminPopupService
   ) {}
 
   selectedCentre = '';
@@ -179,7 +181,7 @@ customEnd = '';
     const form=this.activityForm.getRawValue();
     const payload={...form,starts_at:this.toMysqlDateTime(form.starts_at),ends_at:this.toMysqlDateTime(form.ends_at),...(this.activityEditId?{id:this.activityEditId}:{})};
     const request=this.activityEditId?this.service.updateMarketingEvent(payload):this.service.addMarketingEvent(payload);
-    request.subscribe({next:(res:any)=>{if(Number(res?.success)!==1){this.activitiesError=res?.message||'Activité non enregistrée.';return;}this.resetActivityForm();this.loadActivities();},error:(error:any)=>{this.activitiesError=error?.error?.message||`Enregistrement impossible (HTTP ${error?.status||'réseau'}).`;}});
+    request.subscribe({next:(res:any)=>{if(Number(res?.success)!==1){this.activitiesError=res?.message||'Activité non enregistrée.';this.popup.notify(this.activitiesError,'error','Activités Marketing');return;}this.popup.notify(this.activityEditId?'Activité modifiée.':'Activité enregistrée.','success','Activités Marketing');this.resetActivityForm();this.loadActivities();},error:(error:any)=>{this.activitiesError=error?.error?.message||`Enregistrement impossible (HTTP ${error?.status||'réseau'}).`;this.popup.notify(this.activitiesError,'error','Activités Marketing');}});
   }
 
   editActivity(activity: MarketingActivity): void {
@@ -187,9 +189,9 @@ customEnd = '';
     this.activityForm.patchValue({centre:activity.centre,activity_type:activity.activity_type,title:activity.title,description:activity.description||'',starts_at:this.toInputDateTime(activity.starts_at),ends_at:this.toInputDateTime(activity.ends_at),status:activity.status});
   }
 
-  archiveActivity(activity: MarketingActivity): void {
-    if(!this.activityMutationsAvailable||!confirm('Archiver cette activité ?'))return;
-    this.service.deleteMarketingEvent(activity.id).subscribe({next:(res:any)=>{if(Number(res?.success)===1)this.loadActivities();else this.activitiesError=res?.message||'Archivage impossible.';},error:(error:any)=>{this.activitiesError=error?.error?.message||`Archivage impossible (HTTP ${error?.status||'réseau'}).`;}});
+  async archiveActivity(activity: MarketingActivity): Promise<void> {
+    if(!this.activityMutationsAvailable||!await this.popup.confirm('Cette activite sera archivee et restera consultable.', 'Archiver l’activite', 'Archiver'))return;
+    this.service.deleteMarketingEvent(activity.id).subscribe({next:(res:any)=>{if(Number(res?.success)===1){this.popup.notify('Activité archivée.','success','Activités Marketing');this.loadActivities();}else{this.activitiesError=res?.message||'Archivage impossible.';this.popup.notify(this.activitiesError,'error','Activités Marketing');}},error:(error:any)=>{this.activitiesError=error?.error?.message||`Archivage impossible (HTTP ${error?.status||'réseau'}).`;this.popup.notify(this.activitiesError,'error','Activités Marketing');}});
   }
 
   resetActivityForm(): void {this.activityEditId=null;this.activityForm.reset({centre:this.selectedCentre||'',activity_type:'event',title:'',description:'',starts_at:'',ends_at:'',status:'planned'});}
@@ -234,13 +236,16 @@ customEnd = '';
       next: (response: any) => {
         if (Number(response?.success) !== 1) {
           this.campaignsError = response?.message || 'La campagne n’a pas été enregistrée.';
+          this.popup.notify(this.campaignsError, 'error', 'Campagnes Marketing');
           return;
         }
+        this.popup.notify(this.isEditMode ? 'Campagne modifiée.' : 'Campagne enregistrée.', 'success', 'Campagnes Marketing');
         this.cancelEdit();
         this.loadCampaigns();
       },
       error: (error: any) => {
         this.campaignsError = error?.error?.message || `Enregistrement impossible (HTTP ${error?.status || 'réseau'}).`;
+        this.popup.notify(this.campaignsError, 'error', 'Campagnes Marketing');
       }
     });
   }
@@ -251,17 +256,19 @@ customEnd = '';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  deleteCampaign(c: MarketingCampaign): void {
+  async deleteCampaign(c: MarketingCampaign): Promise<void> {
     if (!this.apiAuthenticated || !this.campaignMutationsAvailable) return;
-    if (!confirm('Archiver cette campagne ?')) return;
+    if (!await this.popup.confirm('Cette campagne sera archivee et conservee dans son historique.', 'Archiver la campagne', 'Archiver')) return;
 
     this.service.deleteMarketingCampaign(c.id, c.centre).subscribe({
       next: (response: any) => {
         if (Number(response?.success) === 1) this.loadCampaigns();
-        else this.campaignsError = response?.message || 'La campagne n’a pas été archivée.';
+        else { this.campaignsError = response?.message || 'La campagne n’a pas été archivée.'; this.popup.notify(this.campaignsError, 'error', 'Campagnes Marketing'); }
+        if (Number(response?.success) === 1) this.popup.notify('Campagne archivée.', 'success', 'Campagnes Marketing');
       },
       error: (error: any) => {
         this.campaignsError = error?.error?.message || `Archivage impossible (HTTP ${error?.status || 'réseau'}).`;
+        this.popup.notify(this.campaignsError, 'error', 'Campagnes Marketing');
       }
     });
   }
@@ -486,23 +493,24 @@ get filteredCampaigns(): MarketingCampaign[] {
   return this.campaigns.filter(c => this.isCampaignInPeriod(c) && (!this.selectedCentre || c.centre === 'Tous' || c.centre === this.selectedCentre));
 }
   
-markReminderPaid(r: any): void {
+async markReminderPaid(r: any): Promise<void> {
   if (!this.apiAuthenticated || !this.reminderPaymentAvailable) {
-    this.remindersError = 'Le paiement des rappels est désactivé : aucun endpoint de paiement n’est installé.';
+    this.remindersError = 'Le paiement de ce rappel est indisponible pour ce compte.';
+    this.popup.notify(this.remindersError, 'error', 'Paiement indisponible');
     return;
   }
-  if (!confirm('Confirmer que ce rappel est payé ?')) return;
+  if (!await this.popup.confirm('Confirmer le paiement du rappel et calculer sa prochaine échéance ?', 'Confirmer le paiement', 'Marquer payé')) return;
 
   this.service.payMarketingReminder(r.id).subscribe({
     next: (res: any) => {
-      if (res?.success) {
-        alert('Rappel mis à jour. Prochaine échéance : ' + res.next_payment);
+      if (Number(res?.success) === 1) {
+        this.popup.notify('Rappel mis à jour. Prochaine échéance : ' + res.next_payment, 'success');
         this.loadReminders();
       } else {
-        alert(res?.message || 'Erreur paiement.');
+        this.popup.notify(res?.message || 'Le paiement du rappel a échoué.', 'error');
       }
     },
-    error: () => alert('Erreur serveur paiement.')
+    error: (error: any) => this.popup.notify(error?.error?.message || ('Paiement impossible (HTTP ' + (error?.status || 'inconnu') + ').'), 'error')
   });
 }
 mobileMenuOpen = false;
