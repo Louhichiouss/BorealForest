@@ -17,7 +17,7 @@
       <a routerLink="/rfid" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="sessions"></app-kpi-icon><span>Cartes RFID</span></a>
       <a routerLink="/packs" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="sessions"></app-kpi-icon><span>Gestion des packs</span></a>
       <a routerLink="/virements" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="bank"></app-kpi-icon><span>Virements bancaires</span></a>
-      <a routerLink="/medecins-referents" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><svg class="bf-nav-stethoscope" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v5a4 4 0 0 0 8 0V3M4 3h4M12 3h4M10 12v1a5 5 0 0 0 10 0v-1"/><circle cx="20" cy="10" r="2"/></svg><span>M&#233;decins r&#233;f&#233;rents</span></a>
+      <a routerLink="/medecins-referents" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><svg class="bf-nav-stethoscope" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v5a4 4 0 0 0 8 0V3M4 3h4M12 3h4M10 12v1a5 5 0 0 0 10 0v-1"/><circle cx="20" cy="10" r="2"/></svg><span>Médecins référents</span></a>
       <a routerLink="/marketing" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="campaign"></app-kpi-icon><span>Marketing</span></a>
       <a routerLink="/rapports" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="medical"></app-kpi-icon><span>Rapports</span></a>
       <a routerLink="/parametre" routerLinkActive="active" class="bf-nav-item" (click)="closeMobileMenu()"><app-kpi-icon name="settings"></app-kpi-icon><span>Paramètres</span></a>
@@ -63,8 +63,8 @@
           </button>
           <div class="user-menu" *ngIf="userMenuOpen && user" role="menu">
             <div class="user-menu-identity"><strong>{{user.username}}</strong><small>{{user.role || 'Session à vérifier'}}</small></div>
-            <a routerLink="/profil" role="menuitem" (click)="userMenuOpen = false">Profil</a>
-            <a routerLink="/parametre" role="menuitem" (click)="userMenuOpen = false">Paramètres / Sécurité</a>
+            <a routerLink="/profil" role="menuitem" (click)="userMenuOpen = false; closeMobileMenu()">Profil</a>
+            <a routerLink="/parametre" role="menuitem" (click)="userMenuOpen = false; closeMobileMenu()">Paramètres / Sécurité</a>
             <button type="button" role="menuitem" (click)="logout()" [disabled]="logoutPending">{{logoutPending ? 'Fermeture…' : 'Déconnexion'}}</button>
             <p *ngIf="logoutError" role="alert">{{logoutError}}</p>
           </div>
@@ -92,4 +92,5 @@
     <p class="login-modal-security"><app-kpi-icon name="check"></app-kpi-icon> Session s&eacute;curis&eacute;e</p>
   </section>
 </div>
+<app-admin-popup-host></app-admin-popup-host>
 

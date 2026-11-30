@@ -1,0 +1,24 @@
+<ng-container *ngIf="request$ | async as request">
+  <div class="bf-popup-backdrop" (click)="finish(false)" (keydown.escape)="finish(false)">
+    <section class="bf-popup" [class]="'bf-popup bf-popup-' + request.kind" [attr.role]="isDecision(request) ? 'alertdialog' : 'dialog'" aria-modal="true" aria-labelledby="bf-popup-title" (click)="$event.stopPropagation()">
+      <div class="bf-popup-mark" aria-hidden="true">
+        <span *ngIf="request.kind === 'success'">✓</span>
+        <span *ngIf="request.kind === 'error'">!</span>
+        <span *ngIf="request.kind === 'confirm' || request.kind === 'prompt'">?</span>
+        <span *ngIf="request.kind === 'info'">i</span>
+      </div>
+      <div class="bf-popup-copy">
+        <h2 id="bf-popup-title">{{request.title}}</h2>
+        <p>{{request.message}}</p>
+        <label class="bf-popup-input-label" *ngIf="request.kind === 'prompt'">
+          <span>Motif</span>
+          <input type="text" [value]="request.initialValue || ''" [placeholder]="request.placeholder" maxlength="500" (input)="promptValue = $any($event.target).value" (keydown.enter)="finish(promptValue.trim())" autofocus />
+        </label>
+      </div>
+      <footer class="bf-popup-actions">
+        <button *ngIf="isDecision(request)" type="button" class="bf-popup-secondary" (click)="finish(null)">{{request.cancelLabel}}</button>
+        <button type="button" class="bf-popup-primary" [class.bf-popup-danger]="request.confirmLabel === 'Supprimer'" (click)="finish(request.kind === 'prompt' ? promptValue.trim() : true)">{{request.confirmLabel}}</button>
+      </footer>
+    </section>
+  </div>
+</ng-container>

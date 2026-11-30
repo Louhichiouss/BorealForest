@@ -29,6 +29,7 @@ import { ApiAuthPanelComponent } from '../shared/api-auth-panel/api-auth-panel.c
 import { RapportsComponent } from '../rapports/rapports.component';
 import { AdminEntryComponent } from './admin-entry.component';
 import { AdminSessionGuard } from './admin-session.guard';
+import { AdminPopupHostComponent } from '../shared/admin-popup-host.component';
 import { ReferringDoctorsComponent } from '../medecins-referents/referring-doctors.component';
 import { CashClosureComponent } from '../cloture-caisse/cash-closure.component';
 
@@ -97,6 +98,7 @@ const routes: Routes = [
     CashClosureComponent,
     ApiAuthPanelComponent,
     AdminLayoutComponent,
+    AdminPopupHostComponent,
     OhbBannerComponent,
     KpiIconComponent
   ],
