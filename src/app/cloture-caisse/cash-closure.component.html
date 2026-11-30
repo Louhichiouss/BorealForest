@@ -1,7 +1,7 @@
 <app-admin-layout title="Clôture de caisse" subtitle="Contrôle et clôture quotidienne de la caisse par centre">
   <main class="bf-page-content cash-closure-page">
     <app-ohb-banner title="Clôture de caisse" description="Contrôle et clôture quotidienne de la caisse par centre." image="assets/img/ohb3.png" icon="finance">
-      <button banner-actions type="button" (click)="openCreate()" [disabled]="!authenticated">+ Nouvelle clôture</button>
+      <button banner-actions type="button" (click)="openCreate()" [disabled]="!authenticated || !canWriteClosure">+ Nouvelle clôture</button>
       <button banner-actions class="cash-banner-secondary" type="button" (click)="history()">Historique des clôtures</button>
       <button banner-actions class="cash-banner-secondary" type="button" (click)="exportPdf()">Export PDF</button>
       <button banner-actions class="cash-banner-secondary" type="button" (click)="print()">Imprimer</button>
@@ -9,7 +9,20 @@
 
     <p class="cash-notice" *ngIf="notice" role="status">{{notice}}</p>
     <p class="cash-error" *ngIf="error" role="status">{{error}}</p>
-    <p class="cash-classification-warning" *ngIf="dailySummary && dailySummary.classification_complete === false" role="alert">Classification des mouvements incomplète : {{dailySummary.unclassified_count ?? 'Nombre indisponible'}} opération(s) non classée(s). La clôture peut être enregistrée en brouillon, mais sa validation est désactivée.</p>
+    <p class="cash-classification-warning" *ngIf="dailySummary && dailySummary.classification_complete === false" role="alert">Classification des mouvements incomplète : {{dailySummary.unclassified_count ?? 'Nombre indisponible'}} opération(s) à traiter avant l'enregistrement d'une clôture.</p>
+
+    <section class="cash-classification-card" *ngIf="dailySummary?.unclassified_expenses?.length" aria-labelledby="cash-classification-title">
+      <header><div><h2 id="cash-classification-title">Dépenses historiques à classifier</h2><p>Les dépenses sans moyen de paiement ne sont jamais considérées comme des espèces automatiquement.</p></div></header>
+      <div class="cash-classification-list">
+        <article *ngFor="let expense of dailySummary?.unclassified_expenses">
+          <div class="cash-classification-info"><strong>{{expense.description || expense.expense_type || 'Dépense historique'}}</strong><span>{{expense.centre}} · {{displayDate(expense.effective_date)}} · {{formatMoney(expense.amount)}}</span></div>
+          <label><span>Moyen de paiement</span><select [(ngModel)]="expenseClassification[expense.id].method"><option value="">Sélectionner</option><option *ngFor="let method of paymentMethods" [value]="method.value">{{method.label}}</option></select></label>
+          <label *ngIf="expense.payment_state === 'unknown'"><span>Statut réel</span><select [(ngModel)]="expenseClassification[expense.id].state"><option value="">Sélectionner</option><option value="confirmed">Confirmé</option><option value="pending">En attente</option></select></label>
+          <button class="cash-button primary" type="button" (click)="classifyExpense(expense)" [disabled]="!canClassifyLegacyExpense || classifyingExpenseId !== null || !expenseClassification[expense.id].method || (expense.payment_state === 'unknown' && (!canConfirmLegacyExpense || !expenseClassification[expense.id].state))">{{classifyingExpenseId === expense.id ? 'Enregistrement...' : 'Enregistrer la classification'}}</button>
+        </article>
+      </div>
+      <p class="cash-classification-help" *ngIf="!canClassifyLegacyExpense">La capacité de correction des opérations historiques est indisponible pour ce compte.</p>
+    </section>
 
     <section class="cash-kpis" aria-label="Indicateurs de clôture de caisse">
       <article *ngFor="let item of kpiItems" [class]="'cash-kpi tone-' + item.tone">
@@ -40,17 +53,17 @@
     </section>
 
     <section class="cash-table-card" id="cash-closure-history">
-      <header class="cash-card-heading"><div><h2>Historique des clôtures</h2><p>Une clôture active au maximum par centre et par journée.</p></div><button class="cash-button primary" type="button" (click)="openCreate()" [disabled]="!authenticated"><span aria-hidden="true">＋</span> Nouvelle clôture</button></header>
+      <header class="cash-card-heading"><div><h2>Historique des clôtures</h2><p>Une clôture active au maximum par centre et par journée.</p></div><button class="cash-button primary" type="button" (click)="openCreate()" [disabled]="!authenticated || !canWriteClosure"><span aria-hidden="true">＋</span> Nouvelle clôture</button></header>
       <div class="cash-table-scroll">
         <table>
           <thead><tr><th>Date</th><th>Centre</th><th>Responsable</th><th>Solde d’ouverture</th><th>Encaissements</th><th>Dépenses</th><th>Solde attendu</th><th>Solde réel</th><th>Écart</th><th>Statut</th><th>Actions</th></tr></thead>
           <tbody>
             <tr *ngFor="let row of closures">
-              <td>{{displayDate(row.closure_date)}}</td><td>{{row.centre}}</td><td>{{row.responsible_name || 'Indisponible'}}</td>
+              <td>{{displayDate(row.closure_date)}}</td><td>{{row.centre}}</td><td>{{row.responsible_name || (row.created_by_user_id ? 'Compte ' + row.created_by_user_id : 'Indisponible')}}</td>
               <td>{{formatMoney(row.opening_balance)}}</td><td>{{total(row, 'receipts')}}</td><td>{{total(row, 'expenses')}}</td>
-              <td>{{formatMoney(row.expected_balance)}}</td><td>{{formatMoney(row.actual_balance)}}</td><td [class.negative]="isNegative(row.difference)">{{formatMoney(row.difference)}}</td>
+              <td>{{formatMoney(row.expected_balance)}}</td><td>{{formatMoney(row.actual_balance)}}</td><td [class.negative]="isNegative(row.difference ?? row.difference_amount)">{{formatMoney(row.difference ?? row.difference_amount)}}</td>
               <td><span class="cash-status" [class.validated]="row.status === 'validated'">{{statusLabel(row.status)}}</span></td>
-              <td><div class="cash-row-actions"><button type="button" (click)="view(row)" aria-label="Voir la clôture" title="Voir"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button><button *ngIf="row.status === 'draft' || row.status === 'validated'" type="button" (click)="openEdit(row)" aria-label="Modifier la clôture" title="Modifier / corriger"><svg viewBox="0 0 24 24"><path d="m4 16.5-.8 4.3 4.3-.8L20 7.5 16.5 4 4 16.5Z"/><path d="m14.8 5.8 3.4 3.4"/></svg></button><button type="button" (click)="print()" aria-label="Imprimer la clôture" title="Imprimer"><svg viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6zM18 11h.01"/></svg></button></div></td>
+              <td><div class="cash-row-actions"><button type="button" (click)="view(row)" aria-label="Voir la clôture" title="Voir"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button><button *ngIf="row.status === 'draft' || row.status === 'validated'" type="button" (click)="openEdit(row)" [disabled]="!canWriteClosure || (row.status === 'validated' && !canConfirmClosure)" aria-label="Modifier la clôture" title="Modifier / corriger"><svg viewBox="0 0 24 24"><path d="m4 16.5-.8 4.3 4.3-.8L20 7.5 16.5 4 4 16.5Z"/><path d="m14.8 5.8 3.4 3.4"/></svg></button><button type="button" (click)="print()" aria-label="Imprimer la clôture" title="Imprimer"><svg viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6zM18 11h.01"/></svg></button></div></td>
             </tr>
             <tr *ngIf="loading && !closures.length"><td colspan="11" class="cash-empty">Chargement des clôtures…</td></tr>
             <tr *ngIf="!loading && !closures.length"><td colspan="11" class="cash-empty">{{unavailable ? 'Service de clôture momentanément indisponible. Aucune donnée locale ou fictive n’est affichée.' : 'Aucune clôture enregistrée pour ces filtres.'}}</td></tr>
@@ -95,7 +108,7 @@
         <header><div><span>CLÔTURE DE CAISSE</span><h2 id="cash-form-title">{{editing ? (editing.status === 'validated' ? 'Corriger la clôture validée' : 'Modifier le brouillon') : 'Nouvelle clôture'}}</h2></div><button type="button" class="cash-close" (click)="closeForm()" aria-label="Fermer">×</button></header>
         <form (ngSubmit)="saveDraft()">
           <div class="cash-form-grid">
-            <label>Centre<select name="centre" [(ngModel)]="formDraft.centre" (ngModelChange)="refreshDraftSummary()" required><option *ngFor="let centre of allowedCentres" [value]="centre">{{centre}}</option></select></label>
+            <label>Centre<select name="centre" [(ngModel)]="formDraft.centre" (ngModelChange)="refreshDraftSummary()" required><option value="" disabled>Sélectionner un centre</option><option *ngFor="let centre of allowedCentres" [value]="centre">{{centre}}</option></select></label>
             <label>Date<input name="closure_date" type="date" [(ngModel)]="formDraft.closure_date" (ngModelChange)="refreshDraftSummary()" required></label>
             <label>Responsable de caisse<input [value]="user?.username || 'Indisponible'" readonly></label>
             <label>Solde d’ouverture (TND)<input name="opening_balance" type="number" min="0" step="0.001" [(ngModel)]="formDraft.opening_balance" required></label>
@@ -107,13 +120,13 @@
               <div><span>Ajustements physiques de caisse</span><strong>{{formatMoney(dailySummary?.cash_adjustments)}}</strong></div><div class="cash-total"><span>Total encaissements</span><strong>{{formatMoney(dailySummary?.total_receipts)}}</strong></div><div class="cash-total"><span>Total dépenses</span><strong>{{formatMoney(dailySummary?.total_expenses)}}</strong></div>
             </div><small>Les montants et le solde attendu sont fournis par le backend. Les paiements non espèces restent séparés et ne sont pas ajoutés à la caisse physique.</small></div>
             <div class="cash-calculated"><span>Solde attendu en caisse</span><strong>{{formatMoney(expectedForDraft)}}</strong></div>
-            <label>Montant réel compté en caisse (TND)<input name="actual_cash_balance" type="number" min="0" step="0.001" [(ngModel)]="formDraft.actual_cash_balance" required></label>
+            <label>Montant réel compté en caisse (TND)<input name="actual_cash_balance" type="number" min="0" step="0.001" [(ngModel)]="formDraft.actual_cash_balance"></label>
             <div class="cash-calculated variance"><span>Écart de caisse</span><strong>{{formatMoney(varianceForDraft)}}</strong></div>
             <label class="full">Observation<textarea name="observations" rows="3" maxlength="2000" [(ngModel)]="formDraft.observations"></textarea></label>
           </div>
           <p class="cash-classification-warning" *ngIf="dailySummary?.classification_complete !== true" role="alert">Classification incomplète ou non confirmée par le backend. {{dailySummary?.unclassified_count ?? 'Nombre indisponible'}} opération(s) à vérifier. La validation définitive reste désactivée.</p>
           <p class="cash-form-error" *ngIf="formError" role="alert">{{formError}}</p>
-          <footer><button type="button" class="cash-button light" (click)="closeForm()" [disabled]="saving">Annuler</button><button type="submit" class="cash-button primary" [disabled]="saving">{{saving ? 'Enregistrement…' : 'Enregistrer le brouillon'}}</button><button type="button" class="cash-button validate" (click)="validateClosure()" [disabled]="saving || !classificationComplete">{{saving ? 'Validation…' : 'Valider la clôture'}}</button></footer>
+          <footer><button type="button" class="cash-button light" (click)="closeForm()" [disabled]="saving">Annuler</button><button type="submit" class="cash-button primary" [disabled]="saving || !canWriteClosure">{{saving ? 'Enregistrement…' : 'Enregistrer le brouillon'}}</button><button type="button" class="cash-button validate" (click)="validateClosure()" [disabled]="saving || !canWriteClosure || !canConfirmClosure || !classificationComplete">{{saving ? 'Validation…' : 'Valider la clôture'}}</button></footer>
         </form>
       </section>
     </div>
