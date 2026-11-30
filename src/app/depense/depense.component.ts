@@ -8,6 +8,8 @@ import { OnDestroy } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { AdminCenterContextService } from '../shared/admin-center-context.service';
 import { AuthSessionStateService } from '../shared/auth-session-state.service';
+import { AdminPopupService } from '../shared/admin-popup.service';
+import { financePeriodRange } from '../shared/finance-period-range';
 type PeriodFilter = 'today' | 'month' | 'year' | 'all' | 'custom';
 Chart.register(...registerables);
 @Component({
@@ -16,9 +18,9 @@ Chart.register(...registerables);
   styleUrls: ['./depense.component.css']
 })
 export class DepenseComponent implements OnInit, OnDestroy {
-  readonly historicalFinanceReadOnly = true;
   financeLedgerAvailable = false;
   financeLedgerWriteEnabled = false;
+  financeLegacyWriteEnabled = false;
   financeLedgerConfirmEnabled = false;
   financeAttachmentsEnabled = false;
   financeLedgerLoading = false;
@@ -30,6 +32,7 @@ export class DepenseComponent implements OnInit, OnDestroy {
   depenseAmountsAvailable = false;
   apiAuthenticated = false;
     depenses: any[] = [];
+  private paymentTotalsByCentre: Record<string, any | null> = {};
   filteredDepenses: any[] = [];
 typeChart: any;
   logo = '';
@@ -38,6 +41,7 @@ photo = '';
   searchText = '';
   centerFilter = '';
   typeFilter = '';
+  statusFilter: 'active' | 'cancelled' | 'all' = 'active';
 
   selectedPeriod: PeriodFilter = 'month';
   showCustomDates = false;
@@ -56,14 +60,20 @@ photo = '';
     depense: ['', Validators.required],
     description: ['', Validators.required],
     date: ['', Validators.required],
-    jour: ['', Validators.required],
     region: ['', Validators.required],
     type: ['Autre'],
-    statut: ['Payé'],
-    scan: [''],
+    payment_method: ['', Validators.required],
     fournisseur: [''],
-    numero_facture: ['']
+    numero_facture: [''],
+    payment_status: ['pending', Validators.required]
   });
+
+  readonly paymentMethods = [
+    { value: 'cash', label: 'Espèces' },
+    { value: 'cheque', label: 'Chèque' },
+    { value: 'transfer', label: 'Virement' },
+    { value: 'card', label: 'Carte bancaire' }
+  ];
 
 constructor(
   private appcomponent: AppComponent,
@@ -71,18 +81,21 @@ constructor(
   private fb: FormBuilder,
   private router: Router,
   private centerContext: AdminCenterContextService,
-  private authState: AuthSessionStateService
+  private authState: AuthSessionStateService,
+  private popup: AdminPopupService
 ) {}
   private centerSubscription?: Subscription;
   private authSubscription?: Subscription;
-  onApiAuthenticated(): void { this.loadDepenses(); }
-  onApiLoggedOut(): void { this.apiAuthenticated = false; this.financeLedgerAvailable = false; this.financeLedgerWriteEnabled = false; this.financeLedgerConfirmEnabled = false; this.financeAttachmentsEnabled = false; this.financeLedgerLoading = false; this.financeLedgerSaving = false; this.depensesAvailable = false; this.depenseStatusAvailable = false; this.depenseAmountsAvailable = false; this.depenses = []; this.filteredDepenses = []; this.showFormModal = false; this.showDetailsModal = false; }
+  private financeRefreshSubscription?: Subscription;
+  onApiAuthenticated(): void { this.apiAuthenticated = true; this.loadMutationCapabilities(); this.loadDepenses(); }
+  onApiLoggedOut(): void { this.apiAuthenticated = false; this.financeLedgerAvailable = false; this.financeLedgerWriteEnabled = false; this.financeLegacyWriteEnabled = false; this.financeLedgerConfirmEnabled = false; this.financeAttachmentsEnabled = false; this.financeLedgerLoading = false; this.financeLedgerSaving = false; this.depensesAvailable = false; this.depenseStatusAvailable = false; this.depenseAmountsAvailable = false; this.depenses = []; this.filteredDepenses = []; this.showFormModal = false; this.showDetailsModal = false; }
   ngOnInit(): void {
   this.centerSubscription = this.centerContext.selectedCentre$.subscribe(center => { this.centerFilter = center; this.applyFilters(); });
   this.authSubscription = this.authState.user$.subscribe(user => {
     if (user) { this.apiAuthenticated = true; this.loadAdmin(); this.loadMutationCapabilities(); this.loadDepenses(); }
     else this.onApiLoggedOut();
   });
+  this.financeRefreshSubscription = this.service.financeRefresh$.subscribe(() => { if (this.apiAuthenticated) this.loadDepenses(); });
 
   this.selectedPeriod = 'month';
 }
@@ -92,10 +105,11 @@ loadDepenses(): void {
     const rows = result?.data || result || [];
     this.depensesAvailable = Number(result?.success) === 1 && Array.isArray(rows);
     this.depenseAmountsAvailable = Number(result?.success) === 1 && Array.isArray(rows) && rows.every((d: any) => this.hasAmount(d.depense ?? d.Depense ?? d.amount ?? d.montant));
-    this.depenseStatusAvailable = Array.isArray(result?.columns) && result.columns.includes('statut');
+    this.depenseStatusAvailable = Array.isArray(result?.columns) && (result.columns.includes('payment_status') || result.columns.includes('statut') || result.columns.includes('status'));
     this.depensesUnavailableMessage = this.depensesAvailable ? '' : String(result?.message || 'Données historiques indisponibles.');
 
     this.depenses = rows.map((d: any) => this.normalizeDepense(d));
+    this.loadPaymentTotals();
     this.applyFilters();
     this.loadFinanceLedger();
 
@@ -111,10 +125,11 @@ private loadMutationCapabilities(): void {
   this.service.getMutationCapabilities().subscribe({
     next: (response: any) => {
       this.financeLedgerWriteEnabled = response?.success === 1 && response?.capabilities?.financeLedger === true;
+      this.financeLegacyWriteEnabled = response?.success === 1 && response?.capabilities?.financeLegacy === true;
       this.financeLedgerConfirmEnabled = response?.success === 1 && response?.capabilities?.financeLedgerConfirm === true;
       this.financeAttachmentsEnabled = response?.success === 1 && response?.capabilities?.financeAttachments === true;
     },
-    error: () => { this.financeLedgerWriteEnabled = false; this.financeLedgerConfirmEnabled = false; this.financeAttachmentsEnabled = false; }
+    error: () => { this.financeLedgerWriteEnabled = false; this.financeLegacyWriteEnabled = false; this.financeLedgerConfirmEnabled = false; this.financeAttachmentsEnabled = false; }
   });
 }
 
@@ -144,7 +159,19 @@ private normalizeLedgerExpense(entry: any): any {
     description: entry.description || entry.category || '—', scan: entry.attachment_name || '—', attachmentId: entry.attachment_id ? Number(entry.attachment_id) : null };
 }
 
-private isCountable(row: any): boolean { return row?.source !== 'ledger' || row?.ledgerStatus === 'confirmed'; }
+private financeStatus(row: any): 'confirmed' | 'pending' | 'reversed' | 'unknown' {
+  if (row?.source === 'ledger') return ['confirmed', 'pending', 'reversed'].includes(String(row.ledgerStatus)) ? row.ledgerStatus : 'unknown';
+  if (row?.legacyStatus === 'reversed') return 'reversed';
+  const explicit = String(row?.payment_status || '').toLowerCase();
+  if (explicit === 'confirmed' || explicit === 'pending') return explicit;
+  if (explicit === 'cancelled') return 'reversed';
+  const status = String(row?.statut || row?.status || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  if (['annule', 'annulee', 'reversed', 'cancelled', 'canceled'].includes(status)) return 'reversed';
+  if (['paye', 'payee', 'paid', 'confirmed', 'regle', 'reglee'].includes(status)) return 'confirmed';
+  if (['impaye', 'impayee', 'en attente', 'pending', 'unpaid'].includes(status)) return 'pending';
+  return 'unknown';
+}
+private isCountable(row: any): boolean { return this.financeStatus(row) !== 'reversed'; }
 private requestId(): string { return `ui-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`; }
 centers = ['Tunis', 'Sousse', 'Sfax'];
 
@@ -199,9 +226,32 @@ donutGradient(): string {
       jour: d.jour || '',
       region: d.region || 'Non renseigné',
       type: d.type_depense || 'Non renseigné',
-      statut: d.statut || 'Non renseigné',
-      scan: d.fichier || '—'
+      payment_method: this.normalizePaymentMethod(d.payment_method),
+      scan: d.fichier || '—',
+      source: d.source || 'legacy',
+      legacyStatus: d.legacy_status || 'active',
+      payment_status: this.normalizeLegacyPaymentStatus(d.payment_status || d.statut || d.status),
+      statut: d.legacy_status === 'reversed' ? 'Annulée' : this.paymentStatusLabel(this.normalizeLegacyPaymentStatus(d.payment_status || d.statut || d.status))
     };
+  }
+
+  private normalizeLegacyPaymentStatus(value: any): 'confirmed' | 'pending' | 'cancelled' | 'unknown' {
+    const status = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    if (['paye','payee','paid','confirmed','regle','reglee'].includes(status)) return 'confirmed';
+    if (['impaye','impayee','en attente','pending','unpaid'].includes(status)) return 'pending';
+    if (['annule','annulee','reversed','cancelled','canceled'].includes(status)) return 'cancelled';
+    return 'unknown';
+  }
+  private normalizePaymentMethod(value: any): string {
+    const method = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    if (['cash', 'especes', 'espece', 'liquide'].includes(method)) return 'cash';
+    if (['cheque', 'check'].includes(method)) return 'cheque';
+    if (['transfer', 'bank_transfer', 'virement', 'virement bancaire'].includes(method)) return 'transfer';
+    if (['card', 'carte', 'carte bancaire', 'tpe'].includes(method)) return 'card';
+    return '';
+  }
+  private paymentStatusLabel(status: string): string {
+    return ({ confirmed: 'Payé', pending: 'En attente', cancelled: 'Annulé', unknown: 'Statut inconnu' } as Record<string,string>)[status] || 'Statut inconnu';
   }
 
   onDepenseFileSelected(event: any): void {
@@ -209,35 +259,46 @@ donutGradient(): string {
     if (file) this.selectedDepenseFile = file;
   }
 
-  saveDepense(): void {
-    if (!this.apiAuthenticated || !this.financeLedgerWriteEnabled || !this.financeLedgerAvailable || this.financeLedgerSaving) return;
-    if (this.depenseForm.invalid) { alert('Veuillez remplir tous les champs obligatoires.'); return; }
-    if (this.selectedDepenseFile && !this.financeAttachmentsEnabled) { alert('Le registre des justificatifs n’est pas disponible.'); return; }
-    const value = this.depenseForm.getRawValue();
-    const payload: any = { amount: value.depense, date: value.date, centre: value.region, category: value.type, payment_method: 'Non renseigné', reference: value.numero_facture || value.fournisseur || '', description: value.description || '' };
-    this.financeLedgerSaving = true;
-    const reqId = this.requestId();
-    const request = this.isEditMode && this.selectedDepense?.source === 'ledger'
-      ? this.service.updateFinanceLedgerEntry(Number(this.selectedDepense.ledgerId), payload, reqId)
-      : this.service.createFinanceLedgerEntry({ ...payload, entry_type: 'expense', request_id: reqId });
+  async saveDepense(): Promise<void> {
+    if (!this.apiAuthenticated || this.financeLedgerSaving) return;
+    const editing=this.isEditMode;const legacyEdit=editing&&this.selectedDepense?.source==='legacy';const ledgerEdit=editing&&this.selectedDepense?.source==='ledger';
+    if(editing&&!this.canEditFinanceOperation(this.selectedDepense))return;
+    if(!editing&&(!this.financeLedgerWriteEnabled||!this.financeLedgerAvailable))return;
+    if(this.depenseForm.invalid){this.popup.notify('Veuillez remplir les champs obligatoires.','error','Champs obligatoires');return;}
+    if(this.selectedDepenseFile&&!this.financeAttachmentsEnabled){this.popup.notify('Le registre sécurisé des justificatifs n’est pas autorisé.','error');return;}
+    if(legacyEdit&&this.selectedDepenseFile){this.popup.notify('Un justificatif ne peut être ajouté à cette ligne historique sans endpoint dédié.','error');return;}
+    this.financeLedgerSaving=true;
+    if(!await this.popup.confirm(editing?'Enregistrer la modification financière ?':'Ajouter cette dépense au registre audité ?',editing?'Confirmer la modification':'Confirmer la dépense',editing?'Enregistrer':'Ajouter')){this.financeLedgerSaving=false;return;}
+    const value=this.depenseForm.getRawValue();const requestId=this.requestId();const payload={amount:value.depense,date:value.date,centre:value.region,category:value.type,payment_method:value.payment_method,reference:value.numero_facture||value.fournisseur||'',description:value.description||''};const paymentStatus=String(value.payment_status||'unknown');
+    if(this.selectedDepenseFile&&paymentStatus!=='pending'){this.financeLedgerSaving=false;this.popup.notify('Enregistrez d’abord la dépense avec son justificatif en attente, puis confirmez ou annulez le statut séparément.','info');return;}
+    this.financeLedgerSaving=true;
+    const legacyValues: Record<string, unknown> = {amount:value.depense,date:value.date,centre:value.region,description:value.description||'',supplier:value.fournisseur||'',invoice_number:value.numero_facture||'',expense_type:value.type||'',payment_method:value.payment_method};
+    const previousPaymentStatus=String(this.selectedDepense?.payment_status||this.normalizeLegacyPaymentStatus(this.selectedDepense?.statut||this.selectedDepense?.status));
+    if(legacyEdit&&paymentStatus!==previousPaymentStatus&&['confirmed','pending'].includes(paymentStatus))legacyValues['payment_status']=paymentStatus;
+    const request=legacyEdit
+      ? this.service.updateFinanceLegacyEntry('expense',Number(this.selectedDepense.id),legacyValues,requestId)
+      : ledgerEdit
+        ? this.service.updateFinanceLedgerEntry(Number(this.selectedDepense.ledgerId),payload,requestId)
+        : this.service.createFinanceLedgerEntry({...payload,entry_type:'expense',request_id:requestId});
     request.subscribe({
-      next: (response: any) => {
-        if (response?.success !== 1) { alert('Dépense non enregistrée.'); return; }
-        const ledgerId = Number(response.id || (this.isEditMode ? this.selectedDepense?.ledgerId : 0));
-        if (this.selectedDepenseFile && ledgerId > 0) {
-          this.service.uploadDepenseFile(ledgerId, this.selectedDepenseFile).subscribe({
-            next: (upload: any) => { if (upload?.success !== 1) { alert('Écriture enregistrée, mais le justificatif n’a pas été confirmé.'); return; } this.financeLedgerSaving = false; alert('Dépense et justificatif enregistrés.'); this.closeFormModal(); this.loadFinanceLedger(); },
-            error: () => { this.financeLedgerSaving = false; alert('Écriture enregistrée, mais le justificatif a échoué.'); this.loadFinanceLedger(); }
-          });
-          return;
-        }
-        this.financeLedgerSaving = false; alert(this.isEditMode ? 'Écriture modifiée.' : 'Dépense en attente de confirmation.'); this.closeFormModal(); this.loadFinanceLedger();
+      next:(response:any)=>{
+        if(response?.success!==1){this.financeLedgerSaving=false;this.popup.notify(response?.message||'La dépense n’a pas été enregistrée.','error');return;}
+        const ledgerId=Number(response.id||(ledgerEdit?this.selectedDepense?.ledgerId:0));
+        const transition=!legacyEdit&&ledgerId>0&&paymentStatus==='confirmed'&&this.financeLedgerConfirmEnabled&&(!ledgerEdit||this.selectedDepense?.ledgerStatus==='pending')
+          ?this.service.confirmFinanceLedgerEntry(ledgerId,this.requestId())
+          :!legacyEdit&&ledgerId>0&&paymentStatus==='cancelled'&&(!ledgerEdit||this.selectedDepense?.ledgerStatus==='pending')
+            ?this.service.reverseFinanceLedgerEntry(ledgerId,this.requestId()):null;
+        if(transition){transition.subscribe({next:(result:any)=>{this.financeLedgerSaving=false;this.service.notifyFinanceChanged();if(result?.success!==1){this.popup.notify('Dépense enregistrée en attente, mais le statut demandé n’a pas été modifié.','error');this.closeFormModal();return;}this.popup.notify('Dépense enregistrée avec statut audité.','success');this.closeFormModal();},error:(error:any)=>{this.financeLedgerSaving=false;this.service.notifyFinanceChanged();this.popup.notify(error?.error?.message||'Dépense enregistrée en attente, mais le statut demandé n’a pas pu être modifié.','error');this.closeFormModal();}});return;}
+        this.service.notifyFinanceChanged();
+        if(this.selectedDepenseFile&&ledgerId>0){this.service.uploadDepenseFile(ledgerId,this.selectedDepenseFile).subscribe({next:(upload:any)=>{this.financeLedgerSaving=false;if(upload?.success!==1){this.popup.notify('Dépense enregistrée, mais le justificatif a échoué.','error');return;}this.popup.notify('Dépense et justificatif enregistrés.','success');this.closeFormModal();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'Dépense enregistrée, mais le justificatif a échoué.','error');}});return;}
+        this.financeLedgerSaving=false;this.popup.notify(editing?'Dépense modifiée avec trace d’audit.':'Dépense enregistrée en attente de confirmation.','success');this.closeFormModal();
       },
-      error: () => { this.financeLedgerSaving = false; alert('Échec de l’enregistrement de la dépense.'); }
+      error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'Échec de l’enregistrement de la dépense.','error');}
     });
   }
-
   openAddModal(): void {
+    if (!this.apiAuthenticated || !this.financeLedgerWriteEnabled || !this.financeLedgerAvailable) return;
+    this.depenseForm.get('region')?.enable();
     this.isEditMode = false;
     this.selectedDepense = null;
     this.selectedDepenseFile = null;
@@ -249,48 +310,88 @@ donutGradient(): string {
       depense: '',
       description: '',
       date: today,
-      jour: this.getFrenchDay(today),
-      region: 'Tunis',
+      region: this.centerFilter || 'Tunis',
       type: 'Autre',
-      statut: 'Payé',
-      scan: '',
+      payment_method: '',
       fournisseur: '',
-      numero_facture: ''
+      numero_facture: '',
+      payment_status: 'pending'
     });
 
     this.showFormModal = true;
   }
 
   openEditModal(depense: any): void {
-    if (depense?.source !== 'ledger' || depense?.ledgerStatus !== 'pending' || !this.financeLedgerWriteEnabled) return;
-    this.isEditMode = true;
-    this.selectedDepense = depense;
+    if(!this.canEditFinanceOperation(depense))return;
+    this.isEditMode=true;this.selectedDepense=depense;this.selectedDepenseFile=null;this.depenseForm.get('region')?.enable();
+    this.depenseForm.patchValue({id:depense.id,depense:depense.amount,description:depense.description,date:String(depense.date||'').slice(0,10),region:depense.region,type:depense.type,payment_method:this.normalizePaymentMethod(depense.payment_method),fournisseur:depense.fournisseur,numero_facture:depense.numero_facture||(depense.source==='ledger'?depense.reference||'':''),payment_status:depense.payment_status || this.normalizeLegacyPaymentStatus(depense.statut || depense.status)});
+    if(depense.source==='ledger')this.depenseForm.get('region')?.disable();
+    this.showFormModal=true;
+  }
+
+  canEditFinanceOperation(row:any):boolean {
+    if(!this.apiAuthenticated||this.financeLedgerSaving)return false;
+    if(row?.source==='ledger')return row.ledgerStatus==='pending'&&this.financeLedgerWriteEnabled;
+    return row?.source==='legacy'&&row.legacyStatus!=='reversed'&&this.financeLegacyWriteEnabled;
+  }
+
+  canReverseFinanceOperation(row:any):boolean {
+    if(!this.apiAuthenticated||this.financeLedgerSaving)return false;
+    if(row?.source==='ledger')return ['pending','confirmed'].includes(String(row.ledgerStatus))&&this.financeLedgerWriteEnabled;
+    return row?.source==='legacy'&&row.legacyStatus!=='reversed'&&this.financeLegacyWriteEnabled;
+  }
+
+  financeActionTitle(row:any,action:'edit'|'reverse'):string {
+    if(row?.source==='legacy'&&!this.financeLegacyWriteEnabled)return 'Modification historique désactivée par mutation_capabilities.php.';
+    if(row?.source==='ledger'&&!this.financeLedgerWriteEnabled)return 'Action désactivée par mutation_capabilities.php.';
+    if(row?.legacyStatus==='reversed'||row?.ledgerStatus==='reversed')return 'Cette opération est déjà annulée.';
+    if(row?.source==='ledger'&&action==='edit'&&row.ledgerStatus!=='pending')return 'Seules les nouvelles écritures en attente peuvent être modifiées.';
+    return action==='edit'?'Modifier avec journalisation financière':'Annuler sans supprimer la trace financière';
+  }
+  closeFormModal(): void {
+    this.showFormModal = false;
+    this.isEditMode = false;
+    this.selectedDepense = null;
+    this.depenseForm.reset({
+      id: null,
+      depense: '',
+      description: '',
+      date: '',
+      region: this.centerFilter || 'Tunis',
+      type: 'Autre',
+      payment_method: '',
+      fournisseur: '',
+      numero_facture: ''
+    });
+    this.depenseForm.get('region')?.enable();
     this.selectedDepenseFile = null;
-    this.depenseForm.patchValue({ id: depense.id, depense: depense.amount, description: depense.description, date: depense.date, jour: depense.jour, region: depense.region, type: depense.type, statut: depense.statut, scan: '', fournisseur: depense.fournisseur, numero_facture: depense.num });
-    this.showFormModal = true;
   }
 
-  deleteDepense(depense: any): void {
-    if (depense?.source !== 'ledger' || !this.financeLedgerWriteEnabled || !confirm('Corriger cette ecriture par annulation ?')) return;
-    this.financeLedgerSaving = true;
-    this.service.reverseFinanceLedgerEntry(Number(depense.ledgerId), this.requestId()).subscribe({
-      next: (response: any) => { if (response?.success !== 1) { alert('Echec de la correction.'); return; } this.loadFinanceLedger(); },
-      error: () => { this.financeLedgerSaving = false; alert('Echec de la correction de cette ecriture.'); },
-      complete: () => { this.financeLedgerSaving = false; }
-    });
+  async deleteDepense(depense:any):Promise<void>{
+    if(!this.canDeleteFinanceOperation(depense)||this.financeLedgerSaving)return;
+    this.financeLedgerSaving=true;
+    if(!await this.popup.confirm('Retirer cette opération de la liste active ? La ligne source sera conservée et l’action tracée.','Supprimer de la liste active','Supprimer')){this.financeLedgerSaving=false;return;}
+    const requestId=this.requestId();const request=depense.source==='legacy'?this.service.reverseFinanceLegacyEntry('expense',Number(depense.id),requestId):this.service.reverseFinanceLedgerEntry(Number(depense.ledgerId),requestId);
+    request.subscribe({next:(response:any)=>{if(response?.success!==1){this.financeLedgerSaving=false;this.popup.notify(response?.message||'Le retrait a échoué.','error');return;}this.popup.notify('Opération retirée de la liste active avec trace d’audit.','success');this.statusFilter='active';this.service.notifyFinanceChanged();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'Le retrait de la dépense a échoué.','error');},complete:()=>{this.financeLedgerSaving=false;}});
   }
 
-  confirmDepense(depense: any): void {
-    if (depense?.source !== 'ledger' || depense.ledgerStatus !== 'pending' || !this.financeLedgerConfirmEnabled) return;
-    this.financeLedgerSaving = true;
-    this.service.confirmFinanceLedgerEntry(Number(depense.ledgerId), this.requestId()).subscribe({
-      next: (response: any) => { if (response?.success !== 1) { alert('Echec de la confirmation.'); return; } this.loadFinanceLedger(); },
-      error: () => { this.financeLedgerSaving = false; alert('Echec de la confirmation de cette depense.'); },
-      complete: () => { this.financeLedgerSaving = false; }
-    });
+  async cancelDepense(depense:any):Promise<void>{
+    if(!this.canCancelFinanceOperation(depense)||this.financeLedgerSaving)return;
+    this.financeLedgerSaving=true;
+    if(!await this.popup.confirm('Annuler cette opération active ? La trace financière sera conservée. Aucun motif n’est requis.','Annuler la dépense','Confirmer l’annulation')){this.financeLedgerSaving=false;return;}
+    const requestId=this.requestId();const request=depense.source==='legacy'?this.service.reverseFinanceLegacyEntry('expense',Number(depense.id),requestId):this.service.reverseFinanceLedgerEntry(Number(depense.ledgerId),requestId);
+    request.subscribe({next:(response:any)=>{if(response?.success!==1){this.financeLedgerSaving=false;this.popup.notify(response?.message||'L’annulation a échoué.','error');return;}this.popup.notify('Dépense annulée avec trace d’audit.','success');this.statusFilter='active';this.service.notifyFinanceChanged();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'L’annulation de la dépense a échoué.','error');},complete:()=>{this.financeLedgerSaving=false;}});
   }
+
+  async confirmDepense(depense: any): Promise<void> {
+    if(depense?.source!=='ledger'||depense.ledgerStatus!=='pending'||!this.financeLedgerConfirmEnabled||this.financeLedgerSaving)return;
+    this.financeLedgerSaving=true;
+    if(!await this.popup.confirm('Confirmer cette depense en attente ?','Confirmer la depense','Confirmer')){this.financeLedgerSaving=false;return;}
+    this.service.confirmFinanceLedgerEntry(Number(depense.ledgerId),this.requestId()).subscribe({next:(response:any)=>{if(response?.success!==1){this.financeLedgerSaving=false;this.popup.notify(response?.message||'La confirmation a echoue.','error');return;}this.popup.notify('Depense confirmee.','success');this.service.notifyFinanceChanged();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'La confirmation de cette depense a echoue.','error');},complete:()=>{this.financeLedgerSaving=false;}});
+  }
+
   downloadScan(dep: any): void {
-    if (dep?.source === 'ledger' && dep?.attachmentId) { this.service.downloadFinanceAttachment(Number(dep.attachmentId)).subscribe({ next: blob => { const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download=String(dep.scan || 'justificatif'); link.click(); URL.revokeObjectURL(url); }, error: () => alert('Téléchargement du justificatif impossible.') }); return; }
+    if (dep?.source === 'ledger' && dep?.attachmentId) { this.service.downloadFinanceAttachment(Number(dep.attachmentId)).subscribe({ next: blob => { const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download=String(dep.scan || 'justificatif'); link.click(); URL.revokeObjectURL(url); }, error: (error: any) => this.popup.notify(error?.error?.message || 'Téléchargement du justificatif impossible.', 'error') }); return; }
     if (dep?.source !== 'ledger') return;
     if (!dep.scan || dep.scan === '—') return;
     const filename = String(dep.scan).split('/').pop();
@@ -303,17 +404,8 @@ donutGradient(): string {
     this.showDetailsModal = true;
   }
 
-  closeFormModal(): void {
-    this.showFormModal = false;
-  }
-
   closeDetailsModal(): void {
     this.showDetailsModal = false;
-  }
-
-  onDateChange(): void {
-    const date = this.depenseForm.value.date;
-    if (date) this.depenseForm.patchValue({ jour: this.getFrenchDay(date) });
   }
 
   applyFilters(): void {
@@ -332,7 +424,9 @@ donutGradient(): string {
       return matchSearch &&
         (!this.centerFilter || d.region === this.centerFilter) &&
         (!this.typeFilter || d.type === this.typeFilter) &&
-        this.isInPeriod(d.date);
+        this.isInPeriod(d.date) &&
+        (this.statusFilter === 'all' || (this.statusFilter === 'cancelled'
+          ? this.financeStatus(d) === 'reversed' : this.financeStatus(d) !== 'reversed'));
     });
 
  setTimeout(() => {
@@ -345,18 +439,21 @@ donutGradient(): string {
     this.selectedPeriod = period;
     if (period !== 'custom') this.showCustomDates = false;
     this.applyFilters();
+    this.loadPaymentTotals();
   }
 
   toggleCustomFilter(): void {
     this.selectedPeriod = 'custom';
     this.showCustomDates = !this.showCustomDates;
     this.applyFilters();
+    this.loadPaymentTotals();
   }
 
   applyCustomFilter(): void {
     this.selectedPeriod = 'custom';
     this.showCustomDates = false;
     this.applyFilters();
+    this.loadPaymentTotals();
   }
 
   isInPeriod(dateStr: string): boolean {
@@ -425,6 +522,43 @@ donutGradient(): string {
     return this.filteredDepenses.filter((d: any) => d.region === center && this.isCountable(d)).reduce((sum, d) => sum + this.toNumber(d.amount), 0);
   }
 
+  private loadPaymentTotals(): void {
+    if (!this.apiAuthenticated) return;
+    if (this.selectedPeriod === 'custom' && (!this.customStart || !this.customEnd || this.customStart > this.customEnd)) {
+      for (const centre of this.centers) this.paymentTotalsByCentre[centre] = null;
+      return;
+    }
+    const range = financePeriodRange(this.selectedPeriod, this.customStart, this.customEnd);
+    for (const centre of this.centers) {
+      this.paymentTotalsByCentre[centre] = null;
+      this.service.getdepense(centre, range.from, range.to).subscribe({
+        next: (response: any) => this.paymentTotalsByCentre[centre] = response?.success === 1 && response?.payment_totals ? response.payment_totals : null,
+        error: () => this.paymentTotalsByCentre[centre] = null
+      });
+    }
+  }
+
+  financeMetricAmount(center: string, status: 'active' | 'confirmed' | 'pending' | 'reversed' | 'unknown'): number | null {
+    const totals = this.paymentTotalsByCentre[center];
+    if (!totals) return null;
+    const key = status === 'active' ? 'active_amount' : status === 'confirmed' ? 'confirmed_amount' : status === 'pending' ? 'pending_amount' : null;
+    return key ? this.toNumber(totals[key]) : null;
+  }
+  financeOperationCount(center: string): number | null { const totals = this.paymentTotalsByCentre[center]; return totals ? Number(totals.active_count) : null; }
+  formatKpiAmount(value: number | null): string { return value === null ? 'Non renseigné' : `${this.formatMoney(value)} DT`; }
+
+  canDeleteFinanceOperation(row: any): boolean {
+    if (!this.apiAuthenticated || this.financeLedgerSaving || this.financeStatus(row) === 'reversed') return false;
+    if (row?.source === 'ledger') return row.ledgerStatus === 'pending' && this.financeLedgerWriteEnabled;
+    return row?.source === 'legacy' && this.financeLegacyWriteEnabled;
+  }
+
+  canCancelFinanceOperation(row: any): boolean {
+    if (!this.apiAuthenticated || this.financeLedgerSaving || this.financeStatus(row) === 'reversed') return false;
+    if (row?.source === 'ledger') return this.financeLedgerWriteEnabled;
+    return row?.source === 'legacy' && this.financeLegacyWriteEnabled;
+  }
+
   get totalDepenses(): number {
     return this.filteredDepenses.filter((d: any) => this.isCountable(d)).reduce((sum, d) => sum + this.toNumber(d.amount), 0);
   }
@@ -454,17 +588,19 @@ centerBarHeight(center: string): number {
   }
 
   getStatusClass(statut: string): string {
-  const s = String(statut || 'Payé').toLowerCase();
+  const s = String(statut || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
-  if (s === 'impayé' || s === 'impaye' || s === 'unpaid') {
+  if (['impaye', 'impayee', 'en attente', 'unpaid', 'pending'].includes(s)) {
     return 'status-unpaid';
   }
 
-  if (s === 'partial' || s === 'partiel' || s === 'partiellement payé') {
+  if (['partial', 'partiel', 'partiellement paye'].includes(s)) {
     return 'status-partial';
   }
 
-  return 'status-paid';
+  if (['paye', 'payee', 'paid', 'confirmed', 'regle', 'reglee'].includes(s)) return 'status-paid';
+  if (['annule', 'annulee', 'reversed', 'cancelled', 'canceled'].includes(s)) return 'status-cancelled';
+  return 'status-unknown';
 }
 
 totalByCenterAndStatus(center: string, statut: string): number {
@@ -542,52 +678,153 @@ loadAdmin(): void {
 }
 
 
-renderTypeChart(): void {
-  const canvas: any = document.getElementById('expenseTypeChart');
-  if (!canvas) return;
+centerChart: any;
 
-  const labels = this.expenseTypes.map(t => t.name);
-  const data = this.expenseTypes.map(t => this.totalByType(t.name));
-  const colors = this.expenseTypes.map(t => t.color);
+activeExpenseTypes() {
+  if (!this.depensesAvailable || !this.depenseAmountsAvailable) return [];
+
+  return this.expenseTypes
+    .filter(t => this.totalByType(t.name) > 0)
+    .sort((a,b) => this.totalByType(b.name) - this.totalByType(a.name));
+}
+
+expenseChartTotal(): number {
+  return this.expenseTypes.reduce(
+    (sum,t) => sum + this.totalByType(t.name), 0
+  );
+}
+
+expenseTypePercent(name: string): number {
+  const total = this.expenseChartTotal();
+  return total > 0 ? this.totalByType(name) / total * 100 : 0;
+}
+
+renderTypeChart(): void {
+  if (typeof document === 'undefined') return;
+
+  const canvas = document.getElementById('expenseTypeChart') as HTMLCanvasElement;
+  const centerCanvas = document.getElementById('expenseCenterChart') as HTMLCanvasElement;
 
   if (this.typeChart) {
     this.typeChart.destroy();
+    this.typeChart = null;
   }
 
-  this.typeChart = new Chart(canvas, {
-    type: 'doughnut',
-    data: {
-      labels,
-      datasets: [{
-        data,
-        backgroundColor: colors,
-        borderWidth: 3,
-        borderColor: '#ffffff',
-        hoverOffset: 10
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      cutout: '58%',
-      plugins: {
-        legend: {
-          display: false
-        },
-        tooltip: {
-          callbacks: {
-            label: (context: any) => {
-              const value = context.raw || 0;
-              return `${context.label}: ${this.formatMoney(value)} DT`;
+  if (this.centerChart) {
+    this.centerChart.destroy();
+    this.centerChart = null;
+  }
+
+  const available = this.depensesAvailable && this.depenseAmountsAvailable;
+
+  if (canvas) {
+    const types = this.activeExpenseTypes();
+
+    this.typeChart = new Chart(canvas, {
+      type: 'doughnut',
+      data: {
+        labels: types.map(t => t.name),
+        datasets: [{
+          data: types.map(t => this.totalByType(t.name)),
+          backgroundColor: types.map(t => t.color),
+          borderColor: '#ffffff',
+          borderWidth: 4,
+          hoverOffset: 8
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '74%',
+        layout: { padding: 12 },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#0A2342',
+            padding: 12,
+            cornerRadius: 10,
+            callbacks: {
+              label: (context: any) =>
+                context.label + ': ' + this.formatMoney(context.raw) + ' DT'
             }
           }
         }
       }
-    }
-  });
-}
+    });
+  }
 
+  if (centerCanvas) {
+    this.centerChart = new Chart(centerCanvas, {
+      type: 'bar',
+      data: {
+        labels: this.months,
+        datasets: [
+          {
+            label: 'Tunis',
+            data: this.months.map((m,i) => available ? this.monthlyExpense('Tunis',i) : null),
+            backgroundColor: '#7C3AED',
+            borderRadius: 6,
+            maxBarThickness: 20
+          },
+          {
+            label: 'Sousse',
+            data: this.months.map((m,i) => available ? this.monthlyExpense('Sousse',i) : null),
+            backgroundColor: '#0284C7',
+            borderRadius: 6,
+            maxBarThickness: 20
+          },
+          {
+            label: 'Sfax',
+            data: this.months.map((m,i) => available ? this.monthlyExpense('Sfax',i) : null),
+            backgroundColor: '#D97706',
+            borderRadius: 6,
+            maxBarThickness: 20
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {
+          mode: 'index',
+          intersect: false
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#0A2342',
+            cornerRadius: 10,
+            padding: 12,
+            callbacks: {
+              label: (context: any) =>
+                context.dataset.label + ': ' + this.formatMoney(context.raw) + ' DT'
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: {
+              color: '#64748b',
+              font: { size: 11 }
+            }
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: '#e8eef4' },
+            ticks: {
+              color: '#64748b',
+              callback: (value: any) =>
+                Number(value).toLocaleString('fr-TN') + ' DT'
+            }
+          }
+        }
+      }
+    });
+  }
+}
 ngOnDestroy(): void {
+  if (this.centerChart) { this.centerChart.destroy(); this.centerChart = null; }
 
   if (this.typeChart) {
     this.typeChart.destroy();
@@ -600,6 +837,7 @@ ngOnDestroy(): void {
   this.showDetailsModal = false;
   this.centerSubscription?.unsubscribe();
   this.authSubscription?.unsubscribe();
+  this.financeRefreshSubscription?.unsubscribe();
 }
 
 onCenterFilterChange(value: string): void { this.centerFilter = this.centerContext.setSelectedCentre(value); this.applyFilters(); }
