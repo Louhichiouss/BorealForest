@@ -75,6 +75,23 @@
 .ranking-list li:nth-child(4n)>i>b{background:linear-gradient(90deg,#e99a2d,#f6bd57)}
 @media(max-width:620px){.detailed-reports{padding:6px}.report-card-grid{gap:6px}.report-card-grid button{flex:0 0 102px;min-height:60px}.report-card-grid button strong{font-size:9px}}
 
+/* Fit the actual KPI count on one desktop row; keep equal card tracks. */
+.professional-kpis{grid-auto-rows:minmax(96px,auto);grid-template-columns:repeat(4,minmax(0,1fr))}
+.professional-kpis:has(>.metric-card:nth-child(1):last-child){grid-template-columns:repeat(1,minmax(0,1fr))}
+.professional-kpis:has(>.metric-card:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+.professional-kpis:has(>.metric-card:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+.professional-kpis:has(>.metric-card:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+.professional-kpis:has(>.metric-card:nth-child(5):last-child){grid-template-columns:repeat(5,minmax(0,1fr))}
+.professional-kpis:has(>.metric-card:nth-child(6):last-child){grid-template-columns:repeat(6,minmax(0,1fr))}
+.professional-kpis .metric-card{height:100%;min-height:96px;grid-template-columns:32px minmax(0,1fr);column-gap:8px;padding:9px 10px;transition:none;transform:none!important}
+.professional-kpis .metric-card:hover{transform:none!important;box-shadow:0 4px 13px #1538500b}
+.professional-kpis .metric-icon{width:32px;height:32px;border-radius:10px}
+.professional-kpis .metric-icon app-kpi-icon{width:20px;height:20px}
+.professional-kpis .metric-label{font-size:8px;letter-spacing:.035em}
+.professional-kpis .metric-card strong{font-size:clamp(13px,1.15vw,22px);line-height:1.08}
+@media(max-width:920px){.professional-kpis:has(>.metric-card){grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:380px){.professional-kpis:has(>.metric-card){grid-template-columns:minmax(0,1fr)!important}}
+
 /* Native SVG reporting charts: rendered with Angular data bindings, independent of canvas sizing and paint timing. */
 .chart-shell{display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden}
 .report-svg,.native-donut{display:block;width:100%;height:100%;min-width:0;overflow:visible}
