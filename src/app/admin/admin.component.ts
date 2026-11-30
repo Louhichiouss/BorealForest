@@ -33,6 +33,7 @@ export class AdminComponent implements OnInit, OnDestroy {
   patientSessionsPlanned: number | null = null;
   validatedSessionsCount: number | null = null;
   validatedSessionsByCentre: Array<{ centre: CenterFilter; count: number }> | null = null;
+  periodEvents: any[] | null = null;
   recettes: any[] = [];
   depenses: any[] = [];
   events: any[] = [];
@@ -87,6 +88,7 @@ selectedWeekDate = this.todayISO();
   private authSubscription?: Subscription;
   private dashboardRequest?: Subscription;
   private packDashboardRequest?: Subscription;
+  private activityRequest?: Subscription;
   private financeRefreshSubscription?: Subscription;
 
   onApiAuthenticated(): void { this.loadAll(); }
@@ -113,6 +115,7 @@ for (let year = this.currentYear; year >= 2022; year--) {
   loadAll(): void {
     this.dashboardRequest?.unsubscribe();
     this.packDashboardRequest?.unsubscribe();
+    this.activityRequest?.unsubscribe();
     this.dashboardAvailable = false;
     this.eventsAvailable = false;
     this.eventStatusesAvailable = false;
@@ -127,6 +130,7 @@ for (let year = this.currentYear; year >= 2022; year--) {
     this.dashboardPacksAvailable = false;
     this.dashboardPacks = [];
     this.dashboardLegacyBalances = [];
+    this.periodEvents = null;
     const isWeek = this.selectedPeriod === 'week';
     const requestedPeriod = isWeek ? 'custom' : this.selectedPeriod;
     const requestFrom = isWeek ? this.weekStartISO() : (this.selectedPeriod === 'custom' ? this.customStart : undefined);
@@ -178,6 +182,7 @@ for (let year = this.currentYear; year >= 2022; year--) {
         this.financialMetrics = res.financial_metrics || null;
         this.moduleMetrics = res.module_metrics || null;
         this.alerts = res.alerts || [];
+        this.loadPeriodActivity();
 
         this.unpaidFacturesCount = res.unpaid_factures_count === null || res.unpaid_factures_count === undefined
           ? null : Number(res.unpaid_factures_count);
@@ -211,6 +216,7 @@ this.am =
   useEmptyData(): void {
     this.dashboardRequest?.unsubscribe();
     this.packDashboardRequest?.unsubscribe();
+    this.activityRequest?.unsubscribe();
     this.dashboardAvailable = false;
     this.patients = [];
     this.patientsTotal = null;
@@ -232,6 +238,7 @@ this.am =
     this.financialAvailable = false;
     this.dashboardPacks = [];
     this.dashboardLegacyBalances = [];
+    this.periodEvents = null;
     this.dashboardPacksAvailable = false;
     this.unpaidFacturesCount = null;
     this.newPatientsCount = null;
@@ -442,24 +449,55 @@ this.am =
   }
 
   get activityBuckets(): Array<{ label: string; value: number }> {
-    return [8, 10, 12, 14, 16, 18, 20].map(hour => ({
+    if (!this.periodEvents) return [];
+    if (this.selectedPeriod === 'today') return [8, 10, 12, 14, 16, 18, 20].map(hour => ({
       label: `${String(hour).padStart(2, '0')}h`,
-      value: this.todayEvents.filter(event => {
+      value: this.periodEvents!.filter(event => {
         const date = this.dashboardDate(event.start);
         return !Number.isNaN(date.getTime()) && date.getHours() >= hour && date.getHours() < hour + 2;
       }).length
     }));
+
+    const range = this.activityDateRange();
+    if (!range) return [];
+    const dayCount = Math.max(1, Math.round((Date.parse(`${range.end}T00:00:00Z`) - Date.parse(`${range.start}T00:00:00Z`)) / 86400000));
+    const bucketCount = Math.min(7, dayCount);
+    return Array.from({ length: bucketCount }, (_, index) => {
+      const fromOffset = Math.floor(index * dayCount / bucketCount);
+      const toOffset = Math.floor((index + 1) * dayCount / bucketCount);
+      const from = this.addDaysISO(range.start, fromOffset);
+      const to = this.addDaysISO(range.start, Math.max(fromOffset + 1, toOffset));
+      return {
+        label: from.slice(5).replace('-', '/'),
+        value: this.periodEvents!.filter(event => {
+          const day = String(event.start || '').slice(0, 10);
+          return day >= from && day < to;
+        }).length
+      };
+    });
   }
 
   get activityChartAvailable(): boolean {
-    // admin_dashboard.php returns the appointment list for today only.
-    return this.eventsAvailable && this.selectedPeriod === 'today';
+    return this.periodEvents !== null;
+  }
+
+  get activityGranularityLabel(): string {
+    return this.selectedPeriod === 'today' ? 'Rendez-vous par tranche horaire' : 'Rendez-vous par jour';
+  }
+
+  get activityChartAriaLabel(): string {
+    return `${this.activityGranularityLabel} · ${this.filterLabel}`;
   }
 
   get activityLinePoints(): string {
     const max = this.activityMaxValue;
     const values = this.activityBuckets.map(point => point.value);
-    return values.map((value, index) => `${16 + index * 68},${112 - (value / max) * 84}`).join(' ');
+    return values.map((value, index) => `${this.activityX(index)},${112 - (value / max) * 84}`).join(' ');
+  }
+
+  activityX(index: number): number {
+    const count = this.activityBuckets.length;
+    return count < 2 ? 220 : 16 + index * (408 / (count - 1));
   }
 
   get activityMaxValue(): number { return Math.max(...this.activityBuckets.map(point => point.value), 1); }
@@ -570,13 +608,49 @@ this.am =
     this.selectedCenter = this.centerContext.setSelectedCentre(center);
   }
 
-  ngOnDestroy(): void { this.dashboardRequest?.unsubscribe(); this.packDashboardRequest?.unsubscribe(); this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); this.financeRefreshSubscription?.unsubscribe(); }
+  ngOnDestroy(): void { this.dashboardRequest?.unsubscribe(); this.packDashboardRequest?.unsubscribe(); this.activityRequest?.unsubscribe(); this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); this.financeRefreshSubscription?.unsubscribe(); }
 
   private weekStartISO(): string {
     const date = new Date(`${this.todayISO()}T12:00:00Z`);
     const daysSinceMonday = (date.getUTCDay() + 6) % 7;
     date.setUTCDate(date.getUTCDate() - daysSinceMonday);
     return date.toISOString().slice(0, 10);
+  }
+
+  private addDaysISO(value: string, days: number): string {
+    const date = new Date(`${value}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  }
+
+  private activityDateRange(): { start: string; end: string } | null {
+    const today = this.todayISO();
+    if (this.selectedPeriod === 'today') return { start: today, end: this.addDaysISO(today, 1) };
+    if (this.selectedPeriod === 'week') return { start: this.weekStartISO(), end: this.addDaysISO(today, 1) };
+    if (this.selectedPeriod === 'month') {
+      const start = `${today.slice(0, 7)}-01`;
+      const date = new Date(`${start}T12:00:00Z`);
+      date.setUTCMonth(date.getUTCMonth() + 1);
+      return { start, end: date.toISOString().slice(0, 10) };
+    }
+    if (!this.customStart || !this.customEnd || this.customEnd < this.customStart) return null;
+    return { start: this.customStart, end: this.addDaysISO(this.customEnd, 1) };
+  }
+
+  private loadPeriodActivity(): void {
+    this.activityRequest?.unsubscribe();
+    this.periodEvents = null;
+    const range = this.activityDateRange();
+    if (!range) return;
+    const start = { toString: () => `${range.start}T00:00:00` } as any;
+    const end = { toString: () => `${range.end}T00:00:00` } as any;
+    this.activityRequest = this.service.getEvents(start, end).subscribe({
+      next: (rows: any) => {
+        const events = Array.isArray(rows) ? rows : Array.isArray(rows?.data) ? rows.data : null;
+        this.periodEvents = events;
+      },
+      error: () => { this.periodEvents = null; }
+    });
   }
 
   private loadDashboardPacks(): void {

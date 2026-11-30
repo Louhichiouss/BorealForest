@@ -155,11 +155,13 @@ describe('AdminComponent', () => {
     expect(component.formatDashboardMoney(component.totalRecettes)).toBe('Indisponible');
   });
 
-  it('does not draw an hourly trend for ranges where the endpoint only returns today events', () => {
-    component.eventsAvailable = true;
+  it('builds the activity trend from the selected range event response', () => {
+    component.periodEvents = [];
     component.selectedPeriod = 'today';
     expect(component.activityChartAvailable).toBeTrue();
     component.selectedPeriod = 'week';
-    expect(component.activityChartAvailable).toBeFalse();
+    component.periodEvents = [{ start: `${component.todayISO()}T10:00:00` }];
+    expect(component.activityChartAvailable).toBeTrue();
+    expect(component.activityBuckets.reduce((total, bucket) => total + bucket.value, 0)).toBe(1);
   });
 });

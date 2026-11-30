@@ -120,20 +120,20 @@
       </article>
 
       <article class="dashboard-card activity-chart-card">
-        <div class="card-heading"><div><h2>Évolution de l’activité</h2><p>Rendez-vous du jour · par tranche horaire</p></div><span class="card-mark">03</span></div>
+        <div class="card-heading"><div><h2>Évolution de l’activité</h2><p>{{ activityGranularityLabel }} · {{ filterLabel }}</p></div><span class="card-mark">03</span></div>
         <ng-container *ngIf="activityChartAvailable; else activityUnavailable">
           <div class="activity-chart">
             <div class="chart-axis"><span>+ RDV</span><span>0</span></div>
-            <svg viewBox="0 0 440 132" preserveAspectRatio="none" role="img" aria-label="Évolution du nombre de rendez-vous aujourd’hui">
+            <svg viewBox="0 0 440 132" preserveAspectRatio="none" role="img" [attr.aria-label]="activityChartAriaLabel">
               <path class="chart-gridline" d="M16 28H424M16 70H424M16 112H424" />
               <polyline class="activity-area" [attr.points]="'16,112 ' + activityLinePoints + ' 424,112'" />
               <polyline class="activity-line" [attr.points]="activityLinePoints" />
-              <circle *ngFor="let point of activityBuckets; let i = index" class="activity-point" [attr.cx]="16 + i * 68" [attr.cy]="112 - (point.value / activityMaxValue) * 84" r="3.5" />
+              <circle *ngFor="let point of activityBuckets; let i = index" class="activity-point" [attr.cx]="activityX(i)" [attr.cy]="112 - (point.value / activityMaxValue) * 84" r="3.5" />
             </svg>
             <div class="chart-time-labels"><span *ngFor="let point of activityBuckets">{{ point.label }}</span></div>
           </div>
         </ng-container>
-        <ng-template #activityUnavailable><div class="chart-unavailable">La série par période n’est pas fournie par l’API. Les rendez-vous listés restent ceux du jour.</div></ng-template>
+        <ng-template #activityUnavailable><div class="chart-unavailable">L’évolution des rendez-vous est indisponible pour cette période ou ce périmètre.</div></ng-template>
       </article>
     </section>
 
