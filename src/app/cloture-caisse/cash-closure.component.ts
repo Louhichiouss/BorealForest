@@ -88,11 +88,9 @@ interface UnclassifiedExpense {
 export class CashClosureComponent implements OnInit, OnDestroy {
   readonly centres = ['Tunis', 'Sousse', 'Sfax'];
   readonly kpiItems = [
-    { key: 'opening_balance', label: "Solde d'ouverture", tone: 'blue', icon: 'safe' },
     { key: 'cash_receipts', label: 'Encaissements espèces', tone: 'teal', icon: 'cash-in' },
     { key: 'cash_expenses', label: 'Dépenses espèces', tone: 'orange', icon: 'cash-out' },
     { key: 'expected_balance', label: 'Solde attendu en caisse', tone: 'violet', icon: 'wallet' },
-    { key: 'actual_balance', label: 'Solde réel en caisse', tone: 'green', icon: 'coins' },
     { key: 'difference', label: 'Écart de caisse', tone: 'red', icon: 'scale' }
   ];
 
