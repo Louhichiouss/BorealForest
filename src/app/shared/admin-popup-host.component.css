@@ -1,4 +1,4 @@
-.bf-popup-backdrop{position:fixed;inset:0;z-index:1600;display:grid;place-items:center;padding:24px;background:rgba(12,22,40,.48);backdrop-filter:blur(5px);animation:bf-popup-fade .16s ease-out}
+.bf-popup-backdrop{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:24px;background:rgba(12,22,40,.48);backdrop-filter:blur(5px);animation:bf-popup-fade .16s ease-out}
 .bf-popup{width:min(100%,480px);display:grid;grid-template-columns:48px 1fr;gap:16px;padding:26px;border:1px solid #e4e9f1;border-radius:20px;background:#fff;box-shadow:0 28px 90px rgba(10,24,48,.24);animation:bf-popup-rise .18s ease-out;color:#14213a}
 .bf-popup-mark{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:#edf3ff;color:#315fbd;font-size:22px;font-weight:800}
 .bf-popup-success .bf-popup-mark{background:#e9f8ef;color:#16834a}.bf-popup-error .bf-popup-mark{background:#fff0ef;color:#c1433b}.bf-popup-confirm .bf-popup-mark,.bf-popup-prompt .bf-popup-mark{background:#fff5df;color:#a46c00}

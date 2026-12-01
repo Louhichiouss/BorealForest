@@ -107,7 +107,7 @@
     </section>
   </main>
 
-  <div class="bf-modal-backdrop patient-modal-backdrop" *ngIf="showFormModal" (click)="$event.target === $event.currentTarget && closeFormModal()">
+  <div class="bf-modal-backdrop patient-modal-backdrop" *ngIf="showFormModal" (click)="$event.target === $event.currentTarget ? closeFormModal() : null">
     <section class="bf-modal patient-form-modal" role="dialog" aria-modal="true" aria-labelledby="patient-form-title">
       <header class="bf-modal-head patient-form-header"><div><h2 id="patient-form-title">{{isEditMode ? 'Modifier le patient' : 'Ajouter un patient'}}</h2></div><button type="button" (click)="closeFormModal()" aria-label="Fermer"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
       <form id="patient-form" [formGroup]="patientForm" (ngSubmit)="savePatient()" class="patient-form-container">
@@ -122,21 +122,29 @@
           <label>Centre<select formControlName="P_region"><option value="">Choisir un centre</option><option value="Tunis">Tunis</option><option value="Sousse">Sousse</option><option value="Sfax">Sfax</option></select></label>
           <label>Sexe<select formControlName="P_sexe"><option value="">Choisir</option><option value="Femme">Femme</option><option value="Homme">Homme</option><option value="Autre">Autre</option></select></label>
           <label>Source marketing<input type="text" formControlName="source_marketing" maxlength="50" placeholder="Comment avez-vous connu le centre ?" /></label>
-          <div class="pathology-dropdown pathology-form-control" *ngIf="canManageMedicalData">
-            <label>Pathologie / motif</label>
-            <button type="button" class="pathology-dropdown-trigger" aria-haspopup="listbox" [attr.aria-expanded]="pathologyDropdownOpen" (click)="togglePathologyDropdown()">{{pathologyChoiceLabel}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-            <div class="pathology-dropdown-panel" *ngIf="pathologyDropdownOpen">
-              <label class="pathology-dropdown-search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" formControlName="pathologySearch" placeholder="Rechercher une pathologie" aria-label="Rechercher une pathologie" /></label>
-              <div class="pathology-dropdown-options" role="listbox" aria-label="Pathologies disponibles">
-                <button type="button" role="option" [attr.aria-selected]="!patientForm.get('pathologyChoice')?.value" (click)="selectFormPathology('')">Non renseigné</button>
-                <section class="pathology-option-group" *ngFor="let group of filteredPathologyGroups"><h4>{{group.category}}</h4><button type="button" role="option" *ngFor="let item of group.values" [attr.aria-selected]="patientForm.get('pathologyChoice')?.value === item" (click)="selectFormPathology(item)">{{item}}</button></section>
-                <button type="button" role="option" [attr.aria-selected]="isOtherPathology" (click)="selectFormPathology(otherPathologyChoice)">Autre (saisie libre)</button>
-                <button type="button" role="option" *ngIf="patientForm.get('P_c')?.value && pathologyChoiceForTemplate(patientForm.get('P_c')?.value) === legacyPathologyChoice" [attr.aria-selected]="patientForm.get('pathologyChoice')?.value === legacyPathologyChoice" (click)="selectFormPathology(legacyPathologyChoice)">Ancienne valeur : {{patientForm.get('P_c')?.value}}</button>
-                <p *ngIf="!filteredPathologyGroups.length && patientForm.get('pathologySearch')?.value" class="pathology-no-results">Aucun résultat pour cette recherche.</p>
-              </div>
-            </div>
-          </div>
-          <label *ngIf="canManageMedicalData && isOtherPathology">Préciser la pathologie<input type="text" formControlName="P_c_other" maxlength="160" placeholder="Pathologie ou motif" /></label>
+          <label class="pathology-form-control" *ngIf="canManageMedicalData">
+  Pathologie / motif
+  <select formControlName="pathologyChoice"
+          (change)="onPathologyChoiceChanged($any($event.target).value)">
+    <option value="">Non renseigné</option>
+
+    <optgroup *ngFor="let group of pathologyGroups"
+              [label]="group.category">
+      <option *ngFor="let item of group.values"
+              [value]="item">{{item}}</option>
+    </optgroup>
+
+    <option [value]="otherPathologyChoice">
+      Autre (saisie libre)
+    </option>
+
+    <option *ngIf="patientForm.get('pathologyChoice')?.value === legacyPathologyChoice"
+            [value]="legacyPathologyChoice">
+      Ancienne valeur : {{patientForm.get('P_c')?.value}}
+    </option>
+  </select>
+</label>
+<label *ngIf="canManageMedicalData && isOtherPathology">Préciser la pathologie<input type="text" formControlName="P_c_other" maxlength="160" placeholder="Pathologie ou motif" /></label>
           <label class="full" *ngIf="canManageMedicalData">Notes<textarea formControlName="P_notes" rows="3"></textarea></label>
         </fieldset>
 
@@ -151,7 +159,7 @@
           <ng-container *ngIf="treatmentType !== 'none'">
             <label *ngIf="treatmentType === 'pack'">Nom du pack<input type="text" formControlName="treatment_name" maxlength="120" /></label>
             <label>Nombre de séances<input type="number" formControlName="treatment_sessions" min="1" max="1000" step="1" /></label>
-            <label>Séances effectuées<input type="number" formControlName="treatment_done" min="0" [max]="patientForm.get('treatment_sessions')?.value ?? 1000" [readonly]="!isEditMode || !historicalCountersUpdateEnabled" /></label>
+            <label>Séances effectuées<input type="number" formControlName="treatment_done" min="0" [max]="patientForm.get('treatment_sessions')?.value ?? 1000" [readonly]="!historicalCountersUpdateEnabled" /></label>
             <label>Séances restantes<input type="number" [value]="treatmentRemaining" readonly /></label>
             <label>{{treatmentType === 'single' ? 'Prix unitaire (DT)' : 'Prix global du pack (DT)'}}<input type="number" formControlName="treatment_price" min="0" step="0.001" [readonly]="isEditMode && !!patientForm.get('pack_id')?.value && !hasPackPaymentAccess" /></label><label *ngIf="treatmentType === 'single'">Prix total calculé (DT)<input type="text" [value]="treatmentPriceTotalLabel()" readonly /></label>
             <label>Montant payé (DT)<input type="number" formControlName="treatment_amount_paid" min="0" step="0.001" [readonly]="(isEditMode && !!patientForm.get('pack_id')?.value && !canCorrectPatientPackPayments) || !hasPackPaymentAccess" /></label>
@@ -178,7 +186,15 @@
               <label>Cabinet, clinique ou établissement<input type="text" [(ngModel)]="entry.doctor_establishment" [ngModelOptions]="{standalone:true}" maxlength="200" /></label>
               <label>Date de prescription<input type="date" [(ngModel)]="entry.prescription_date" [ngModelOptions]="{standalone:true}" /></label>
               <label class="full">Notes médicales<textarea [(ngModel)]="entry.notes" [ngModelOptions]="{standalone:true}" rows="3"></textarea></label>
-              <label class="full prescription-upload">Importer ou photographier (PDF, JPEG, PNG)<input type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" capture="environment" multiple (change)="selectPrescriptionFiles(entry,$any($event.target).files)" /></label>
+              <div class="full prescription-upload">
+  <span>Importer une ordonnance (PDF, JPEG, PNG)</span>
+  <input type="file"
+         accept=".pdf,.jpg,.jpeg,.png"
+         multiple
+         aria-label="Importer une ordonnance"
+         style="display:block;position:relative;pointer-events:auto;width:100%;cursor:pointer"
+         (change)="selectPrescriptionFiles(entry,$any($event.target).files)" />
+</div>
               <p class="full pending-files" *ngIf="entry.pendingFiles?.length">{{entry.pendingFiles.length}} fichier(s) prêt(s) à être envoyé(s) après l’enregistrement du dossier.</p>
               <button class="remove-prescriber" type="button" *ngIf="!entry.prescription_id" (click)="removeNewPrescriptionEntry(doctorIndex)">Retirer cette section</button>
             </div>
@@ -200,13 +216,13 @@
         </div>
         <div class="bf-modal-actions patient-form-footer">
           <button class="bf-btn" type="button" (click)="closeFormModal()" [disabled]="savingPatient">Fermer</button>
-          <button class="bf-btn bf-btn-primary" type="submit" [disabled]="savingPatient || treatmentLoading || initialPackRetryLocked || !canMutateCurrentPatientForm || patientForm.invalid">{{treatmentLoading ? 'Chargement du traitement…' : savingPatient ? 'Enregistrement…' : 'Enregistrer'}}</button>
+          <button class="bf-btn bf-btn-primary" type="submit" [disabled]="savingPatient || treatmentLoading || initialPackRetryLocked || !canMutateCurrentPatientForm">{{treatmentLoading ? 'Chargement du traitement…' : savingPatient ? 'Enregistrement…' : 'Enregistrer'}}</button>
         </div>
       </form>
     </section>
   </div>
 
-  <div class="bf-modal-backdrop patient-modal-backdrop" *ngIf="showDetailsModal" (click)="$event.target === $event.currentTarget && closeDetailsModal()">
+  <div class="bf-modal-backdrop patient-modal-backdrop" *ngIf="showDetailsModal" (click)="$event.target === $event.currentTarget ? closeDetailsModal() : null">
     <section class="bf-modal patient-details-modal" role="dialog" aria-modal="true" aria-labelledby="patient-details-title">
       <header class="patient-details-header" *ngIf="selectedPatient">
         <div class="patient-detail-avatar" aria-hidden="true">{{(selectedPatient.P_prenom || selectedPatient.P_nom || 'P').slice(0,1)}}</div>
@@ -218,7 +234,7 @@
         <section class="detail-section"><h3>Suivi OHB</h3><p class="detail-note" *ngIf="selectedPatient.record_origin === 'legacy_counters'">Solde issu des compteurs historiques du dossier patient. Il ne représente pas un pack documenté.</p><div class="detail-kpis"><article><span>{{selectedPatient.record_origin === 'legacy_counters' ? 'Séances effectuées (historique)' : 'Séances validées du pack'}}</span><strong>{{selectedPatient.done_sessions ?? '—'}}</strong></article><article><span>Séances restantes</span><strong>{{selectedPatient.remaining_sessions ?? '—'}}</strong></article><article><span>{{selectedPatient.record_origin === 'legacy_counters' ? 'Séances attribuées (historique)' : 'Quota du pack'}}</span><strong>{{selectedPatient.sessions_added ?? '—'}}</strong></article></div><div class="detail-progress" *ngIf="packProgressPercent !== null"><div><span>Progression du pack documenté</span><strong>{{packProgressPercent}} %</strong></div><div class="progress-bar"><div class="progress-fill" [style.width.%]="packProgressPercent"></div></div></div><p class="detail-note" *ngIf="packProgressPercent === null && selectedPatient.record_origin !== 'legacy_counters'">La progression est indisponible : le quota ou le rapprochement des séances n’est pas suffisamment documenté.</p></section>
         <section class="detail-section"><h3>Pack et paiements</h3><div class="bf-details detail-grid"><p><span>Origine</span><strong>{{selectedPatient.record_origin === 'legacy_counters' ? 'Compteurs historiques patient' : 'Packs documentés'}}</strong></p><p><span>Pack actuel</span><strong>{{selectedPatient.record_origin === 'legacy_counters' ? 'Aucun pack documenté' : (selectedPatient.display_pack_name || selectedPatient.pack_name || 'Aucun pack documenté')}}</strong></p><p><span>Statut</span><strong>{{selectedPatient.status || 'Indisponible'}}</strong></p><p><span>Date de début</span><strong>{{selectedPatient.started_on || '—'}}</strong></p><p><span>Date de fin</span><strong>{{selectedPatient.valid_until || '—'}}</strong></p><p *ngIf="canReadPatientFinancial"><span>Prix documenté</span><strong>{{selectedPatient.record_origin === 'legacy_counters' ? '—' : (selectedPatient.pack_id ? formatDinar(selectedPatient.pack_price) : '—')}}</strong></p><p *ngIf="canReadPatientFinancial"><span>Montant payé confirmé</span><strong>{{selectedPatient.record_origin === 'legacy_counters' ? '—' : (selectedPatient.pack_id ? formatDinar(selectedPatient.amount_paid) : '—')}}</strong></p><p *ngIf="canReadPatientFinancial"><span>Solde calculable</span><strong>{{selectedPatient.record_origin === 'legacy_counters' ? '—' : (selectedPatient.pack_id ? packBalance(selectedPatient) : '—')}}</strong></p></div><p *ngIf="patientPacksLoading" role="status">Chargement des packs…</p><p *ngIf="patientPacksError" class="detail-error" role="alert">{{patientPacksError}}</p><div class="patient-pack-history" *ngFor="let pack of patientPackHistory"><h4>{{pack.display_pack_name || pack.pack_name || 'Pack OHB'}} <span>· {{pack.status || 'Statut indisponible'}}</span></h4><p>{{pack.sessions_added ?? '—'}} séances · début {{pack.started_on || '—'}} · fin {{pack.valid_until || '—'}}</p><p *ngIf="canReadPatientFinancial">Prix : {{formatDinar(pack.pack_price)}} · payé confirmé : {{formatDinar(pack.amount_paid)}} · solde : {{packBalance(pack)}}</p><ul *ngIf="canReadPatientFinancial && pack.payments?.length"><li *ngFor="let payment of pack.payments">Versement {{formatDinar(payment.amount)}} · {{payment.status}} · {{payment.paid_at || payment.created_at || '—'}}</li></ul></div></section>
                 <section class="detail-section" *ngIf="canAccessPatientMedicalRecords"><h3>M&eacute;decins prescripteurs</h3><div class="patient-pack-history" *ngFor="let doctor of patientDoctors"><h4>{{doctor.doctor_name || 'M&eacute;decin'}}</h4><p>{{doctor.doctor_specialty || '—'}} · {{doctor.doctor_phone || '—'}}</p><p>{{doctor.doctor_establishment || '—'}} · prescription {{doctor.prescription_date || '—'}}</p><p *ngIf="doctor.notes">{{doctor.notes}}</p></div><p *ngIf="!patientDoctors.length" class="detail-note">Aucun m&eacute;decin prescripteur renseign&eacute;.</p></section>
-                <section class="detail-section" *ngIf="canAccessPatientMedicalRecords"><h3>Ordonnances m&eacute;dicales</h3><p class="medical-capability-note" *ngIf="!patientMedicalDocumentsEnabled">La consultation reste accessible selon vos droits; les changements sont temporairement désactivés.</p><p *ngIf="patientPrescriptionsError" class="detail-error" role="alert">{{patientPrescriptionsError}}</p><p *ngIf="prescriptionUploading" role="status">Import des documents&hellip;</p><article class="patient-pack-history" *ngFor="let prescription of patientPrescriptions"><h4>Ordonnance · {{prescription.prescription_date || 'date non renseign&eacute;e'}}</h4><p *ngIf="prescription.notes">{{prescription.notes}}</p><ul class="prescription-list"><li *ngFor="let file of (prescription.files || [])"><span><strong>{{file.original_name || file.file_name || file.name || 'Document'}}</strong><small>{{file.mime_type || file.file_type || 'Fichier m&eacute;dical'}}</small></span><div><button type="button" (click)="viewPrescription(file)">Voir</button><button type="button" (click)="downloadPrescription(file)">T&eacute;l&eacute;charger</button><button type="button" class="danger" *ngIf="patientMedicalDocumentsEnabled" (click)="removePrescription(prescription,file)">Supprimer</button></div></li></ul><label class="replace-file" *ngIf="patientMedicalDocumentsEnabled">Importer ou remplacer un fichier (PDF, JPEG, PNG)<input type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" capture="environment" multiple (change)="uploadPrescriptions($any($event.target).files,prescription.prescription_id)" /></label><button type="button" class="danger" *ngIf="patientMedicalDocumentsEnabled" (click)="removePrescription(prescription)">Archiver l&rsquo;ordonnance</button></article><p *ngIf="!patientPrescriptions.length" class="detail-note">Aucune ordonnance enregistr&eacute;e.</p></section>
+                <section class="detail-section" *ngIf="canAccessPatientMedicalRecords"><h3>Ordonnances m&eacute;dicales</h3><p class="medical-capability-note" *ngIf="!patientMedicalDocumentsEnabled">La consultation reste accessible selon vos droits; les changements sont temporairement désactivés.</p><p *ngIf="patientPrescriptionsError" class="detail-error" role="alert">{{patientPrescriptionsError}}</p><p *ngIf="prescriptionUploading" role="status">Import des documents&hellip;</p><article class="patient-pack-history" *ngFor="let prescription of patientPrescriptions"><h4>Ordonnance · {{prescription.prescription_date || 'date non renseign&eacute;e'}}</h4><p *ngIf="prescription.notes">{{prescription.notes}}</p><ul class="prescription-list"><li *ngFor="let file of (prescription.files || [])"><span><strong>{{file.original_name || file.file_name || file.name || 'Document'}}</strong><small>{{file.mime_type || file.file_type || 'Fichier m&eacute;dical'}}</small></span><div><button type="button" (click)="viewPrescription(file)">Voir</button><button type="button" (click)="downloadPrescription(file)">T&eacute;l&eacute;charger</button><button type="button" class="danger" *ngIf="patientMedicalDocumentsEnabled" (click)="removePrescription(prescription,file)">Supprimer</button></div></li></ul><label class="replace-file" *ngIf="patientMedicalDocumentsEnabled">Importer ou remplacer un fichier (PDF, JPEG, PNG)<input type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" multiple (change)="uploadPrescriptions($any($event.target).files,prescription.prescription_id)" /></label><button type="button" class="danger" *ngIf="patientMedicalDocumentsEnabled" (click)="removePrescription(prescription)">Archiver l&rsquo;ordonnance</button></article><p *ngIf="!patientPrescriptions.length" class="detail-note">Aucune ordonnance enregistr&eacute;e.</p></section>
         <section class="detail-section" *ngIf="selectedPatient.pack_id"><h3>Traitement en cours</h3><div class="detail-grid"><p><span>Type</span><strong>{{selectedPatient.treatment_type === "single" ? "Séances unitaires" : "Pack de séances"}}</strong></p><p><span>Nombre de séances</span><strong>{{selectedPatient.sessions_total ?? selectedPatient.sessions_added ?? "—"}}</strong></p><p><span>Séances effectuées</span><strong>{{selectedPatient.sessions_completed ?? selectedPatient.done_sessions ?? "—"}}</strong></p><p><span>Séances restantes</span><strong>{{selectedPatient.remaining_sessions ?? "—"}}</strong></p><p><span>Prix unitaire / global</span><strong>{{selectedPatient.treatment_type === "single" && selectedPatient.sessions_total ? formatDinar(selectedPatient.pack_price / selectedPatient.sessions_total) + " / " + formatDinar(selectedPatient.pack_price) : formatDinar(selectedPatient.pack_price)}}</strong></p><p *ngIf="canReadPatientFinancial"><span>Montant payé / solde</span><strong>{{formatDinar(selectedPatient.amount_paid)}} / {{packBalance(selectedPatient)}}</strong></p><p><span>Début</span><strong>{{selectedPatient.started_on || "—"}}</strong></p><p><span>Première séance prévue</span><strong>{{selectedPatient.first_session_planned_at || "—"}}</strong></p><p><span>Fin</span><strong>{{selectedPatient.valid_until || "—"}}</strong></p><p><span>Carte RFID</span><strong>{{selectedPatient.card_uid || "—"}}</strong></p></div></section>        <section class="detail-section"><h3>RFID</h3><p class="detail-rfid">Carte active : <strong>{{selectedPatient.card_uid || 'Non renseignée'}}</strong></p></section>
         <section class="detail-section"><h3>Historique documenté</h3><p *ngIf="patientHistoryLoading" role="status">Chargement de l’historique…</p><p *ngIf="patientHistoryError" class="detail-error" role="alert">{{patientHistoryError}}</p><div *ngIf="patientSessions.length" class="history-list"><h4>Séances validées</h4><ul><li *ngFor="let session of patientSessions">{{session.session_at | date:'short'}} · {{session.validation_source}}<ng-container *ngIf="session.event_title"> · {{session.event_title}}</ng-container></li></ul></div><div *ngIf="patientAppointments.length" class="history-list"><h4>Rendez-vous</h4><ul><li *ngFor="let appointment of patientAppointments">{{appointment.start | date:'short'}} · {{appointment.text}} · {{appointment.status || 'Planifié'}}</li></ul></div><p *ngIf="!patientHistoryLoading && !patientHistoryError && !patientSessions.length && !patientAppointments.length" class="detail-note">Aucun événement d’historique n’est disponible pour ce dossier.</p></section>
       </div>

@@ -861,13 +861,13 @@ photo = '';
   savePatient(): void {
     this.saveError = '';
     if (!this.canMutateCurrentPatientForm) {
-      this.saveError = 'Cette action n’est pas autorisée pour votre session.';
+      this.saveError = 'Cette action n’est pas autorisée pour votre session.'; this.popup.notify(this.saveError, "error");
       return;
     }
     if (this.savingPatient || this.treatmentLoading) return;
     if (this.patientForm.invalid) {
       this.patientForm.markAllAsTouched();
-      this.saveError = 'Vérifiez les champs obligatoires et les valeurs indiquées.';
+      this.saveError = 'Vérifiez les champs obligatoires et les valeurs indiquées.'; this.popup.notify(this.saveError, "error");
       return;
     }
 
@@ -883,7 +883,7 @@ photo = '';
 
     const formValue: any = this.patientForm.getRawValue();
     if (this.isEditMode && this.treatmentMode !== this.originalTreatmentType) {
-      this.saveError = 'Le serveur ne permet pas encore de changer le type du traitement existant. Revenez au type initial pour conserver le pack, ses paiements et ses validations.';
+      this.saveError = 'Le serveur ne permet pas encore de changer le type du traitement existant. Revenez au type initial pour conserver le pack, ses paiements et ses validations.'; this.popup.notify(this.saveError, "error");
       return;
     }
     const payload: any = { ...formValue };
@@ -912,7 +912,7 @@ photo = '';
         next: (result: any) => {
           if (Number(result?.success) !== 1) {
             this.savingPatient = false;
-            this.saveError = result?.message || 'Le serveur n’a pas confirmé la modification.';
+            this.saveError = result?.message || 'Le serveur n’a pas confirmé la modification.'; this.popup.notify(this.saveError, "error");
             return;
           }
           this.selectedPatient={...this.selectedPatient,...payload};
@@ -931,18 +931,11 @@ photo = '';
       const packPrice = Number(formValue.treatment_price), paid = Number(formValue.treatment_amount_paid), sessions = Number(formValue.treatment_sessions), done = Number(formValue.treatment_done);
       const totalPrice = this.treatmentMode === 'single' ? packPrice * sessions : packPrice;
       const unitPrice = this.treatmentMode === 'single' ? packPrice : null;
-      if (!this.patientsCreateWithPackEnabled || !this.packMutationsEnabled || !Number.isInteger(sessions) || sessions < 1 || !Number.isInteger(done) || done < 0 || done > sessions || !Number.isFinite(totalPrice) || totalPrice < 0 || !Number.isFinite(paid) || paid < 0 || paid > totalPrice || !formValue.treatment_started_on || (this.treatmentMode === 'pack' && (!formValue.treatment_name || !formValue.treatment_valid_until)) || (formValue.treatment_valid_until && formValue.treatment_valid_until < formValue.treatment_started_on)) { this.saveError = 'Vérifiez le nombre de séances, les dates et les montants du traitement.'; return; }
-      if (paid > 0 && !this.hasPackPaymentAccess) { this.saveError = 'Votre compte ne peut pas enregistrer un paiement initial.'; return; }
+      if (!this.patientsCreateWithPackEnabled || !this.packMutationsEnabled || !Number.isInteger(sessions) || sessions < 1 || !Number.isInteger(done) || done < 0 || done > sessions || !Number.isFinite(totalPrice) || totalPrice < 0 || !Number.isFinite(paid) || paid < 0 || paid > totalPrice || !formValue.treatment_started_on || (this.treatmentMode === 'pack' && (!formValue.treatment_name || !formValue.treatment_valid_until)) || (formValue.treatment_valid_until && formValue.treatment_valid_until < formValue.treatment_started_on)) { this.saveError = 'Vérifiez le nombre de séances, les dates et les montants du traitement.'; this.popup.notify(this.saveError, "error"); return; }
+      if (paid > 0 && !this.hasPackPaymentAccess) { this.saveError = 'Votre compte ne peut pas enregistrer un paiement initial.'; this.popup.notify(this.saveError, "error"); return; }
       payload.initial_pack = { request_id: this.initialPackRequestId || this.createIdempotencyKey(), treatment_type:this.treatmentMode, pack_name: this.treatmentMode==='single' ? 'Séances à l’unité' : String(formValue.treatment_name).trim(), sessions, sessions_completed:done, pack_price: totalPrice, unit_price:unitPrice, amount: paid, started_on: formValue.treatment_started_on, first_session_planned_at:formValue.treatment_first_session || null, valid_until: formValue.treatment_valid_until || null, card_uid: String(formValue.treatment_card_uid || '').trim() || null };
-      if (!payload.initial_pack.request_id) { this.saveError = 'Impossible de générer la clé sécurisée de demande. Réessayez.'; return; }
+      if (!payload.initial_pack.request_id) { this.saveError = 'Impossible de générer la clé sécurisée de demande. Réessayez.'; this.popup.notify(this.saveError, "error"); return; }
       this.initialPackRequestId = payload.initial_pack.request_id;
-    }
-
-    const duplicate = this.patients.some((p: any) => String(p.P_tel || '').replace(/[\s()-]/g, '') === phone || String(p.P_email || '').toLocaleLowerCase() === String(payload.P_email || '').toLocaleLowerCase());
-
-    if (duplicate) {
-      this.saveError = 'Un patient avec ce téléphone ou cette adresse e-mail existe déjà.';
-      return;
     }
 
     this.savingPatient = true;
@@ -950,7 +943,7 @@ photo = '';
       next: (result: any) => {
         if (Number(result?.success) !== 1 || !Number.isInteger(Number(result?.patient_id)) || Number(result.patient_id) < 1) {
           this.savingPatient = false;
-          this.saveError = result?.message || 'Le serveur n’a pas confirmé l’enregistrement du patient.';
+          this.saveError = result?.message || 'Le serveur n’a pas confirmé l’enregistrement du patient.'; this.popup.notify(this.saveError, "error");
           return;
         }
         const finish=()=>{this.savingPatient=false;this.popup.notify(result?.initial_pack ? 'Patient et traitement enregistrés.' : 'Patient ajouté avec succès.', 'success');this.closeFormModal();this.currentPage=1;this.loadPatients();};

@@ -558,7 +558,7 @@ photo = '';
 
   canEditFinanceOperation(row: any): boolean {
     if (!this.apiAuthenticated || this.financeLedgerSaving) return false;
-    if (row?.source === 'ledger') return row.ledgerStatus === 'pending' && this.financeLedgerWriteEnabled;
+    if (row?.source === 'ledger') return ['pending','confirmed'].includes(String(row.ledgerStatus)) && this.financeLedgerWriteEnabled;
     return row?.source === 'legacy' && row.legacyStatus !== 'reversed' && this.financeLegacyWriteEnabled;
   }
 
@@ -572,8 +572,7 @@ photo = '';
     if (row?.source === 'legacy' && !this.financeLegacyWriteEnabled) return 'Modification historique désactivée par mutation_capabilities.php.';
     if (row?.source === 'ledger' && !this.financeLedgerWriteEnabled) return 'Action désactivée par mutation_capabilities.php.';
     if (row?.legacyStatus === 'reversed' || row?.ledgerStatus === 'reversed') return 'Cette opération est déjà annulée.';
-    if (row?.source === 'ledger' && action === 'edit' && row.ledgerStatus !== 'pending') return 'Seules les nouvelles écritures en attente peuvent être modifiées.';
-    return action === 'edit' ? 'Modifier avec journalisation financière' : 'Annuler sans supprimer la trace financière';
+    return action === 'edit' ? 'Modifier avec journalisation financière' : 'Supprimer avec conservation de la trace financière';
   }
 
   openDetailsModal(recette: any): void {
@@ -599,32 +598,55 @@ photo = '';
 
   async saveRecette(): Promise<void> {
     if (!this.apiAuthenticated || this.financeLedgerSaving) return;
+    
+    // BOREAL_FINANCE_FORM_SNAPSHOT
+    const value = this.recetteForm.getRawValue();
+    const selectedSnapshot = this.selectedRecette
+        ? { ...this.selectedRecette }
+        : null;
+
+    const normalizedAmount = String(value.recette ?? '')
+        .trim()
+        .replace(',', '.');
+
+    if (
+        !/^\d{1,12}(?:\.\d{1,3})?$/.test(normalizedAmount)
+        || Number(normalizedAmount) <= 0
+        || !value.date
+    ) {
+        this.popup.notify(
+            'Veuillez saisir un montant positif et une date valide.',
+            'error'
+        );
+        return;
+    }
+
     const editing = this.isEditMode;
-    const legacyEdit = editing && this.selectedRecette?.source === 'legacy';
-    const ledgerEdit = editing && this.selectedRecette?.source === 'ledger';
-    if (editing && !this.canEditFinanceOperation(this.selectedRecette)) return;
+    const legacyEdit = editing && selectedSnapshot?.source === 'legacy';
+    const ledgerEdit = editing && selectedSnapshot?.source === 'ledger';
+    if (editing && !this.canEditFinanceOperation(selectedSnapshot)) return;
     if (!editing && (!this.financeLedgerWriteEnabled || !this.financeLedgerAvailable)) return;
     if (this.recetteForm.invalid) { this.popup.notify('Veuillez remplir les champs obligatoires.', 'error', 'Champs obligatoires'); return; }
     this.financeLedgerSaving = true;
     if (!await this.popup.confirm(editing ? 'Enregistrer la modification financière ?' : 'Ajouter cette recette au registre audité ?', editing ? 'Confirmer la modification' : 'Confirmer la recette', editing ? 'Enregistrer' : 'Ajouter')) { this.financeLedgerSaving = false; return; }
-    const value=this.recetteForm.getRawValue(); const requestId=this.requestId();
-    const payload={amount:value.recette,date:value.date,centre:value.region,payment_method:value.moyen,category:'Recette centre',description:value.notes||'',reference:''};
+     const requestId=this.requestId();
+    const payload={amount:normalizedAmount,date:value.date,centre:value.region,payment_method:value.moyen,category:'Recette centre',description:value.notes||'',reference:''};
     const paymentStatus=String(value.payment_status || 'unknown');
     this.financeLedgerSaving=true;
-    const legacyValues: Record<string, unknown> = {amount:value.recette,date:value.date,centre:value.region,payment_method:value.moyen,description:value.notes||''};
-    const previousPaymentStatus=String(this.selectedRecette?.payment_status||this.normalizeLegacyPaymentStatus(this.selectedRecette?.statut||this.selectedRecette?.status));
+    const legacyValues: Record<string, unknown> = {amount:normalizedAmount,date:value.date,centre:value.region,payment_method:value.moyen,description:value.notes||''};
+    const previousPaymentStatus=String(selectedSnapshot?.payment_status||this.normalizeLegacyPaymentStatus(selectedSnapshot?.statut||selectedSnapshot?.status));
     if(legacyEdit&&paymentStatus!==previousPaymentStatus&&['confirmed','pending'].includes(paymentStatus))legacyValues['payment_status']=paymentStatus;
     const request=legacyEdit
-      ? this.service.updateFinanceLegacyEntry('receipt',Number(this.selectedRecette.id),legacyValues,requestId)
+      ? this.service.updateFinanceLegacyEntry('receipt',Number(selectedSnapshot?.id),legacyValues,requestId)
       : ledgerEdit
-        ? this.service.updateFinanceLedgerEntry(Number(this.selectedRecette.ledgerId),payload,requestId)
+        ? this.service.updateFinanceLedgerEntry(Number(selectedSnapshot?.ledgerId),payload,requestId)
         : this.service.createFinanceLedgerEntry({...payload,entry_type:'receipt',request_id:requestId});
     request.subscribe({
       next:(response:any)=>{if(response?.success!==1){this.financeLedgerSaving=false;this.popup.notify(response?.message||'La recette n’a pas été enregistrée.','error');return;}
-        const ledgerId=Number(response.id || (ledgerEdit ? this.selectedRecette?.ledgerId : 0));
-        const transition = !legacyEdit && ledgerId > 0 && paymentStatus === 'confirmed' && this.financeLedgerConfirmEnabled && (!ledgerEdit || this.selectedRecette?.ledgerStatus === 'pending')
+        const ledgerId=Number(response.id || (ledgerEdit ? selectedSnapshot?.ledgerId : 0));
+        const transition = !legacyEdit && ledgerId > 0 && paymentStatus === 'confirmed' && this.financeLedgerConfirmEnabled && (!ledgerEdit || selectedSnapshot?.ledgerStatus === 'pending')
           ? this.service.confirmFinanceLedgerEntry(ledgerId,this.requestId())
-          : !legacyEdit && ledgerId > 0 && paymentStatus === 'cancelled' && (!ledgerEdit || this.selectedRecette?.ledgerStatus === 'pending')
+          : !legacyEdit && ledgerId > 0 && paymentStatus === 'cancelled' && (!ledgerEdit || selectedSnapshot?.ledgerStatus === 'pending')
             ? this.service.reverseFinanceLedgerEntry(ledgerId,this.requestId()) : null;
         if (transition) { transition.subscribe({next:(result:any)=>{this.financeLedgerSaving=false;this.service.notifyFinanceChanged();if(result?.success!==1){this.popup.notify('Recette enregistrée en attente, mais le statut demandé n’a pas été modifié.','error');this.closeFormModal();return;}this.popup.notify('Recette enregistrée avec statut audité.','success');this.closeFormModal();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'Recette enregistrée en attente, mais le statut demandé n’a pas pu être modifié.','error');this.service.notifyFinanceChanged();this.closeFormModal();}});return;}
         this.popup.notify(editing?'Recette modifiée avec trace d’audit.':'Recette enregistrée en attente de confirmation.','success');this.closeFormModal();this.service.notifyFinanceChanged();},
@@ -700,7 +722,7 @@ photo = '';
 
   canDeleteFinanceOperation(row: any): boolean {
     if (!this.apiAuthenticated || this.financeLedgerSaving || this.financeStatus(row) === 'reversed') return false;
-    if (row?.source === 'ledger') return row.ledgerStatus === 'pending' && this.financeLedgerWriteEnabled;
+    if (row?.source === 'ledger') return ['pending','confirmed'].includes(String(row.ledgerStatus)) && this.financeLedgerWriteEnabled;
     return row?.source === 'legacy' && this.financeLegacyWriteEnabled;
   }
 

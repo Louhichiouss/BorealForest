@@ -261,36 +261,61 @@ donutGradient(): string {
 
   async saveDepense(): Promise<void> {
     if (!this.apiAuthenticated || this.financeLedgerSaving) return;
-    const editing=this.isEditMode;const legacyEdit=editing&&this.selectedDepense?.source==='legacy';const ledgerEdit=editing&&this.selectedDepense?.source==='ledger';
-    if(editing&&!this.canEditFinanceOperation(this.selectedDepense))return;
+    
+    // BOREAL_FINANCE_FORM_SNAPSHOT
+    const value = this.depenseForm.getRawValue();
+    const selectedSnapshot = this.selectedDepense
+        ? { ...this.selectedDepense }
+        : null;
+
+    const normalizedAmount = String(value.depense ?? '')
+        .trim()
+        .replace(',', '.');
+
+    if (
+        !/^\d{1,12}(?:\.\d{1,3})?$/.test(normalizedAmount)
+        || Number(normalizedAmount) <= 0
+        || !value.date
+    ) {
+        this.popup.notify(
+            'Veuillez saisir un montant positif et une date valide.',
+            'error'
+        );
+        return;
+    }
+
+    const fileSnapshot = this.selectedDepenseFile;
+
+    const editing=this.isEditMode;const legacyEdit=editing&&selectedSnapshot?.source==='legacy';const ledgerEdit=editing&&selectedSnapshot?.source==='ledger';
+    if(editing&&!this.canEditFinanceOperation(selectedSnapshot))return;
     if(!editing&&(!this.financeLedgerWriteEnabled||!this.financeLedgerAvailable))return;
     if(this.depenseForm.invalid){this.popup.notify('Veuillez remplir les champs obligatoires.','error','Champs obligatoires');return;}
-    if(this.selectedDepenseFile&&!this.financeAttachmentsEnabled){this.popup.notify('Le registre sécurisé des justificatifs n’est pas autorisé.','error');return;}
-    if(legacyEdit&&this.selectedDepenseFile){this.popup.notify('Un justificatif ne peut être ajouté à cette ligne historique sans endpoint dédié.','error');return;}
+    if(fileSnapshot&&!this.financeAttachmentsEnabled){this.popup.notify('Le registre sécurisé des justificatifs n’est pas autorisé.','error');return;}
+    if(legacyEdit&&fileSnapshot){this.popup.notify('Un justificatif ne peut être ajouté à cette ligne historique sans endpoint dédié.','error');return;}
     this.financeLedgerSaving=true;
     if(!await this.popup.confirm(editing?'Enregistrer la modification financière ?':'Ajouter cette dépense au registre audité ?',editing?'Confirmer la modification':'Confirmer la dépense',editing?'Enregistrer':'Ajouter')){this.financeLedgerSaving=false;return;}
-    const value=this.depenseForm.getRawValue();const requestId=this.requestId();const payload={amount:value.depense,date:value.date,centre:value.region,category:value.type,payment_method:value.payment_method,reference:value.numero_facture||value.fournisseur||'',description:value.description||''};const paymentStatus=String(value.payment_status||'unknown');
-    if(this.selectedDepenseFile&&paymentStatus!=='pending'){this.financeLedgerSaving=false;this.popup.notify('Enregistrez d’abord la dépense avec son justificatif en attente, puis confirmez ou annulez le statut séparément.','info');return;}
+    const requestId=this.requestId();const payload={amount:normalizedAmount,date:value.date,centre:value.region,category:value.type,payment_method:value.payment_method,reference:value.numero_facture||value.fournisseur||'',description:value.description||''};const paymentStatus=String(value.payment_status||'unknown');
+    if(fileSnapshot&&paymentStatus!=='pending'){this.financeLedgerSaving=false;this.popup.notify('Enregistrez d’abord la dépense avec son justificatif en attente, puis confirmez ou annulez le statut séparément.','info');return;}
     this.financeLedgerSaving=true;
-    const legacyValues: Record<string, unknown> = {amount:value.depense,date:value.date,centre:value.region,description:value.description||'',supplier:value.fournisseur||'',invoice_number:value.numero_facture||'',expense_type:value.type||'',payment_method:value.payment_method};
-    const previousPaymentStatus=String(this.selectedDepense?.payment_status||this.normalizeLegacyPaymentStatus(this.selectedDepense?.statut||this.selectedDepense?.status));
+    const legacyValues: Record<string, unknown> = {amount:normalizedAmount,date:value.date,centre:value.region,description:value.description||'',supplier:value.fournisseur||'',invoice_number:value.numero_facture||'',expense_type:value.type||'',payment_method:value.payment_method};
+    const previousPaymentStatus=String(selectedSnapshot?.payment_status||this.normalizeLegacyPaymentStatus(selectedSnapshot?.statut||selectedSnapshot?.status));
     if(legacyEdit&&paymentStatus!==previousPaymentStatus&&['confirmed','pending'].includes(paymentStatus))legacyValues['payment_status']=paymentStatus;
     const request=legacyEdit
-      ? this.service.updateFinanceLegacyEntry('expense',Number(this.selectedDepense.id),legacyValues,requestId)
+      ? this.service.updateFinanceLegacyEntry('expense',Number(selectedSnapshot?.id),legacyValues,requestId)
       : ledgerEdit
-        ? this.service.updateFinanceLedgerEntry(Number(this.selectedDepense.ledgerId),payload,requestId)
+        ? this.service.updateFinanceLedgerEntry(Number(selectedSnapshot?.ledgerId),payload,requestId)
         : this.service.createFinanceLedgerEntry({...payload,entry_type:'expense',request_id:requestId});
     request.subscribe({
       next:(response:any)=>{
         if(response?.success!==1){this.financeLedgerSaving=false;this.popup.notify(response?.message||'La dépense n’a pas été enregistrée.','error');return;}
-        const ledgerId=Number(response.id||(ledgerEdit?this.selectedDepense?.ledgerId:0));
-        const transition=!legacyEdit&&ledgerId>0&&paymentStatus==='confirmed'&&this.financeLedgerConfirmEnabled&&(!ledgerEdit||this.selectedDepense?.ledgerStatus==='pending')
+        const ledgerId=Number(response.id||(ledgerEdit?selectedSnapshot?.ledgerId:0));
+        const transition=!legacyEdit&&ledgerId>0&&paymentStatus==='confirmed'&&this.financeLedgerConfirmEnabled&&(!ledgerEdit||selectedSnapshot?.ledgerStatus==='pending')
           ?this.service.confirmFinanceLedgerEntry(ledgerId,this.requestId())
-          :!legacyEdit&&ledgerId>0&&paymentStatus==='cancelled'&&(!ledgerEdit||this.selectedDepense?.ledgerStatus==='pending')
+          :!legacyEdit&&ledgerId>0&&paymentStatus==='cancelled'&&(!ledgerEdit||selectedSnapshot?.ledgerStatus==='pending')
             ?this.service.reverseFinanceLedgerEntry(ledgerId,this.requestId()):null;
         if(transition){transition.subscribe({next:(result:any)=>{this.financeLedgerSaving=false;this.service.notifyFinanceChanged();if(result?.success!==1){this.popup.notify('Dépense enregistrée en attente, mais le statut demandé n’a pas été modifié.','error');this.closeFormModal();return;}this.popup.notify('Dépense enregistrée avec statut audité.','success');this.closeFormModal();},error:(error:any)=>{this.financeLedgerSaving=false;this.service.notifyFinanceChanged();this.popup.notify(error?.error?.message||'Dépense enregistrée en attente, mais le statut demandé n’a pas pu être modifié.','error');this.closeFormModal();}});return;}
         this.service.notifyFinanceChanged();
-        if(this.selectedDepenseFile&&ledgerId>0){this.service.uploadDepenseFile(ledgerId,this.selectedDepenseFile).subscribe({next:(upload:any)=>{this.financeLedgerSaving=false;if(upload?.success!==1){this.popup.notify('Dépense enregistrée, mais le justificatif a échoué.','error');return;}this.popup.notify('Dépense et justificatif enregistrés.','success');this.closeFormModal();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'Dépense enregistrée, mais le justificatif a échoué.','error');}});return;}
+        if(fileSnapshot&&ledgerId>0){this.service.uploadDepenseFile(ledgerId,fileSnapshot).subscribe({next:(upload:any)=>{this.financeLedgerSaving=false;if(upload?.success!==1){this.popup.notify('Dépense enregistrée, mais le justificatif a échoué.','error');return;}this.popup.notify('Dépense et justificatif enregistrés.','success');this.closeFormModal();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'Dépense enregistrée, mais le justificatif a échoué.','error');}});return;}
         this.financeLedgerSaving=false;this.popup.notify(editing?'Dépense modifiée avec trace d’audit.':'Dépense enregistrée en attente de confirmation.','success');this.closeFormModal();
       },
       error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'Échec de l’enregistrement de la dépense.','error');}
@@ -331,7 +356,7 @@ donutGradient(): string {
 
   canEditFinanceOperation(row:any):boolean {
     if(!this.apiAuthenticated||this.financeLedgerSaving)return false;
-    if(row?.source==='ledger')return row.ledgerStatus==='pending'&&this.financeLedgerWriteEnabled;
+    if(row?.source==='ledger')return ['pending','confirmed'].includes(String(row.ledgerStatus))&&this.financeLedgerWriteEnabled;
     return row?.source==='legacy'&&row.legacyStatus!=='reversed'&&this.financeLegacyWriteEnabled;
   }
 
@@ -345,8 +370,7 @@ donutGradient(): string {
     if(row?.source==='legacy'&&!this.financeLegacyWriteEnabled)return 'Modification historique désactivée par mutation_capabilities.php.';
     if(row?.source==='ledger'&&!this.financeLedgerWriteEnabled)return 'Action désactivée par mutation_capabilities.php.';
     if(row?.legacyStatus==='reversed'||row?.ledgerStatus==='reversed')return 'Cette opération est déjà annulée.';
-    if(row?.source==='ledger'&&action==='edit'&&row.ledgerStatus!=='pending')return 'Seules les nouvelles écritures en attente peuvent être modifiées.';
-    return action==='edit'?'Modifier avec journalisation financière':'Annuler sans supprimer la trace financière';
+    return action==='edit'?'Modifier avec journalisation financière':'Supprimer avec conservation de la trace financière';
   }
   closeFormModal(): void {
     this.showFormModal = false;
@@ -549,7 +573,7 @@ donutGradient(): string {
 
   canDeleteFinanceOperation(row: any): boolean {
     if (!this.apiAuthenticated || this.financeLedgerSaving || this.financeStatus(row) === 'reversed') return false;
-    if (row?.source === 'ledger') return row.ledgerStatus === 'pending' && this.financeLedgerWriteEnabled;
+    if (row?.source === 'ledger') return ['pending','confirmed'].includes(String(row.ledgerStatus)) && this.financeLedgerWriteEnabled;
     return row?.source === 'legacy' && this.financeLegacyWriteEnabled;
   }
 
