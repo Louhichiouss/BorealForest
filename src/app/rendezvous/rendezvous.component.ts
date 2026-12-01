@@ -632,7 +632,7 @@ extractPhone(text: string): string {
           return;
         }
         this.closeModal();
-        this.popup.notify(result?.duplicate ? 'Cette séance était déjà comptabilisée; aucun second crédit n’a été ajouté.' : 'Séance validée et rendez-vous terminé.', 'success', 'Rendez-vous mis à jour');
+        this.popup.notify(result?.duplicate ? 'Cette séance était déjà comptabilisée; aucun second crédit n’a été ajouté.' : (result?.without_pack ? 'Rendez-vous terminé sans consommation de séance.' : 'Séance validée et rendez-vous terminé.'), 'success', 'Rendez-vous mis à jour');
         this.loadEvents();
       },
       error: (error: any) => {
@@ -678,8 +678,8 @@ extractPhone(text: string): string {
       return;
     }
 
-    if (!this.isEditMode && !['Pending', 'Confirmed'].includes(String(this.formData.status))) {
-      this.popup.notify('Un nouveau rendez-vous doit être créé en attente ou confirmé. Terminer et annuler utilisent leurs actions sécurisées.', 'error', 'Statut indisponible');
+    if (!this.isEditMode && !['Pending', 'Confirmed', 'Completed', 'Cancelled'].includes(String(this.formData.status))) {
+      this.popup.notify('Veuillez sélectionner un statut valide.', 'error', 'Statut indisponible');
       return;
     }
 
@@ -718,7 +718,7 @@ extractPhone(text: string): string {
     }
 
     const eventId = Number(this.formData.id) || 0;
-    if (this.formData.status === 'Completed') {
+    if (this.isEditMode && this.formData.status === 'Completed') {
       if (!this.isEditMode || !this.sessionValidationEnabled || eventId <= this.sessionCutoverEventId) {
         this.popup.notify('Cette séance ne peut être terminée que par la validation sécurisée autorisée par le serveur.', 'error', 'Validation indisponible');
         return;
@@ -733,7 +733,7 @@ extractPhone(text: string): string {
       return;
     }
 
-    if (this.formData.status === 'Cancelled') {
+    if (this.isEditMode && this.formData.status === 'Cancelled') {
       if (!this.isEditMode || !this.appointmentCancelEnabled) {
         this.popup.notify('L’annulation nécessite la permission dédiée du serveur.', 'error', 'Annulation indisponible');
         return;
@@ -748,6 +748,16 @@ extractPhone(text: string): string {
         next: () => { this.appointmentSaving = false; this.closeModal(); this.popup.notify('Le rendez-vous a été annulé.', 'success', 'Rendez-vous annulé'); this.loadEvents(); },
         error: (error: any) => { this.appointmentSaving = false; this.popup.notify(error?.error?.message || 'Annulation impossible.', 'error'); }
       });
+      return;
+    }
+
+    if (!this.isEditMode && this.formData.status === 'Completed' && !this.sessionValidationEnabled) {
+      this.popup.notify('La validation de séance n’est pas autorisée.', 'error');
+      return;
+    }
+
+    if (!this.isEditMode && this.formData.status === 'Cancelled' && !this.appointmentCancelEnabled) {
+      this.popup.notify('L’annulation du rendez-vous n’est pas autorisée.', 'error');
       return;
     }
 
@@ -823,7 +833,7 @@ async completeAppointment(ev: any): Promise<void> {
   if (!await this.popup.confirm('Valider cette séance et la déduire une seule fois du pack ?', 'Terminer le rendez-vous', 'Confirmer')) return;
   this.service.completeEvent(id).subscribe({
     next: (result: any) => {
-      this.popup.notify(result?.duplicate ? 'Cette séance avait déjà été validée.' : 'Séance validée et rendez-vous terminé.', 'success');
+      this.popup.notify(result?.duplicate ? 'Cette séance avait déjà été validée.' : (result?.without_pack ? 'Rendez-vous terminé sans consommation de séance.' : 'Séance validée et rendez-vous terminé.'), 'success');
       this.loadEvents();
     },
     error: (error: any) => this.popup.notify(error?.error?.message || `Validation impossible (HTTP ${error?.status || 'inconnu'}).`, 'error')

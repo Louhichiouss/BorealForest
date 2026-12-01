@@ -303,3 +303,30 @@ a { text-decoration: none; }
 
 .bf-kpi-grid.small .bf-kpi-card { text-align: center !important; }
 .bf-kpi-grid.small .bf-kpi-card > span, .bf-kpi-grid.small .bf-kpi-card > strong, .bf-kpi-grid.small .bf-kpi-card > small { display: block; text-align: center !important; width: 100%; }
+
+/* Bouton Terminer rendez-vous */
+.bf-rdv-complete {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 8px 15px !important;
+    border: 1px solid #168fa0 !important;
+    border-radius: 8px !important;
+    background: #168fa0 !important;
+    color: #fff !important;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.bf-rdv-complete:hover:not(:disabled) {
+    background: #107582 !important;
+}
+
+.bf-rdv-complete:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
