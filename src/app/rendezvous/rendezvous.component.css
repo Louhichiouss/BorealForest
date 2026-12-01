@@ -330,3 +330,38 @@ a { text-decoration: none; }
     cursor: not-allowed;
 }
 
+
+/* RDV - Compteurs des séances */
+.rdv-session-counters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 7px;
+}
+
+.rdv-session-counters > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.rdv-session-total {
+    background: #e8f0ff;
+    color: #2563eb !important;
+}
+
+.rdv-session-done {
+    background: #dcfce7;
+    color: #15803d !important;
+}
+
+.rdv-session-remaining {
+    background: #fff3d6;
+    color: #b45309 !important;
+}
+

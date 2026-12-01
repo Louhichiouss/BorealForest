@@ -119,16 +119,18 @@ loadPatientsAndEvents(): void {
 // }
 
 getSessionProgress(ev: any): string {
-  if (ev?.status !== 'Completed') return '';
+    if (ev?.seances_prevues == null ||
+        ev?.seances_faites == null) return '';
 
-  const done = parseInt(String(ev?.seances_faites || 0), 10) || 0;
-  const total = parseInt(String(ev?.seances_prevues || 0), 10) || 0;
+    const total = Number(ev.seances_prevues);
+    const done = Number(ev.seances_faites);
 
-  if (!total) return '';
+    if (!Number.isFinite(total) ||
+        !Number.isFinite(done)) return '';
 
-  return `${done}/${total} séances`;
+    return `${done}/${total} séances`;
 }
-  ngOnInit(): void {
+ngOnInit(): void {
    const requestedPatientId=Number(this.route.snapshot.queryParamMap.get('patient_id'));
    this.requestedPatientId=Number.isInteger(requestedPatientId)&&requestedPatientId>0?requestedPatientId:null;
    this.authSubscription = this.authState.user$.subscribe(user => {
@@ -259,8 +261,8 @@ console.log('Sessions:', this.formData.seancesFaites, this.formData.seancesPrevu
   text,
   patient: this.extractPatient(text),
   phone: e.patient_phone || this.extractPhone(text),
-  seances_faites: e.seances_faites || 0,
-  seances_prevues: e.seances_prevues || 0,
+  seances_faites: e.seances_faites ?? null,
+  seances_prevues: e.seances_prevues ?? null,
   correction_version: e.correction_version === null || e.correction_version === undefined ? null : Number(e.correction_version),
   center: e.center || e.centre || this.extractCenter(text),
   date: this.extractDate(start),

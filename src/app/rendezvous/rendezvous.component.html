@@ -153,10 +153,29 @@
 
   <span>
     {{appt.center}} · {{appt.duration}}
-    <span *ngIf="getSessionProgress(appt)">
-      · 🎯 {{getSessionProgress(appt)}}
-    </span>
+    
   </span>
+<div class="rdv-session-counters"
+     *ngIf="getSessionProgress(appt); else unknownSessions">
+
+  <span class="rdv-session-total">
+    Total : <b>{{appt.seances_prevues}}</b>
+  </span>
+
+  <span class="rdv-session-done">
+    Effectuées : <b>{{appt.seances_faites}}</b>
+  </span>
+
+  <span class="rdv-session-remaining">
+    Restantes :
+    <b>{{appt.seances_prevues - appt.seances_faites}}</b>
+  </span>
+
+</div>
+
+<ng-template #unknownSessions>
+  <small>Compteurs non disponibles</small>
+</ng-template>
 </div>
               <span class="bf-badge" [ngClass]="getStatusClass(appt.status)">{{statusLabel(appt.status)}}</span>
               <button type="button" class="btn-icon finance-action-btn" (click)="openEditModal(appt)" [disabled]="!canEditAppointment(appt)" title="Modifier" aria-label="Modifier le rendez-vous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
