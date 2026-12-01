@@ -227,7 +227,7 @@
   </select>
 </label>
 
-      <label>Moyen de paiement <span class="required-mark">*</span>
+      <label><span>Moyen de paiement <span class="required-mark">*</span></span>
         <select formControlName="payment_method" required>
           <option value="">Choisir le moyen de paiement</option>
           <option *ngFor="let method of paymentMethods" [value]="method.value">{{method.label}}</option>

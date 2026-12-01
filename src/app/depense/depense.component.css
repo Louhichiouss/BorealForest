@@ -2340,3 +2340,14 @@ a {
     border: 0 !important;
 }
 
+
+/* Alignement moyen de paiement et statut */
+label:has(select[formControlName="payment_method"]),
+label:has(select[formControlName="payment_status"]) {
+    align-self: start;
+}
+
+label:has(select[formControlName="payment_method"]) .required {
+    display: inline !important;
+}
+
