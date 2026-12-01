@@ -54,3 +54,92 @@
 @media(max-width:1000px){.ref-page{padding:16px}}
 @media(max-width:760px){.ref-page{gap:12px;padding:14px}.ref-page .stats-grid{gap:9px}.ref-page .stat-card{min-height:97px;border-radius:13px}.ref-page .filters{padding:11px}}
 @media(max-width:480px){.ref-page{padding:12px}.ref-page .stats-grid{gap:7px}}
+
+/* BOREAL - Responsive doctors modals */
+
+.modal-backdrop {
+    position: fixed !important;
+    inset: 0 !important;
+    padding: 10px !important;
+    overflow: hidden !important;
+}
+
+.modal-backdrop > .ref-page-modal:not(.doctor-detail) {
+    display: flex !important;
+    flex-direction: column !important;
+    max-height: calc(100dvh - 20px) !important;
+    min-height: 0;
+    overflow: hidden !important;
+}
+
+.ref-page-modal > header {
+    flex: 0 0 auto;
+}
+
+.ref-page-modal > form {
+    display: flex !important;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.ref-page-modal form > .form-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto !important;
+    overflow-x: hidden;
+}
+
+.ref-page-modal form > footer {
+    flex: 0 0 auto;
+    position: relative !important;
+    bottom: auto !important;
+    margin: 0 !important;
+    background: white;
+}
+
+@media (max-width: 767px) {
+
+    .modal-backdrop > .ref-page-modal {
+        width: 100% !important;
+        max-width: 100% !important;
+        max-height: calc(100dvh - 20px) !important;
+        border-radius: 12px;
+    }
+
+    .ref-page-modal form > .form-grid {
+        grid-template-columns: minmax(0, 1fr) !important;
+        padding: 10px !important;
+        gap: 8px;
+    }
+
+    .form-grid label {
+        padding: 7px;
+    }
+
+    .ref-page-modal form > footer {
+        padding: 10px !important;
+        display: flex;
+        gap: 8px;
+    }
+
+    .ref-page-modal .bf-modal-actions button {
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 44px;
+    }
+
+    .doctor-modal-header h2 {
+        font-size: 16px !important;
+    }
+
+    .modal-backdrop > .doctor-detail {
+        overflow-y: auto !important;
+    }
+
+    .detail-contact {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
