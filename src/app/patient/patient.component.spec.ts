@@ -145,7 +145,7 @@ describe('PatientComponent', () => {
 
     choose('single');
     expect(component.patientForm.get('treatment_mode')?.value).toBe('single');
-    expect(fixture.nativeElement.textContent).toContain('Nombre de séances');
+    expect(fixture.nativeElement.textContent).toContain('Séances attribuées');
     expect(fixture.nativeElement.textContent).toContain('Séances effectuées');
     expect(fixture.nativeElement.textContent).toContain('Séances restantes');
     expect(fixture.nativeElement.textContent).toContain('Prix unitaire');
@@ -165,7 +165,7 @@ describe('PatientComponent', () => {
     choose('pack');
     expect(component.patientForm.get('treatment_mode')?.value).toBe('pack');
     expect(fixture.nativeElement.textContent).toContain('Nom du pack');
-    expect(fixture.nativeElement.textContent).toContain('Nombre de séances');
+    expect(fixture.nativeElement.textContent).toContain('Séances attribuées');
     expect(fixture.nativeElement.textContent).toContain('Séances effectuées');
     expect(fixture.nativeElement.textContent).toContain('Séances restantes');
     expect(fixture.nativeElement.textContent).toContain('Prix global du pack');
@@ -317,23 +317,201 @@ describe('PatientComponent', () => {
     expect(Number(component.patientForm.get('treatment_amount_paid')?.value)).toBe(900);
   });
 
-  it('refuses an unsupported treatment type change before sending patient updates', () => {
+  it('updates an existing documented pack from the patient form with reconciled counters and type', () => {
     component.apiAuthenticated = true;
+    component.apiRole = 'admin';
     component.patientUpdateEnabled = true;
+    component.patientTreatmentUpdateEnabled = true;
+    component.packMutationsEnabled = true;
+    component.packPaymentMutationsEnabled = true;
+    component.patientPackPaymentCorrectionsEnabled = true;
+    const service = (component as any).service;
+    const update = service.updatePatient = jasmine.createSpy('updatePatient').and.returnValue(of({ success: 1 }));
+    service.getpatient = jasmine.createSpy('getpatient').and.returnValue(of({ success: 1, data: [], total_pages: 1 }));
+    service.notifyPatientDataChanged = jasmine.createSpy('notifyPatientDataChanged');
+    spyOn(component as any, 'savePrescriberIfProvided').and.callFake((_patientId: number, done: () => void) => done());
+    spyOn(component, 'loadPatients');
     component.isEditMode = true;
-    component.selectedPatient = { P_id: 42, pack_id: 17, treatment_type: 'pack' };
+    component.showFormModal = true;
+    component.selectedPatient = { P_id: 42, P_nom: 'Test', P_prenom: 'Patient', P_tel: '20123456', P_region: 'Tunis', P_sexe: 'Autre', P_n: 10, P_nbs: 2, P_pt: 100, pack_id: 17, treatment_type: 'pack', sessions_total: 6, sessions_completed: 1, amount_paid: 100 };
     (component as any).originalTreatmentType = 'pack';
     component.treatmentType = 'single';
     (component.patientForm as any).patchValue({
       P_id: 42, P_nom: 'Test', P_prenom: 'Patient', P_tel: '20123456',
       P_email: 'test@example.test', P_region: 'Tunis', P_sexe: 'Autre',
+      P_n: 10, P_nbs: 2,
       pack_id: 17,
-      treatment_mode: 'single', treatment_type: 'single'
+      pack_base_sessions_total: 6, pack_base_sessions_completed: 1,
+      treatment_mode: 'single', treatment_type: 'single', treatment_sessions: 8, treatment_done: 2,
+      treatment_price: '20', treatment_amount_paid: '100', treatment_started_on: '', treatment_valid_until: ''
     });
 
     component.savePatient();
 
-    expect(component.saveError).toContain('ne permet pas encore de changer le type');
+    const request = update.calls.mostRecent().args[0] as any;
+    expect(request).toEqual(jasmine.objectContaining({
+      pack_id: 17, sessions_total: 8, expected_sessions_total: 6,
+      sessions_completed: 2, expected_sessions_completed: 1,
+      treatment_type: 'single', pack_name: 'S\u00e9ances \u00e0 l\u2019unit\u00e9', pack_price: 160
+    }));
+    expect(request.P_n).toBeUndefined();
+    expect(request.P_nbs).toBeUndefined();
+    expect(request.treatment_operation).toBeUndefined();
+    expect(component.saveError).toBe('');
+  });
+
+  it('saves profile and global counter edits with blank unchanged pack fields without triggering pack validation', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.patientUpdateEnabled = true;
+    component.patientTreatmentUpdateEnabled = true;
+    component.historicalCountersUpdateEnabled = true;
+    component.packMutationsEnabled = true;
+    component.isEditMode = true;
+    component.showFormModal = true;
+    component.treatmentType = 'pack';
+    component.selectedPatient = { P_id: 42, P_nom: 'Avant', P_prenom: 'Patient', P_tel: '20123456', P_email: '', P_region: 'Tunis', P_sexe: 'Autre', P_n: 24, P_nbs: 16, pack_id: 17, treatment_type: 'pack', pack_name: 'OHB', sessions_total: 5, sessions_completed: 1, pack_price: 460, amount_paid: 460, started_on: '', first_session_planned_at: null, valid_until: null };
+    (component as any).originalTreatmentType = 'pack';
+    const service = (component as any).service;
+    const update = service.updatePatient = jasmine.createSpy('updatePatient').and.returnValue(of({ success: 1 }));
+    service.getpatient = jasmine.createSpy('getpatient').and.returnValue(of({ success: 1, data: [], total_pages: 1 }));
+    service.notifyPatientDataChanged = jasmine.createSpy('notifyPatientDataChanged');
+    spyOn(component as any, 'savePrescriberIfProvided').and.callFake((_id: number, done: () => void) => done());
+    spyOn(component, 'loadPatients');
+    component.patientForm.patchValue({ P_id: 42, P_nom: 'Après', P_prenom: 'Patient', P_tel: '20123456', P_email: '', P_region: 'Tunis', P_sexe: 'Autre', P_n: 23, P_nbs: 15, pack_id: 17, treatment_mode: 'pack', treatment_type: 'pack', treatment_name: '', treatment_sessions: '', treatment_done: '', treatment_price: '', treatment_amount_paid: '', treatment_started_on: '', treatment_first_session: '', treatment_valid_until: '' } as any);
+
+    component.savePatient();
+
+    expect(component.saveError).not.toBe('Vérifiez le type de traitement, les séances, les montants et les dates.');
+    expect(update).toHaveBeenCalled();
+    const request = update.calls.mostRecent().args[0] as any;
+    expect(request.P_nom).toBe('Après');
+    expect(request.P_n).toBe(23);
+    expect(request.P_nbs).toBe(15);
+    expect(request.pack_id).toBeUndefined();
+    expect(request.sessions_total).toBeUndefined();
+    expect(request.sessions_completed).toBeUndefined();
+    expect(request.pack_price).toBeUndefined();
+    expect(request.amount_paid).toBeUndefined();
+  });
+
+  it('accepts comma and point money formats and blank optional dates when an existing treatment changes', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.patientUpdateEnabled = true;
+    component.patientTreatmentUpdateEnabled = true;
+    component.historicalCountersUpdateEnabled = true;
+    component.packMutationsEnabled = true;
+    component.packPaymentMutationsEnabled = true;
+    component.patientPackPaymentCorrectionsEnabled = true;
+    component.isEditMode = true;
+    component.showFormModal = true;
+    component.treatmentType = 'pack';
+    component.selectedPatient = { P_id: 42, P_nom: 'Patient', P_prenom: 'Test', P_tel: '20123456', P_region: 'Tunis', P_sexe: 'Autre', P_n: 24, P_nbs: 16, pack_id: 17, treatment_type: 'pack', pack_name: 'OHB', sessions_total: 5, sessions_completed: 1, pack_price: 460, amount_paid: 460, started_on: '', first_session_planned_at: null, valid_until: null };
+    (component as any).originalTreatmentType = 'pack';
+    const service = (component as any).service;
+    const update = service.updatePatient = jasmine.createSpy('updatePatient').and.returnValue(of({ success: 1 }));
+    service.getpatient = jasmine.createSpy('getpatient').and.returnValue(of({ success: 1, data: [], total_pages: 1 }));
+    service.notifyPatientDataChanged = jasmine.createSpy('notifyPatientDataChanged');
+    spyOn(component as any, 'savePrescriberIfProvided').and.callFake((_id: number, done: () => void) => done());
+    spyOn(component, 'loadPatients');
+    component.patientForm.patchValue({ P_id: 42, P_nom: 'Patient', P_prenom: 'Test', P_tel: '20123456', P_email: '', P_region: 'Tunis', P_sexe: 'Autre', P_n: 24, P_nbs: 16, pack_id: 17, pack_base_sessions_total: 5, pack_base_sessions_completed: 1, treatment_mode: 'pack', treatment_type: 'pack', treatment_name: 'OHB', treatment_sessions: 6, treatment_done: 1, treatment_price: '460,500', treatment_amount_paid: '460.5', treatment_started_on: '', treatment_first_session: '', treatment_valid_until: '' } as any);
+
+    component.savePatient();
+
+    expect(component.saveError).toBe('');
+    const request = update.calls.mostRecent().args[0] as any;
+    expect(request.sessions_total).toBe(6);
+    expect(request.pack_price).toBe(460.5);
+    expect(request.amount_paid).toBe(460.5);
+    expect(request.pack_started_on).toBeUndefined();
+    expect(request.valid_until).toBeUndefined();
+  });
+
+  it('submits simultaneous profile, dossier-counter and treatment changes in one patient request', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.patientUpdateEnabled = true;
+    component.patientTreatmentUpdateEnabled = true;
+    component.historicalCountersUpdateEnabled = true;
+    component.packMutationsEnabled = true;
+    component.isEditMode = true;
+    component.showFormModal = true;
+    component.treatmentType = 'pack';
+    component.selectedPatient = { P_id: 42, P_nom: 'Avant', P_prenom: 'Test', P_tel: '20123456', P_region: 'Tunis', P_sexe: 'Autre', P_n: 24, P_nbs: 16, pack_id: 17, treatment_type: 'pack', pack_name: 'OHB', sessions_total: 5, sessions_completed: 1, pack_price: 460, amount_paid: 460, started_on: '', first_session_planned_at: null, valid_until: null };
+    (component as any).originalTreatmentType = 'pack';
+    const service = (component as any).service;
+    const update = service.updatePatient = jasmine.createSpy('updatePatient').and.returnValue(of({ success: 1 }));
+    service.getpatient = jasmine.createSpy('getpatient').and.returnValue(of({ success: 1, data: [], total_pages: 1 }));
+    service.notifyPatientDataChanged = jasmine.createSpy('notifyPatientDataChanged');
+    spyOn(component as any, 'savePrescriberIfProvided').and.callFake((_id: number, done: () => void) => done());
+    spyOn(component, 'loadPatients');
+    component.patientForm.patchValue({ P_id: 42, P_nom: 'Après', P_prenom: 'Test', P_tel: '20123456', P_email: '', P_region: 'Tunis', P_sexe: 'Autre', P_n: 25, P_nbs: 16, pack_id: 17, pack_base_sessions_total: 5, pack_base_sessions_completed: 1, treatment_mode: 'pack', treatment_type: 'pack', treatment_name: 'OHB', treatment_sessions: 6, treatment_done: 1, treatment_price: '', treatment_amount_paid: '', treatment_started_on: '', treatment_first_session: '', treatment_valid_until: '' } as any);
+
+    component.savePatient();
+
+    expect(component.saveError).toBe('');
+    const request = update.calls.mostRecent().args[0] as any;
+    expect(request.P_nom).toBe('Après');
+    expect(request.P_n).toBe(25);
+    expect(request.P_nbs).toBe(16);
+    expect(request.pack_id).toBe(17);
+    expect(request.sessions_total).toBe(6);
+    expect(request.expected_sessions_total).toBe(5);
+    expect(request.sessions_completed).toBeUndefined();
+  });
+
+  it('removes the current treatment from the same form using an idempotent cancellation operation', async () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.patientUpdateEnabled = true;
+    component.patientTreatmentUpdateEnabled = true;
+    component.packMutationsEnabled = true;
+    component.isEditMode = true;
+    component.showFormModal = true;
+    component.selectedPatient = { P_id: 42, P_nom: 'Test', P_prenom: 'Patient', P_tel: '20123456', P_region: 'Tunis', P_sexe: 'Autre', P_n: 10, P_nbs: 2, pack_id: 17, treatment_type: 'pack' };
+    const service = (component as any).service;
+    const update = service.updatePatient = jasmine.createSpy('updatePatient').and.returnValue(of({ success: 1 }));
+    spyOn((component as any).popup, 'confirm').and.returnValue(Promise.resolve(true));
+    service.notifyPatientDataChanged = jasmine.createSpy('notifyPatientDataChanged');
+    spyOn(component as any, 'savePrescriberIfProvided').and.callFake((_patientId: number, done: () => void) => done());
+    spyOn(component, 'loadPatients');
+    component.patientForm.patchValue({ P_id: 42, P_nom: 'Test', P_prenom: 'Patient', P_tel: '20123456', P_region: 'Tunis', P_sexe: 'Autre', P_n: 10, P_nbs: 2, pack_id: 17 } as any);
+    component.selectTreatmentType('none');
+
+    await component.savePatient();
+
+    const request = update.calls.mostRecent().args[0] as any;
+    expect(request.treatment_operation).toEqual(jasmine.objectContaining({
+      action: 'cancel_current_pack', pack_id: 17, expected_P_n: 10, expected_P_nbs: 2
+    }));
+    expect(request.treatment_operation.request_id.length).toBeGreaterThanOrEqual(8);
+    expect(component.saveError).toBe('');
+  });
+
+  it('submits historical counter corrections without requiring a manual reason', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.patientUpdateEnabled = true;
+    component.historicalCountersUpdateEnabled = true;
+    component.isEditMode = true;
+    component.showFormModal = true;
+    component.selectedPatient = { P_id: 42, P_nom: 'Test', P_prenom: 'Patient', P_tel: '20123456', P_region: 'Tunis', P_sexe: 'Autre', P_n: 4, P_nbs: 1, pack_id: null };
+    const service = (component as any).service;
+    const update = service.updatePatient = jasmine.createSpy('updatePatient').and.returnValue(of({ success: 1 }));
+    service.getpatient = jasmine.createSpy('getpatient').and.returnValue(of({ success: 1, data: [], total_pages: 1 }));
+    service.notifyPatientDataChanged = jasmine.createSpy('notifyPatientDataChanged');
+    spyOn(component as any, 'savePrescriberIfProvided').and.callFake((_patientId: number, done: () => void) => done());
+    spyOn(component, 'loadPatients');
+    component.patientForm.patchValue({ P_id: 42, P_nom: 'Test', P_prenom: 'Patient', P_tel: '20123456', P_region: 'Tunis', P_sexe: 'Autre', P_n: 5, P_nbs: 2 } as any);
+
+    component.savePatient();
+
+    const request = update.calls.mostRecent().args[0] as any;
+    expect(request.P_n).toBe(5);
+    expect(request.P_nbs).toBe(2);
+    expect(request.counter_correction_reason).toBeUndefined();
+    expect(component.saveError).toBe('');
   });
 
   it('blocks a historical counter correction when completed exceeds assigned', () => {
@@ -390,11 +568,153 @@ describe('PatientComponent', () => {
 
     const section: HTMLElement = fixture.nativeElement.querySelector('.patient-history-counters');
     expect(section).not.toBeNull();
-    expect(section.querySelector('.patient-section-heading')?.textContent).toContain('Compteurs historiques');
+    expect(section.querySelector('.patient-section-heading')?.textContent).toContain('Compteurs de séances');
     expect(component.patientForm.get('P_n')?.enabled).toBeTrue();
     expect(component.patientForm.get('P_nbs')?.enabled).toBeTrue();
     expect(component.historicalRemaining).toBe(7);
     expect(section.textContent).toContain('Séances restantes');
+  });
+
+  it('keeps editable session counters visible in Add patient while no treatment is selected', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.patientCreateEnabled = true;
+    component.historicalCountersUpdateEnabled = true;
+    component.openAddModal();
+    component.patientForm.patchValue({ P_n: 7, P_nbs: 3 });
+    fixture.detectChanges();
+
+    const section: HTMLElement = fixture.nativeElement.querySelector('.patient-history-counters');
+    expect(section).not.toBeNull();
+    expect(section.querySelector('[formcontrolname="P_n"]')).not.toBeNull();
+    expect(section.querySelector('[formcontrolname="P_nbs"]')).not.toBeNull();
+    expect(component.patientForm.get('P_n')?.enabled).toBeTrue();
+    expect(component.patientForm.get('P_nbs')?.enabled).toBeTrue();
+    expect(component.historicalRemaining).toBe(4);
+  });
+
+  it('keeps dossier counters separate from the selected pack counters', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.patientUpdateEnabled = true;
+    component.patientTreatmentUpdateEnabled = true;
+    component.packMutationsEnabled = true;
+    component.isEditMode = true;
+    component.treatmentType = 'pack';
+    component.showFormModal = true;
+    component.selectedPatient = { P_id: 22, P_n: 24, P_nbs: 16, sessions_total: 5, sessions_completed: 1 };
+    (component.patientForm as any).patchValue({ P_n: 24, P_nbs: 16 });
+    (component as any).patchTreatmentFromPack({ pack_id: 22, treatment_type: 'pack', sessions_total: 5, sessions_completed: 1 });
+    fixture.detectChanges();
+
+    const section: HTMLElement = fixture.nativeElement.querySelector('.patient-history-counters');
+    expect(section).not.toBeNull();
+    expect(section.textContent).toContain('Séances restantes');
+    expect(section.querySelector('[formcontrolname="P_n"]')).not.toBeNull();
+    expect(section.querySelector('[formcontrolname="P_nbs"]')).not.toBeNull();
+    expect(component.historicalRemaining).toBe(8);
+    expect(component.patientForm.get('P_n')?.value).toBe(24);
+    expect(component.patientForm.get('P_nbs')?.value).toBe(16);
+    expect(component.patientForm.get('treatment_sessions')?.value).toBe(5);
+    expect(component.patientForm.get('treatment_done')?.value).toBe(1);
+    expect(component.treatmentRemaining).toBe(4);
+    component.selectTreatmentType('single');
+    expect(component.patientForm.get('P_n')?.value).toBe(24);
+    expect(component.patientForm.get('P_nbs')?.value).toBe(16);
+  });
+
+  it('sends no-treatment counters for a new dossier without changing the treatment mode', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.patientCreateEnabled = true;
+    component.historicalCountersUpdateEnabled = true;
+    const service = (component as any).service;
+    const create = service.createPatient = jasmine.createSpy('createPatient').and.returnValue(of({ success: 1, patient_id: 77 }));
+    spyOn(component as any, 'savePrescriberIfProvided').and.callFake((_patientId: number, done: () => void) => done());
+    spyOn(component, 'loadPatients');
+    component.openAddModal();
+    component.patientForm.patchValue({ P_nom: 'Test', P_prenom: 'Historique', P_tel: '20123456', P_region: 'Tunis', P_sexe: 'Autre', P_n: 7, P_nbs: 3 });
+
+    component.savePatient();
+
+    expect(create).toHaveBeenCalled();
+    expect(create.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ P_n: 7, P_nbs: 3, treatment_type: 'none' }));
+  });
+
+  it('deduplicates identical doctor records, removes their section immediately, and restores it with the styled undo button', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.showFormModal = true;
+    component.patientUpdateEnabled = true;
+    component.patientMedicalDocumentsEnabled = true;
+    const service = (component as any).service;
+    service.getPatientMedicalRecord = jasmine.createSpy('getPatientMedicalRecord').and.returnValue(of({ success: 1, data: [
+      { id: 101, doctor_name: 'Dr. Test', doctor_specialty: 'OHB', prescription_date: '2026-01-01', notes: 'Prescription A', files: [] },
+      { id: 102, doctor_name: 'Dr. Test', doctor_specialty: 'OHB', prescription_date: '2026-01-01', notes: 'Prescription A', files: [] }
+    ] }));
+    component.isEditMode = true;
+    (component as any).loadMedicalRecordLists(55);
+    fixture.detectChanges();
+
+    expect(component.prescriptionEntries.length).toBe(1);
+    expect(component.prescriptionEntries[0].duplicateEntries.length).toBe(1);
+    const remove: HTMLButtonElement = fixture.nativeElement.querySelector('.remove-prescriber-icon');
+    expect(remove).not.toBeNull();
+    remove.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.prescription-entry')).toBeNull();
+    expect(component.prescriptionsPendingArchive.length).toBe(1);
+    const restore: HTMLButtonElement = fixture.nativeElement.querySelector('.restore-archived-prescription');
+    expect(restore).not.toBeNull();
+    restore.click();
+    fixture.detectChanges();
+    expect(component.prescriptionEntries.length).toBe(1);
+    expect(component.prescriptionsPendingArchive.length).toBe(0);
+  });
+
+  it('creates identical new medical records once and uses the returned id on later saves', () => {
+    component.apiAuthenticated = true;
+    component.patientMedicalDocumentsEnabled = true;
+    component.isEditMode = true;
+    const service = (component as any).service;
+    const updateMedical = service.updatePatientPrescriptions = jasmine.createSpy('updatePatientPrescriptions').and.returnValue(of({ success: 1, prescription_id: 501 }));
+    service.getPatientMedicalRecord = jasmine.createSpy('getPatientMedicalRecord').and.returnValue(of({ success: 1, data: [
+      { id: 501, doctor_name: 'Dr. Test', doctor_specialty: 'OHB', prescription_date: '2026-01-01', notes: 'Prescription A', files: [] }
+    ] }));
+    const done = jasmine.createSpy('done');
+    component.prescriptionEntries = [
+      { doctor_name: 'Dr. Test', doctor_specialty: 'OHB', prescription_date: '2026-01-01', notes: 'Prescription A', pendingFiles: [] },
+      { doctor_name: 'Dr. Test', doctor_specialty: 'OHB', prescription_date: '2026-01-01', notes: 'Prescription A', pendingFiles: [] }
+    ];
+
+    (component as any).savePrescriberIfProvided(55, done);
+    (component as any).savePrescriberIfProvided(55, done);
+
+    expect(updateMedical.calls.allArgs().filter(args => args[0] === 'create').length).toBe(1);
+    expect(updateMedical.calls.allArgs().some(args => args[0] === 'update' && (args[1] as any).prescription_id === 501)).toBeTrue();
+    expect(component.prescriptionEntries[0].prescription_id).toBe(501);
+    expect(done).toHaveBeenCalledTimes(2);
+  });
+
+  it('archives a removed duplicate group only when the patient form is saved', () => {
+    component.patientMedicalDocumentsEnabled = true;
+    component.prescriptionEntries = [];
+    component.prescriptionsPendingArchive = [{
+      prescription_id: 101,
+      duplicateEntries: [{ prescription_id: 102 }]
+    }];
+    const service = (component as any).service;
+    const updateMedical = service.updatePatientPrescriptions = jasmine.createSpy('updatePatientPrescriptions').and.returnValue(of({ success: 1 }));
+    service.getPatientMedicalRecord = jasmine.createSpy('getPatientMedicalRecord').and.returnValue(of({ success: 1, data: [] }));
+    const done = jasmine.createSpy('done');
+
+    (component as any).savePrescriberIfProvided(55, done);
+
+    expect(updateMedical.calls.allArgs().map(args => [(args[0] as string), Number((args[1] as any).prescription_id)])).toEqual([
+      ['archive', 101], ['archive', 102]
+    ]);
+    expect(done).toHaveBeenCalled();
   });
 
   it('shows a discreet note and keeps historical controls disabled when the VPS capability is unavailable', () => {

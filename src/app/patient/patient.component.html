@@ -185,12 +185,19 @@
           </div>
           <button class="bf-btn" type="button" *ngIf="canReconcileLegacyBalance" [disabled]="savingPatient || treatmentLoading" (click)="selectLegacyReconciliation()">Régulariser le solde historique</button>
           <p class="full historical-counter-note" *ngIf="legacyReconciliationMode">Cette opération documente le solde historique existant. Elle ne rajoute pas les séances déjà attribuées ou effectuées et n’ajoute aucun paiement à P_pt.</p>
+          <fieldset class="patient-form-fields patient-form-section-block patient-history-counters" [disabled]="savingPatient || initialPackRetryLocked || !canEditVisibleSessionCounters">
+            <legend>Compteurs de séances</legend><h3 class="patient-section-heading">Compteurs de séances</h3>
+            <label>Séances attribuées au dossier<input type="number" min="0" max="100000" step="1" formControlName="P_n"><small *ngIf="patientForm.get('P_n')?.touched && patientForm.get('P_n')?.invalid">Saisissez un entier positif ou nul.</small></label>
+            <label>Séances effectuées au dossier<input type="number" min="0" max="100000" step="1" formControlName="P_nbs"><small *ngIf="patientForm.get('P_nbs')?.touched && patientForm.get('P_nbs')?.invalid">Saisissez un entier positif ou nul.</small></label>
+            <label>Séances restantes au dossier<input type="number" [value]="historicalRemaining" readonly /></label>
+            <p class="full historical-counter-note" *ngIf="!canEditVisibleSessionCounters">La modification de ces compteurs est temporairement indisponible pour cette session.</p>
+          </fieldset>
           <fieldset class="patient-form-fields treatment-fields" [disabled]="savingPatient || initialPackRetryLocked">
           <ng-container *ngIf="treatmentType !== 'none'">
             <label *ngIf="treatmentType === 'pack'">Nom du pack<input type="text" formControlName="treatment_name" maxlength="120" /></label>
-            <label>{{legacyReconciliationMode ? 'Séances attribuées dans le dossier' : 'Nombre de séances'}}<input type="number" formControlName="treatment_sessions" min="1" [max]="legacyReconciliationMode ? 100000 : 1000" step="1" /></label>
-            <label>Séances effectuées<input type="number" formControlName="treatment_done" min="0" [max]="patientForm.get('treatment_sessions')?.value ?? 1000" [readonly]="!historicalCountersUpdateEnabled" /></label>
-            <label>Séances restantes<input type="number" [value]="treatmentRemaining" readonly /></label>
+            <label>Nombre de séances du pack / traitement<input type="number" formControlName="treatment_sessions" min="1" [max]="legacyReconciliationMode ? 100000 : 1000" step="1" [readonly]="isEditMode && !!patientForm.get('pack_id')?.value && !patientTreatmentUpdateEnabled" /></label>
+            <label>Séances effectuées sur ce pack / traitement<input type="number" formControlName="treatment_done" min="0" [max]="patientForm.get('treatment_sessions')?.value ?? 1000" [readonly]="isEditMode && !!patientForm.get('pack_id')?.value && !patientTreatmentUpdateEnabled" /></label>
+            <label>Séances restantes sur ce pack / traitement<input type="number" [value]="treatmentRemaining" readonly /></label>
             <label>{{treatmentType === 'single' ? 'Prix unitaire (DT)' : 'Prix global du pack (DT)'}}<input type="number" formControlName="treatment_price" min="0" step="0.001" [readonly]="isEditMode && !!patientForm.get('pack_id')?.value && !hasPackPaymentAccess" /></label><label *ngIf="treatmentType === 'single'">Prix total calculé (DT)<input type="text" [value]="treatmentPriceTotalLabel()" readonly /></label>
             <label>Montant payé (DT)<input type="number" formControlName="treatment_amount_paid" min="0" step="0.001" [readonly]="(isEditMode && !!patientForm.get('pack_id')?.value && !canCorrectPatientPackPayments) || !hasPackPaymentAccess" /></label>
             <label>Reste à payer<input type="text" [value]="treatmentBalance" readonly /></label>
@@ -227,19 +234,11 @@
          (change)="selectPrescriptionFiles(entry,$any($event.target).files)" />
 </div>
               <p class="full pending-files" *ngIf="entry.pendingFiles?.length">{{entry.pendingFiles.length}} fichier(s) prêt(s) à être envoyé(s) après l’enregistrement du dossier.</p>
-              <button class="remove-prescriber" type="button" *ngIf="!entry.prescription_id" (click)="removeNewPrescriptionEntry(doctorIndex)">Retirer cette section</button>
+              <button class="remove-prescriber-icon" type="button" title="Retirer ce médecin ou cette ordonnance" aria-label="Retirer cette information" (click)="removePrescriptionEntry(doctorIndex)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5"/></svg></button>
             </div>
           </div>
-          <button class="add-prescriber" type="button" *ngIf="patientMedicalDocumentsEnabled" (click)="addPrescriptionEntry()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Ajouter un médecin ou une ordonnance</button>
-        </fieldset>
-
-        <fieldset class="patient-form-fields patient-form-section-block patient-history-counters" *ngIf="isEditMode" [disabled]="!historicalCountersUpdateEnabled || !canMutateCurrentPatientForm || savingPatient">
-          <legend>Compteurs historiques</legend><h3 class="patient-section-heading">Compteurs historiques</h3>
-          <label>Séances attribuées<input type="number" min="0" max="100000" step="1" formControlName="P_n"><small *ngIf="patientForm.get('P_n')?.touched && patientForm.get('P_n')?.invalid">Saisissez un entier positif ou nul.</small></label>
-          <label>Séances effectuées<input type="number" min="0" max="100000" step="1" formControlName="P_nbs"><small *ngIf="patientForm.get('P_nbs')?.touched && patientForm.get('P_nbs')?.invalid">Saisissez un entier positif ou nul.</small></label>
-          <label>Séances restantes<input type="number" [value]="historicalRemaining" readonly /></label>
-          <label class="full" *ngIf="historicalCounterValuesChanged">Motif obligatoire<textarea [(ngModel)]="counterCorrectionReason" [ngModelOptions]="{standalone:true}" name="counter-correction-reason" minlength="8" maxlength="500" rows="2" placeholder="Expliquez la source vérifiée de la correction"></textarea><small>La correction est contrôlée contre les validations existantes et inscrite au journal d’audit.</small></label>
-          <p class="full historical-counter-note" *ngIf="!historicalCountersUpdateEnabled">La correction des compteurs historiques est temporairement indisponible (capacité non activée par le serveur).</p>
+          <div class="full pending-prescription-archives medical-capability-note" *ngFor="let archived of prescriptionsPendingArchive; let archivedIndex = index"><span>Cette ordonnance sera archivée à l’enregistrement<span *ngIf="archived.duplicateEntries?.length"> avec {{archived.duplicateEntries.length}} doublon(s) identique(s)</span>.</span><button class="bf-btn restore-archived-prescription" type="button" (click)="restorePrescriptionEntry(archivedIndex)">Annuler le retrait</button></div>
+          <button class="bf-btn add-prescriber" type="button" *ngIf="patientMedicalDocumentsEnabled" (click)="addPrescriptionEntry()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Ajouter un médecin ou une ordonnance</button>
         </fieldset>
 
 
@@ -248,7 +247,7 @@
         </div>
         <div class="bf-modal-actions patient-form-footer">
           <button class="bf-btn" type="button" (click)="closeFormModal()" [disabled]="savingPatient">Fermer</button>
-          <button class="bf-btn bf-btn-primary" type="submit" [disabled]="savingPatient || treatmentLoading || initialPackRetryLocked || !canMutateCurrentPatientForm">{{treatmentLoading ? 'Chargement du traitement…' : savingPatient ? 'Enregistrement…' : 'Enregistrer'}}</button>
+          <button class="bf-btn bf-btn-primary" type="submit" [disabled]="savingPatient || confirmingTreatmentRemoval || treatmentLoading || initialPackRetryLocked || !canMutateCurrentPatientForm">{{treatmentLoading ? 'Chargement du traitement…' : savingPatient ? 'Enregistrement…' : 'Enregistrer'}}</button>
         </div>
       </form>
     </section>
