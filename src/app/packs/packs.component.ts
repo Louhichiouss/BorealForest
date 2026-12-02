@@ -185,7 +185,6 @@ export class PacksComponent implements OnInit, OnDestroy {
     if (!this.packDraft.started_on) { this.packFormError = 'La date de début du pack est obligatoire.'; return; }
     if (!String(this.packDraft.pack_name || '').trim()) { this.packFormError = 'Le nom du pack est obligatoire.'; return; }
     if (this.packDraft.pack_price === '' || amount === null) { this.packFormError = 'Le prix et le montant payé sont obligatoires.'; return; }
-    if (!this.packDraft.valid_until) { this.packFormError = 'La date de validité est obligatoire.'; return; }
     if (amount > Number(price)) { this.packFormError = 'Le montant payé ne peut pas dépasser le prix du pack.'; return; }
     if (this.packDraft.valid_until && this.packDraft.valid_until < this.packDraft.started_on) { this.packFormError = 'La date de fin doit suivre la date de début.'; return; }
     this.packSubmitting = true; this.packFormError = '';

@@ -34,6 +34,8 @@ export class PatientComponent implements OnInit, OnDestroy {
   packPaymentMutationsEnabled = false;
   rfidCardsEnabled = false;
   initialPackRetryLocked = false;
+  legacyReconciliationMode = false;
+  private existingTreatmentRequestId: string | null = null;
   patientsCreateWithPackEnabled = false;
   patientTreatmentUpdateEnabled = false;
   patientMedicalDocumentsEnabled = false;
@@ -41,6 +43,10 @@ export class PatientComponent implements OnInit, OnDestroy {
   patientArchiveEnabled = false;
   patientsLoading = false;
   patientsLoadError = '';
+  counterAnomalies: any[] = [];
+  counterAnomaliesLoading = false;
+  counterAnomaliesError = '';
+  counterCorrectionReason = '';
   apiAuthenticated = false;
   apiRole = '';
   savingPatient = false;
@@ -105,14 +111,15 @@ photo = '';
     treatment_mode: ['none'],
     treatment_type: ['pack'],
     treatment_name: [''],
-    treatment_sessions: [1, [Validators.required, Validators.min(1), Validators.max(1000)]],
-    treatment_done: [0, [Validators.min(0), Validators.max(1000)]],
+    treatment_sessions: [1, [Validators.required, Validators.min(1), Validators.max(100000)]],
+    treatment_done: [0, [Validators.min(0), Validators.max(100000)]],
     treatment_price: [''],
     treatment_amount_paid: ['0'],
     treatment_started_on: [''],
     treatment_first_session: [''],
     treatment_valid_until: [''],
     treatment_card_uid: [''],
+    historical_paid_confirmed: [false],
     physician_name: ['', Validators.maxLength(200)],
     physician_specialty: ['', Validators.maxLength(120)],
     physician_phone: ['', Validators.maxLength(40)],
@@ -141,6 +148,7 @@ photo = '';
   private routeSubscription?: Subscription;
   private searchTimer?: ReturnType<typeof setTimeout>;
   private patientRequestId = 0;
+  private counterAnomalyRequestId = 0;
   private capabilityRequestId = 0;
   private requestedPatientId: number | null = null;
   private initialPackRequestId: string | null = null;
@@ -150,6 +158,7 @@ photo = '';
       if (this.showFormModal) this.treatmentDrafts[this.treatmentType] = this.currentTreatmentDraft();
       if (!this.savingPatient) {
         this.initialPackRequestId = null;
+        this.existingTreatmentRequestId = null;
         this.initialPackRetryLocked = false;
       }
     });
@@ -204,6 +213,7 @@ photo = '';
         this.patientMedicalDocumentsEnabled = capabilities.prescriptions === true;
         this.patientPackPaymentCorrectionsEnabled = capabilities.patientPackPaymentCorrections === true;
         this.historicalCountersUpdateEnabled = capabilities.patientHistoricalCounters === true;
+        if (this.historicalCountersUpdateEnabled) this.loadCounterAnomalies();
         this.historicalReadOnly = !this.patientUpdateEnabled;
         this.packMutationsEnabled = capabilities.packs === true && ['admin', 'manager', 'medical'].includes(this.apiRole);
         this.packPaymentMutationsEnabled = capabilities.packPayments === true && ['admin', 'finance'].includes(this.apiRole);
@@ -245,10 +255,47 @@ photo = '';
   get canManageMedicalData(): boolean { return this.apiRole === 'admin' || this.apiRole === 'medical'; }
   get canAccessPatientMedicalRecords(): boolean { return this.apiAuthenticated; }
   get canReadHistoricalCounters(): boolean { return this.canManageMedicalData || this.historicalCountersUpdateEnabled; }
+  private loadCounterAnomalies(): void {
+    const requestId = ++this.counterAnomalyRequestId;
+    this.counterAnomaliesLoading = true;
+    this.counterAnomaliesError = '';
+    const rows: any[] = [];
+    const readPage = (page: number, totalPages: number): void => {
+      this.service.getpatient('', page, 100, '', '').subscribe({
+        next: (result: any) => {
+          if (requestId !== this.counterAnomalyRequestId || !this.apiAuthenticated || !this.historicalCountersUpdateEnabled) return;
+          if (Number(result?.success) !== 1 || !Array.isArray(result?.data)) {
+            this.counterAnomaliesError = 'Les anomalies de compteurs ne peuvent pas être chargées.';
+            this.counterAnomaliesLoading = false;
+            return;
+          }
+          rows.push(...result.data.filter((p: any) => this.hasCounterAnomaly(p)));
+          const last = Number(result.total_pages || totalPages || 1);
+          if (page < last) readPage(page + 1, last);
+          else { this.counterAnomalies = rows; this.counterAnomaliesLoading = false; }
+        },
+        error: () => { if (requestId !== this.counterAnomalyRequestId || !this.apiAuthenticated) return; this.counterAnomaliesError = 'Impossible de lire les compteurs historiques.'; this.counterAnomaliesLoading = false; }
+      });
+    };
+    readPage(1, 1);
+  }
+  hasCounterAnomaly(patient: any): boolean {
+    const planned = Number(patient?.P_n), done = Number(patient?.P_nbs);
+    return patient?.P_n === null || patient?.P_n === undefined || patient?.P_nbs === null || patient?.P_nbs === undefined
+      || !Number.isInteger(planned) || !Number.isInteger(done) || planned < 0 || done < 0 || done > planned;
+  }
+  openCounterAnomaly(patient: any): void {
+    this.openEditModal(patient);
+    this.counterCorrectionReason = '';
+  }
   get historicalRemaining(): number {
     const assigned = Number(this.patientForm.get('P_n')?.value ?? 0);
     const completed = Number(this.patientForm.get('P_nbs')?.value ?? 0);
     return Math.max(0, assigned - completed);
+  }
+  get historicalCounterValuesChanged(): boolean {
+    return !!this.selectedPatient && (Number(this.patientForm.get('P_n')?.value) !== Number(this.selectedPatient.P_n)
+      || Number(this.patientForm.get('P_nbs')?.value) !== Number(this.selectedPatient.P_nbs));
   }
   get treatmentMode(): 'none' | 'single' | 'pack' { return this.treatmentType; }
   selectTreatmentType(mode: 'none' | 'single' | 'pack'): void {
@@ -259,6 +306,7 @@ photo = '';
       return;
     }
     this.treatmentDrafts[this.treatmentType] = this.currentTreatmentDraft();
+    this.legacyReconciliationMode = false;
     const targetDraft = this.treatmentDrafts[mode];
     this.treatmentType = mode;
     this.treatmentTypeTouched = true;
@@ -267,6 +315,23 @@ photo = '';
       treatment_mode: mode,
       treatment_type: mode
     }, { emitEvent: true });
+  }
+  get canReconcileLegacyBalance(): boolean {
+    const planned = Number(this.selectedPatient?.P_n);
+    const done = Number(this.selectedPatient?.P_nbs);
+    return this.isEditMode && !Number(this.patientForm.get('pack_id')?.value || 0)
+      && this.canReadPatientFinancial && Number.isInteger(planned) && Number.isInteger(done) && planned > done && done >= 0;
+  }
+  selectLegacyReconciliation(): void {
+    if (!this.canReconcileLegacyBalance) return;
+    this.legacyReconciliationMode = true;
+    this.patientForm.patchValue({
+      treatment_mode: 'pack', treatment_type: 'pack', treatment_name: 'Régularisation historique',
+      treatment_sessions: Number(this.selectedPatient.P_n), treatment_done: Number(this.selectedPatient.P_nbs),
+      treatment_price: '', treatment_amount_paid: '', treatment_started_on: '', treatment_first_session: '',
+      treatment_valid_until: '', treatment_card_uid: ''
+    }, { emitEvent: false });
+    this.treatmentType = 'pack';
   }
   private currentTreatmentDraft(): Record<string, unknown> {
     const value = this.patientForm.getRawValue();
@@ -484,6 +549,8 @@ photo = '';
   openAddModal(): void {
     if (!this.patientCreateEnabled || !this.canWritePatients) return;
     this.isEditMode = false;
+    this.legacyReconciliationMode = false;
+    this.existingTreatmentRequestId = null;
     this.originalTreatmentType = 'none';
     this.treatmentTypeTouched = false;
     this.treatmentDrafts = {};
@@ -519,7 +586,10 @@ photo = '';
   openEditModal(patient: any): void {
     if (!this.patientUpdateEnabled || !this.canWritePatients) return;
     this.isEditMode = true;
+    this.legacyReconciliationMode = false;
+    this.existingTreatmentRequestId = null;
     this.selectedPatient = patient;
+    this.counterCorrectionReason = '';
     this.originalTreatmentType = patient?.pack_id
       ? (patient?.treatment_type === 'single' ? 'single' : 'pack')
       : 'none';
@@ -568,6 +638,11 @@ photo = '';
         const pack = (result?.data || []).find((row: any) => Number(row.patient_id) === Number(patient.P_id) && row.metadata_available === true && row.status !== 'Historique');
         if (pack) { this.patchTreatmentFromPack(pack); this.patientForm.get('pack_base_sessions_total')?.setValue(Number(pack.sessions_total ?? pack.sessions_added ?? 0),{emitEvent:false}); this.patientForm.get('pack_base_sessions_completed')?.setValue(Number(pack.sessions_completed ?? pack.done_sessions ?? 0),{emitEvent:false}); }
         else {
+          const legacy = (result?.legacy_balances || []).find((row: any) => Number(row.patient_id) === Number(patient.P_id));
+          if (legacy) {
+            this.selectedPatient = {...this.selectedPatient, P_n:Number(legacy.planned_sessions), P_nbs:Number(legacy.done_sessions), P_pt:patient.P_pt ?? this.selectedPatient?.P_pt};
+            this.patientForm.patchValue({P_n:Number(legacy.planned_sessions),P_nbs:Number(legacy.done_sessions)}, {emitEvent:false});
+          }
           if (!this.treatmentTypeTouched && !this.patientForm.get('pack_id')?.value) this.treatmentType = this.originalTreatmentType = 'none';
           this.patientForm.patchValue({treatment_mode:this.treatmentType,treatment_type:this.treatmentType},{emitEvent:false});
         }
@@ -614,7 +689,7 @@ photo = '';
       done();return;
     }
     const v:any=this.patientForm.getRawValue(); const sessions=Number(v.treatment_sessions); const price=Number(v.treatment_price); const totalPrice=mode==='single'?price*sessions:price;
-    if(!this.patientTreatmentUpdateEnabled||!Number.isInteger(sessions)||sessions<1||sessions>1000||(this.hasPackPaymentAccess&&(!Number.isFinite(price)||price<0))||!v.treatment_started_on||(mode==='pack'&&(!v.treatment_name||!v.treatment_valid_until))||(v.treatment_valid_until&&v.treatment_valid_until<v.treatment_started_on)){
+    if(!this.patientTreatmentUpdateEnabled||!Number.isInteger(sessions)||sessions<1||sessions>1000||(this.hasPackPaymentAccess&&(!Number.isFinite(price)||price<0))||!v.treatment_started_on||(mode==='pack'&&(!String(v.treatment_name || "").trim()))||(v.treatment_valid_until&&v.treatment_valid_until<v.treatment_started_on)){
       this.savingPatient=false;this.saveError='Vérifiez les champs du traitement et les autorisations disponibles.';return;
     }
     if(packId){
@@ -882,7 +957,7 @@ photo = '';
     }
 
     const formValue: any = this.patientForm.getRawValue();
-    if (this.isEditMode && this.treatmentMode !== this.originalTreatmentType) {
+    if (this.isEditMode && Number(formValue.pack_id || 0) > 0 && this.treatmentMode !== this.originalTreatmentType) {
       this.saveError = 'Le serveur ne permet pas encore de changer le type du traitement existant. Revenez au type initial pour conserver le pack, ses paiements et ses validations.'; this.popup.notify(this.saveError, "error");
       return;
     }
@@ -893,20 +968,83 @@ photo = '';
     ['P_pt','pack_name','pack_price','pack_started_on','first_session_planned_at','valid_until','card_uid',
       'pathologyChoice','pathologySearch','P_c_other',
       'treatment_mode','treatment_type','treatment_name','treatment_sessions','treatment_done','treatment_price','treatment_amount_paid','treatment_started_on','treatment_first_session','treatment_valid_until','treatment_card_uid',
-      'physician_name','physician_specialty','physician_phone','physician_prescribed_on','physician_facility'].forEach(name => delete payload[name]);
+      'historical_paid_confirmed','physician_name','physician_specialty','physician_phone','physician_prescribed_on','physician_facility'].forEach(name => delete payload[name]);
     const phone = String(payload.P_tel || '').replace(/[\s()-]/g, '');
     payload.P_tel = phone;
 
     if (this.isEditMode) {
       if (!this.canManageMedicalData) { delete payload.P_c; delete payload.P_notes; }
-      const counterChanged = Number(payload.P_nbs) !== Number(this.selectedPatient?.P_nbs)
-        || Number(payload.P_n) !== Number(this.selectedPatient?.P_n);
+      const countersKnown = this.selectedPatient?.P_n !== null && this.selectedPatient?.P_n !== undefined
+        && this.selectedPatient?.P_nbs !== null && this.selectedPatient?.P_nbs !== undefined;
+      const counterChanged = countersKnown && (Number(payload.P_nbs) !== Number(this.selectedPatient?.P_nbs)
+        || Number(payload.P_n) !== Number(this.selectedPatient?.P_n));
       if (!this.historicalCountersUpdateEnabled || !counterChanged) {
         delete payload.P_nbs;
         delete payload.P_n;
       }
       if (counterChanged) { payload.expected_P_nbs = this.selectedPatient?.P_nbs ?? null; payload.expected_P_n = this.selectedPatient?.P_n ?? null; }
+      if (counterChanged) {
+        const reason = this.counterCorrectionReason.trim();
+        if (reason.length < 8 || reason.length > 500) {
+          this.saveError = 'Saisissez un motif de correction de 8 à 500 caractères.';
+          return;
+        }
+        payload.counter_correction_reason = reason;
+      }
       ['pack_id','pack_name','pack_sessions_total','pack_sessions_completed','pack_price','pack_amount_paid','pack_started_on','pack_valid_until','pack_base_sessions_total','pack_base_sessions_completed'].forEach(key => delete payload[key]);
+      const noDocumentedPack = !Number(formValue.pack_id || 0);
+      const shouldAssignNewPack = this.isEditMode && noDocumentedPack && !this.legacyReconciliationMode && this.treatmentMode !== 'none';
+      const shouldReconcileLegacy = this.isEditMode && noDocumentedPack && this.legacyReconciliationMode;
+      if (shouldAssignNewPack || shouldReconcileLegacy) {
+        const planned = Number(this.selectedPatient?.P_n);
+        const completed = Number(this.selectedPatient?.P_nbs);
+        const enteredTotal = Number(formValue.treatment_sessions);
+        const enteredDone = Number(formValue.treatment_done);
+        const enteredPrice = formValue.treatment_price === '' || formValue.treatment_price === null ? null : Number(formValue.treatment_price);
+        const recordedPackPrice = enteredPrice === null ? null
+          : (shouldAssignNewPack && this.treatmentMode === 'single' ? enteredPrice * enteredTotal : enteredPrice);
+        const enteredPaid = this.hasPackPaymentAccess ? Number(formValue.treatment_amount_paid) : 0;
+        const remaining = enteredTotal - enteredDone;
+        if (!this.patientTreatmentUpdateEnabled || (shouldReconcileLegacy && (!Number.isInteger(planned) || !Number.isInteger(completed)))
+          || !Number.isInteger(enteredTotal) || enteredTotal < 1 || enteredTotal > (shouldReconcileLegacy ? 100000 : 1000)
+          || !Number.isInteger(enteredDone) || enteredDone < 0 || enteredDone > enteredTotal
+          || (enteredPrice !== null && (!Number.isFinite(enteredPrice) || enteredPrice < 0))
+          || (shouldAssignNewPack && (enteredPrice === null || !Number.isFinite(recordedPackPrice) || Number(recordedPackPrice) > 100000000))
+          || !Number.isFinite(enteredPaid) || enteredPaid < 0 || (recordedPackPrice !== null && enteredPaid > recordedPackPrice)
+          || (this.treatmentMode === 'pack' && !String(formValue.treatment_name || '').trim())
+          || (formValue.treatment_valid_until && formValue.treatment_started_on && formValue.treatment_valid_until < formValue.treatment_started_on)) {
+          this.saveError = 'Vérifiez les séances, le nom, les montants et les dates du traitement.'; this.popup.notify(this.saveError, 'error'); return;
+        }
+        if (shouldAssignNewPack && (!formValue.treatment_started_on || enteredDone !== 0)) {
+          this.saveError = 'Un nouveau pack exige une date de début et commence avec zéro séance effectuée.'; this.popup.notify(this.saveError, 'error'); return;
+        }
+        if (shouldReconcileLegacy && (!this.canReconcileLegacyBalance || enteredTotal !== planned || enteredDone !== completed
+          || remaining < 1 || !formValue.historical_paid_confirmed || !Number.isFinite(Number(this.selectedPatient?.P_pt)))) {
+          this.saveError = 'La régularisation doit reprendre les compteurs actuels et confirmer le paiement historique déjà inclus dans P_pt.'; this.popup.notify(this.saveError, 'error'); return;
+        }
+        if (shouldAssignNewPack && enteredPaid > 0 && !this.hasPackPaymentAccess) {
+          this.saveError = 'Permission financière requise pour enregistrer le nouveau versement.'; this.popup.notify(this.saveError, 'error'); return;
+        }
+        if (!this.existingTreatmentRequestId) this.existingTreatmentRequestId = this.createIdempotencyKey();
+        if (!this.existingTreatmentRequestId) { this.saveError = 'Impossible de préparer une demande idempotente sécurisée.'; return; }
+        payload.treatment_operation = {
+          action: shouldReconcileLegacy ? 'reconcile_legacy' : 'assign_new_pack',
+          request_id: this.existingTreatmentRequestId,
+          treatment_type: this.treatmentMode,
+          pack_name: this.treatmentMode === 'single' ? 'Séances à l’unité' : String(formValue.treatment_name || '').trim(),
+          sessions_total: enteredTotal,
+          sessions_completed: shouldReconcileLegacy ? enteredDone : 0,
+          pack_price: recordedPackPrice,
+          amount_paid: enteredPaid,
+          started_on: formValue.treatment_started_on || null,
+          first_session_planned_at: formValue.treatment_first_session || null,
+          valid_until: formValue.treatment_valid_until || null,
+          historical_paid_confirmed: shouldReconcileLegacy,
+          expected_P_n: planned,
+          expected_P_nbs: completed,
+          expected_P_pt: this.selectedPatient?.P_pt ?? null
+        };
+      }
       this.savingPatient = true;
       this.service.updatePatient(payload).subscribe({
         next: (result: any) => {
@@ -916,9 +1054,10 @@ photo = '';
             return;
           }
           this.selectedPatient={...this.selectedPatient,...payload};
-          const finish=()=>{this.savingPatient=false;this.popup.notify('Patient modifié avec succès.', 'success');this.closeFormModal();this.loadPatients();this.service.notifyPatientDataChanged();};
+          const finish=()=>{this.savingPatient=false;this.popup.notify('Patient modifié avec succès.', 'success');this.closeFormModal();this.loadPatients();if(counterChanged&&this.historicalCountersUpdateEnabled)this.loadCounterAnomalies();this.service.notifyPatientDataChanged();};
           const patientId=Number(payload.P_id);
-          this.saveTreatmentForExistingPatient(patientId,()=>this.savePrescriberIfProvided(patientId,finish));
+          if (payload.treatment_operation) this.savePrescriberIfProvided(patientId,finish);
+          else this.saveTreatmentForExistingPatient(patientId,()=>this.savePrescriberIfProvided(patientId,finish));
         },
         error: (error: any) => { this.savingPatient = false; this.saveError = error?.error?.message || `Échec de modification (HTTP ${error?.status || 'inconnu'}).`; }
       });
@@ -931,7 +1070,7 @@ photo = '';
       const packPrice = Number(formValue.treatment_price), paid = Number(formValue.treatment_amount_paid), sessions = Number(formValue.treatment_sessions), done = Number(formValue.treatment_done);
       const totalPrice = this.treatmentMode === 'single' ? packPrice * sessions : packPrice;
       const unitPrice = this.treatmentMode === 'single' ? packPrice : null;
-      if (!this.patientsCreateWithPackEnabled || !this.packMutationsEnabled || !Number.isInteger(sessions) || sessions < 1 || !Number.isInteger(done) || done < 0 || done > sessions || !Number.isFinite(totalPrice) || totalPrice < 0 || !Number.isFinite(paid) || paid < 0 || paid > totalPrice || !formValue.treatment_started_on || (this.treatmentMode === 'pack' && (!String(formValue.treatment_name || "").trim())) || (formValue.treatment_valid_until && formValue.treatment_valid_until < formValue.treatment_started_on)) { this.saveError = 'Vérifiez le nombre de séances, les dates et les montants du traitement.'; this.popup.notify(this.saveError, "error"); return; }
+      if (!this.patientsCreateWithPackEnabled || !this.packMutationsEnabled || !Number.isInteger(sessions) || sessions < 1 || sessions > 1000 || !Number.isInteger(done) || done < 0 || done > sessions || !Number.isFinite(totalPrice) || totalPrice < 0 || !Number.isFinite(paid) || paid < 0 || paid > totalPrice || !formValue.treatment_started_on || (this.treatmentMode === 'pack' && (!String(formValue.treatment_name || "").trim())) || (formValue.treatment_valid_until && formValue.treatment_valid_until < formValue.treatment_started_on)) { this.saveError = 'Vérifiez le nombre de séances, les dates et les montants du traitement.'; this.popup.notify(this.saveError, "error"); return; }
       if (paid > 0 && !this.hasPackPaymentAccess) { this.saveError = 'Votre compte ne peut pas enregistrer un paiement initial.'; this.popup.notify(this.saveError, "error"); return; }
       payload.initial_pack = { request_id: this.initialPackRequestId || this.createIdempotencyKey(), treatment_type:this.treatmentMode, pack_name: this.treatmentMode==='single' ? 'Séances à l’unité' : String(formValue.treatment_name).trim(), sessions, sessions_completed:done, pack_price: totalPrice, unit_price:unitPrice, amount: paid, started_on: formValue.treatment_started_on, first_session_planned_at:formValue.treatment_first_session || null, valid_until: formValue.treatment_valid_until || null, card_uid: String(formValue.treatment_card_uid || '').trim() || null };
       if (!payload.initial_pack.request_id) { this.saveError = 'Impossible de générer la clé sécurisée de demande. Réessayez.'; this.popup.notify(this.saveError, "error"); return; }

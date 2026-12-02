@@ -92,7 +92,7 @@
               <div class="wide packs-new-pack-preview"><span>Effectu&#233;es dans ce pack</span><strong>0</strong><span>Restantes apr&#232;s attribution</span><strong>{{renewalRemainingPreview ?? '—'}}</strong></div>
               <label>Date de d&#233;but<input name="started_on" type="date" [(ngModel)]="packDraft.started_on" required></label>
               <label>Premi&#232;re s&#233;ance pr&#233;vue<input name="first_session_planned_at" type="datetime-local" [(ngModel)]="packDraft.first_session_planned_at"></label>
-              <label>Date de fin / validit&#233;<input name="valid_until" type="date" [(ngModel)]="packDraft.valid_until" required></label>
+              <label>Date de fin / validit&#233; (facultative)<input name="valid_until" type="date" [(ngModel)]="packDraft.valid_until"></label>
               </div></section><section class="packs-form-section" *ngIf="rfidCardsEnabled"><h3>Carte RFID</h3><div class="card-pack-option"><strong>Carte RFID</strong><p *ngIf="activeCardUid">Carte active r&#233;utilis&#233;e : {{activeCardUid}}</p><label *ngIf="!activeCardUid">Associer une nouvelle carte (UID)<input name="card_uid" [(ngModel)]="packDraft.card_uid" maxlength="100" autocomplete="off" placeholder="Scanner ou saisir l&#39;UID"></label></div>
             </section></div>
             <p class="packs-message error" *ngIf="packFormError" role="alert">{{packFormError}}</p>

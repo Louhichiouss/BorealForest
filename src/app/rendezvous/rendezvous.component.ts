@@ -57,6 +57,7 @@ showPatientSuggestions = false;
 
   showModal = false;
   isEditMode = false;
+  manualLinkMode = false;
   logo = '';
 photo = '';
 
@@ -93,8 +94,10 @@ photo = '';
 
 private centerSubscription?: Subscription;
 private authSubscription?: Subscription;
+private patientDataSubscription?: Subscription;
 private originalAppointment: { patientId: number | null; patientName: string; center: string; date: string; time: string; duration: number; status: string; correctionVersion: number | null } | null = null;
 private correctionRetry: { fingerprint: string; requestId: string } | null = null;
+private appointmentUpdateRetry: { fingerprint: string; requestId: string } | null = null;
 loadPatientsAndEvents(): void {
   // Events and patient search are served independently with their own permissions.
   // Do not preload a partial patient page or unnecessary medical records here.
@@ -137,6 +140,9 @@ ngOnInit(): void {
      if (user) { this.onApiAuthenticated(); this.loadMutationCapabilities(); }
      else this.onApiLoggedOut();
    });
+   this.patientDataSubscription = this.service.patientDataRefresh$.subscribe(() => {
+     if (this.apiAuthenticated) this.loadEvents();
+   });
    this.centerSubscription = this.centerContext.selectedCentre$.subscribe(center => {
      const changed = this.centerFilter !== center;
      this.centerFilter = center;
@@ -154,7 +160,7 @@ ngOnInit(): void {
   });
   }
 
-  ngOnDestroy(): void { this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); }
+  ngOnDestroy(): void { this.centerSubscription?.unsubscribe(); this.authSubscription?.unsubscribe(); this.patientDataSubscription?.unsubscribe(); }
 
   onCenterFilterChange(value: string): void {
     this.centerFilter = this.centerContext.setSelectedCentre(value);
@@ -214,7 +220,7 @@ selectPatient(patient: any): void {
   this.selectedPatient = patient;
   this.formData.patient_id = Number(patient.P_id) || null;
   this.formData.text = fullName;
-  this.formData.center = patient.P_region || 'Tunis';
+  this.formData.center = ['Tunis', 'Sousse', 'Sfax'].includes(String(patient.P_region || '')) ? patient.P_region : '';
 this.formData.phone = patient.P_tel || '';
 this.formData.seancesFaites = parseInt(String(patient.P_nbs ?? patient.p_nbs ?? 0), 10) || 0;
 this.formData.seancesPrevues = parseInt(String(patient.P_n ?? patient.p_n ?? 0), 10) || 0;
@@ -263,6 +269,8 @@ console.log('Sessions:', this.formData.seancesFaites, this.formData.seancesPrevu
   phone: e.patient_phone || this.extractPhone(text),
   seances_faites: e.seances_faites ?? null,
   seances_prevues: e.seances_prevues ?? null,
+  counter_source: e.counter_source || 'unknown',
+  identity_conflict: Number(e.identity_conflict) === 1,
   correction_version: e.correction_version === null || e.correction_version === undefined ? null : Number(e.correction_version),
   center: e.center || e.centre || this.extractCenter(text),
   date: this.extractDate(start),
@@ -282,10 +290,20 @@ extractPatient(text: string): string {
     .replace(/[:\-]/g, ' ')
     .trim() || 'Patient';
 }
+
+counterSourceLabel(event: any): string {
+  if (event?.identity_conflict) return 'Liaisons patient et CRM contradictoires : rattachement requis';
+  const source = String(event?.counter_source || 'unknown');
+  if (source === 'patient' || source === 'patient_match') return 'Compteurs actuels du dossier patient';
+  if (source === 'historique' || source === 'historique_titre') return 'Compteurs historiques lus dans le titre';
+  return 'Provenance des compteurs inconnue';
+}
   extractCenter(text: string): string {
-    const t = String(text || '').toLowerCase();
-    if (t.includes('sousse')) return 'Sousse';
-    if (t.includes('sfax')) return 'Sfax';
+    const match = String(text || '').trim().match(/^(?:(?:centre|center)\s+)?(tunis|tuni(?:s(?:ie)?)?|tunisie|sousse|sfax)\s*(?::|\||-|–|—)\s*/i);
+    const value = String(match?.[1] || '').toLowerCase();
+    if (value.startsWith('tuni')) return 'Tunis';
+    if (value.startsWith('sousse')) return 'Sousse';
+    if (value.startsWith('sfax')) return 'Sfax';
     return '';
   }
 
@@ -461,6 +479,7 @@ colorToStatus(color: string): string {
   openAddModal(date?: string): void {
   if (!this.appointmentCreateEnabled) return;
   this.isEditMode = false;
+  this.manualLinkMode = false;
   this.selectedPatient = null;
   this.patientSuggestions = [];
   this.showPatientSuggestions = false;
@@ -496,6 +515,8 @@ colorToStatus(color: string): string {
   openEditModal(ev: any): void {
     if (!this.canEditAppointment(ev)) return;
     this.isEditMode = true;
+    this.manualLinkMode = !(Number(ev?.patient_id) > 0);
+    this.appointmentUpdateRetry = null;
     this.selectedPatient = null;
 this.patientSuggestions = [];
 this.showPatientSuggestions = false;
@@ -527,6 +548,10 @@ this.originalAppointment = {
     return this.appointmentUpdateEnabled || this.appointmentsCorrectEnabled;
   }
 
+  canManuallyLinkAppointment(ev: any): boolean {
+    return !(Number(ev?.patient_id) > 0) && !ev?.identity_conflict && this.canEditAppointment(ev);
+  }
+
   get needsAppointmentCorrection(): boolean {
     return !!this.isEditMode && !!this.originalAppointment
       && (['Completed', 'Cancelled'].includes(this.originalAppointment.status)
@@ -535,13 +560,36 @@ this.originalAppointment = {
   }
 
   get canSaveAppointment(): boolean {
+    if (this.manualLinkMode) return (this.appointmentUpdateEnabled || this.appointmentsCorrectEnabled)
+      && !!this.selectedPatient && String(this.formData.center || '') === String(this.selectedPatient.P_region || '');
     if (!this.isEditMode) return this.appointmentCreateEnabled;
     return this.appointmentUpdateEnabled || (this.appointmentsCorrectEnabled && this.needsAppointmentCorrection);
   }
 
   closeModal(): void {
     this.showModal = false;
+    this.manualLinkMode = false;
     this.originalAppointment = null;
+    this.appointmentUpdateRetry = null;
+  }
+
+  private refreshLinkedEvent(eventId: number, patient: any): void {
+    const planned = Number(patient?.P_n ?? patient?.p_n);
+    const done = Number(patient?.P_nbs ?? patient?.p_nbs);
+    const countersValid = Number.isInteger(planned) && Number.isInteger(done) && planned >= 0 && done >= 0 && done <= planned;
+    const apply = (event: any) => Number(event.id) !== eventId ? event : ({
+      ...event,
+      patient_id: Number(patient.P_id),
+      patient: `${patient.P_nom || ''} ${patient.P_prenom || ''}`.trim(),
+      phone: patient.P_tel || event.phone,
+      seances_prevues: countersValid ? planned : null,
+      seances_faites: countersValid ? done : null,
+      counter_source: countersValid ? 'patient' : 'unknown',
+      center: patient.P_region
+    });
+    this.events = this.events.map(apply);
+    this.filteredEvents = this.filteredEvents.map(apply);
+    this.buildCalendar();
   }
 extractPhone(text: string): string {
   const parts = String(text || '').split('|');
@@ -634,6 +682,7 @@ extractPhone(text: string): string {
           return;
         }
         this.closeModal();
+        this.service.notifyPatientDataChanged();
         this.popup.notify(result?.duplicate ? 'Cette séance était déjà comptabilisée; aucun second crédit n’a été ajouté.' : (result?.without_pack ? 'Rendez-vous terminé sans consommation de séance.' : 'Séance validée et rendez-vous terminé.'), 'success', 'Rendez-vous mis à jour');
         this.loadEvents();
       },
@@ -651,6 +700,17 @@ extractPhone(text: string): string {
     if (!allowed) {
       this.popup.notify('Cette action sur le rendez-vous n’est pas autorisée.', 'error', 'Action indisponible');
       return;
+    }
+    if (this.manualLinkMode) {
+      if (!this.selectedPatient || !Number(this.selectedPatient.P_id)) {
+        this.popup.notify('Recherchez puis sélectionnez le dossier patient exact.', 'error', 'Dossier à confirmer');
+        return;
+      }
+      const selectedCentre = String(this.selectedPatient.P_region || '');
+      if (!['Tunis', 'Sousse', 'Sfax'].includes(selectedCentre) || String(this.formData.center || '') !== selectedCentre) {
+        this.popup.notify('Le centre sélectionné doit être confirmé et correspondre au centre du dossier patient.', 'error', 'Centre incompatible');
+        return;
+      }
     }
     if (!this.formData.text || !this.formData.date || !this.formData.time) {
       this.popup.notify('Veuillez renseigner le patient, la date et l’heure du rendez-vous.', 'error', 'Champs obligatoires');
@@ -677,6 +737,40 @@ extractPhone(text: string): string {
     const changes = this.appointmentChanges();
     if (this.isEditMode && !changes.details && !changes.status) {
       this.closeModal();
+      return;
+    }
+
+    const original=this.originalAppointment;
+    const linkOnly=!!original&&!original.patientId
+      &&!!this.selectedPatient&&Number(this.selectedPatient.P_id)>0
+      &&String(this.formData.status||'')===original.status
+      &&(original.center
+        ? String(this.formData.center||'')===original.center
+        : ['Tunis','Sousse','Sfax'].includes(String(this.formData.center||'')))
+      &&String(this.formData.date||'')===original.date
+      &&String(this.formData.time||'')===original.time
+      &&this.durationMinutes(this.formData.duration)===original.duration;
+    if (linkOnly) {
+      const linkPayload:any={id:Number(this.formData.id),patient_id:Number(this.selectedPatient!.P_id),centre:String(this.formData.center),manual_link_only:true};
+      const fingerprint=JSON.stringify(linkPayload);
+      if (!this.appointmentUpdateRetry||this.appointmentUpdateRetry.fingerprint!==fingerprint) {
+        const requestId=typeof crypto!=='undefined'&&'randomUUID' in crypto?crypto.randomUUID():`appointment-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        this.appointmentUpdateRetry={fingerprint,requestId};
+      }
+      linkPayload.request_id=this.appointmentUpdateRetry.requestId;
+      this.appointmentSaving=true;
+      this.service.updateEvent(linkPayload).subscribe({
+        next:(result:any)=>{
+          this.appointmentSaving=false;
+          if(Number(result?.success)!==1){this.popup.notify(result?.message||'Le rattachement du rendez-vous a été refusé.','error','Rattachement refusé');return;}
+          this.refreshLinkedEvent(Number(this.formData.id), this.selectedPatient);
+          this.service.notifyPatientDataChanged();
+          this.closeModal();
+          this.popup.notify('Rendez-vous rattaché au dossier sans modifier son statut ni ses validations.','success','Rattachement enregistré');
+          this.loadEvents();
+        },
+        error:(error:any)=>{this.appointmentSaving=false;this.popup.notify(error?.error?.message||'Le rattachement du rendez-vous a échoué.','error','Rattachement refusé');}
+      });
       return;
     }
 
@@ -764,6 +858,15 @@ extractPhone(text: string): string {
     }
 
     const payload = this.appointmentPayload();
+    if (this.isEditMode) {
+      const fingerprint = JSON.stringify(payload);
+      if (!this.appointmentUpdateRetry || this.appointmentUpdateRetry.fingerprint !== fingerprint) {
+        const requestId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID() : `appointment-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        this.appointmentUpdateRetry = { fingerprint, requestId };
+      }
+      payload.request_id = this.appointmentUpdateRetry.requestId;
+    }
 
     this.appointmentSaving = true;
     const request = this.isEditMode
@@ -778,6 +881,7 @@ request.subscribe({
           return;
         }
         const title = this.isEditMode ? 'Rendez-vous modifié' : 'Rendez-vous ajouté';
+        this.service.notifyPatientDataChanged();
         this.closeModal();
         this.popup.notify('Les informations ont \u00e9t\u00e9 enregistr\u00e9es avec succ\u00e8s.', 'success', title);
         this.loadEvents();

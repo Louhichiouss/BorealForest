@@ -625,6 +625,7 @@ export class RfidComponent implements OnInit, AfterViewInit, OnDestroy {
             : 'Séance validée avec succès ✓';
 
           this.activeValidationRequestId = null;
+          this.service.notifyPatientDataChanged();
           this.refreshPatient(cardUid);
         },
 

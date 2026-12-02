@@ -71,7 +71,8 @@
               <td>{{ev.duration}}</td>
               <td><span class="bf-badge" [ngClass]="getStatusClass(ev.status)">{{statusLabel(ev.status)}}</span></td>
               <td class="bf-actions">
-                <button type="button" class="finance-action-btn" title="Modifier" aria-label="Modifier le rendez-vous" (click)="openEditModal(ev)" [disabled]="!canEditAppointment(ev)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+                <button type="button" *ngIf="canManuallyLinkAppointment(ev)" class="finance-action-btn" title="Rattacher au dossier patient" aria-label="Rattacher au dossier patient" (click)="openEditModal(ev)">Rattacher</button>
+                <button type="button" *ngIf="!canManuallyLinkAppointment(ev)" class="finance-action-btn" title="Modifier le rendez-vous" aria-label="Modifier le rendez-vous" (click)="openEditModal(ev)" [disabled]="!canEditAppointment(ev)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
                 <button type="button" *ngIf="ev.status !== 'Completed' && ev.status !== 'Cancelled'" class="bf-rdv-complete" (click)="completeAppointment(ev)" [disabled]="!sessionValidationEnabled || ev.id <= sessionCutoverEventId" [title]="ev.id <= sessionCutoverEventId ? 'Ancien rendez-vous : validation manuelle requise' : 'Valider la séance'">Terminer</button>
                 <button type="button" title="Supprimer" aria-label="Supprimer le rendez-vous" class="danger" (click)="deleteAppointment(ev)" [disabled]="!appointmentCancelEnabled"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7"/></svg></button>
               </td>
@@ -172,13 +173,15 @@
   </span>
 
 </div>
+<small class="rdv-counter-provenance" *ngIf="getSessionProgress(appt)">{{counterSourceLabel(appt)}}</small>
 
 <ng-template #unknownSessions>
-  <small>Compteurs non disponibles</small>
+  <small>Compteurs non disponibles · modifiez le rendez-vous pour rattacher le patient au dossier exact.</small>
 </ng-template>
 </div>
               <span class="bf-badge" [ngClass]="getStatusClass(appt.status)">{{statusLabel(appt.status)}}</span>
-              <button type="button" class="btn-icon finance-action-btn" (click)="openEditModal(appt)" [disabled]="!canEditAppointment(appt)" title="Modifier" aria-label="Modifier le rendez-vous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+              <button type="button" *ngIf="canManuallyLinkAppointment(appt)" class="btn-icon finance-action-btn" (click)="openEditModal(appt)" title="Rattacher au dossier patient" aria-label="Rattacher au dossier patient">Rattacher</button>
+              <button type="button" *ngIf="!canManuallyLinkAppointment(appt)" class="btn-icon finance-action-btn" (click)="openEditModal(appt)" [disabled]="!canEditAppointment(appt)" title="Modifier le rendez-vous" aria-label="Modifier le rendez-vous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
               <button type="button" *ngIf="appt.status !== 'Completed' && appt.status !== 'Cancelled'" class="bf-rdv-complete" (click)="completeAppointment(appt)" [disabled]="!sessionValidationEnabled || appt.id <= sessionCutoverEventId" [title]="appt.id <= sessionCutoverEventId ? 'Ancien rendez-vous : validation manuelle requise' : 'Valider la séance'">Terminer</button>
               <button type="button" class="btn-icon danger" (click)="deleteAppointment(appt)" [disabled]="!appointmentCancelEnabled" title="Supprimer" aria-label="Supprimer le rendez-vous"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7"/></svg></button>
             </div>
@@ -195,7 +198,7 @@
 <div class="bf-modal-backdrop" *ngIf="showModal">
   <div class="bf-modal">
     <div class="bf-modal-head">
-      <h2>{{isEditMode ? 'Modifier le rendez-vous' : 'Ajouter un rendez-vous'}}</h2>
+      <h2>{{manualLinkMode ? 'Rattacher au dossier patient' : isEditMode ? 'Modifier le rendez-vous' : 'Ajouter un rendez-vous'}}</h2>
       <button type="button" (click)="closeModal()">×</button>
     </div>
 
@@ -203,7 +206,8 @@
       <p class="full appointment-correction-warning" *ngIf="needsAppointmentCorrection && !appointmentsCorrectEnabled">
         Ce rendez-vous a déjà été terminé, annulé ou corrigé. La capacité de correction sécurisée est indisponible ; aucun changement historique ne peut être enregistré.
       </p>
-      <label class="patient-search-wrap">Nom patient
+      <p class="full appointment-correction-warning" *ngIf="manualLinkMode">Seule la liaison au dossier sera enregistrée ; le statut, les horaires et les validations restent inchangés. Recherchez par nom, prénom ou téléphone et confirmez le centre du dossier sélectionné.</p>
+      <label class="patient-search-wrap">{{manualLinkMode ? 'Rechercher le patient (nom, prénom ou téléphone)' : 'Nom patient'}}
   <input
     type="text"
     [(ngModel)]="formData.text"
@@ -211,7 +215,7 @@
     required
     autocomplete="off"
     (input)="onPatientSearch()"
-    placeholder="Tapez le nom du patient..." />
+    [placeholder]="manualLinkMode ? 'Nom, prénom ou téléphone…' : 'Tapez le nom du patient…'" />
 
   <div class="patient-suggestions" *ngIf="showPatientSuggestions">
     <button
@@ -231,21 +235,23 @@
 
       <label>Centre
         <select [(ngModel)]="formData.center" name="center">
+          <option value="" *ngIf="manualLinkMode">Choisir / confirmer le centre</option>
           <option value="Tunis">Tunis</option>
           <option value="Sousse">Sousse</option>
           <option value="Sfax">Sfax</option>
         </select>
       </label>
+      <p class="full" *ngIf="manualLinkMode && selectedPatient" role="status">Confirmez le centre : <strong>{{selectedPatient.P_region || 'non renseigné'}}</strong>. Le dossier doit correspondre au centre du rendez-vous lorsqu’il est connu.</p>
 
-      <label>Date
+      <label *ngIf="!manualLinkMode">Date
         <input type="date" [(ngModel)]="formData.date" name="date" required />
       </label>
 
-      <label>Heure
+      <label *ngIf="!manualLinkMode">Heure
         <input type="time" [(ngModel)]="formData.time" name="time" required />
       </label>
 
-      <label>Durée
+      <label *ngIf="!manualLinkMode">Durée
         <select [(ngModel)]="formData.duration" name="duration">
           <option value="80 minutes">80 minutes</option>
           <option value="60 minutes">60 minutes</option>
@@ -254,7 +260,7 @@
         </select>
       </label>
 
-      <label>Statut
+      <label *ngIf="!manualLinkMode">Statut
         <select [(ngModel)]="formData.status" name="status">
   <option value="Pending" style="color:#d97706">En attente</option>
   <option value="Confirmed" style="color:#2563eb">Confirm&eacute;</option>
@@ -265,7 +271,7 @@
 
       <div class="bf-modal-actions full">
         <button class="bf-btn" type="button" (click)="closeModal()">Annuler</button>
-        <button class="bf-btn bf-btn-primary" type="submit" [disabled]="appointmentSaving || !canSaveAppointment">{{appointmentSaving ? "Enregistrement..." : "Enregistrer"}}</button>
+        <button class="bf-btn bf-btn-primary" type="submit" [disabled]="appointmentSaving || !canSaveAppointment">{{appointmentSaving ? "Enregistrement..." : manualLinkMode ? "Confirmer le rattachement" : "Enregistrer"}}</button>
       </div>
     </form>
   </div>

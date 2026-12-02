@@ -545,9 +545,14 @@ body { -webkit-text-size-adjust: 100%; }
     ) {
         width: 100% !important;
         max-width: 100% !important;
-        max-height: calc(100vh - 20px) !important;
-        max-height: calc(100dvh - 20px) !important;
+        max-height: calc(100vh - 24px) !important;
+        max-height: calc(100dvh - 24px) !important;
         border-radius: 14px !important;
+    }
+
+    app-admin-layout .patient-form-modal,
+    app-admin-layout .patient-details-modal {
+        max-height: min(calc(100dvh - 24px), 90vh) !important;
     }
 
     app-admin-layout .bf-modal:not(.patient-form-modal):not(.patient-details-modal),
