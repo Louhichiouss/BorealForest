@@ -7,6 +7,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { PatientComponent } from './patient.component';
 import { AppComponent } from '../app.component';
 import { ServiceService } from '../model/service.service';
+import { of, throwError } from 'rxjs';
 
 describe('PatientComponent', () => {
   let component: PatientComponent;
@@ -31,6 +32,97 @@ describe('PatientComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('prefills legacy reconciliation from dossier counters without adding sessions', () => {
+    component.isEditMode = true;
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.packPaymentMutationsEnabled = true;
+    component.patientTreatmentUpdateEnabled = true;
+    component.selectedPatient = { P_id: 42, P_n: 12, P_nbs: 5, P_pt: 300, pack_id: null } as any;
+    component.patientForm.patchValue({ pack_id: null, P_n: 12, P_nbs: 5 });
+
+    expect(component.canReconcileLegacyBalance).toBeTrue();
+    component.selectLegacyReconciliation();
+
+    expect(component.legacyReconciliationMode).toBeTrue();
+    expect(component.patientForm.get('treatment_sessions')?.value).toBe(12);
+    expect(component.patientForm.get('treatment_done')?.value).toBe(5);
+    expect(component.treatmentRemaining).toBe(7);
+    expect(component.patientForm.get('treatment_price')?.value).toBe('');
+    expect(component.patientForm.get('treatment_amount_paid')?.value).toBe('');
+  });
+
+  it('sends a new-pack operation from patient edit and reuses its idempotency key after a lost response', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.patientUpdateEnabled = true;
+    component.patientTreatmentUpdateEnabled = true;
+    component.packPaymentMutationsEnabled = true;
+    const service = (component as any).service;
+    service.getPatientPacks = jasmine.createSpy('getPatientPacks').and.returnValue(of({ success: 1, data: [], legacy_balances: [] }));
+    service.getPatientMedicalRecord = jasmine.createSpy('getPatientMedicalRecord').and.returnValue(of({ success: 1, data: { doctors: [], prescriptions: [] } }));
+    service.notifyPatientDataChanged = jasmine.createSpy('notifyPatientDataChanged');
+    const update = service.updatePatient = jasmine.createSpy('updatePatient')
+      .and.returnValues(throwError(() => ({ status: 0 })), of({ success: 1 }));
+    spyOn(component as any, 'savePrescriberIfProvided').and.callFake((_patientId: number, done: () => void) => done());
+    spyOn(component, 'loadPatients');
+
+    component.openEditModal({
+      P_id: 42, P_nom: 'Patient', P_prenom: 'Test', P_tel: '20123456', P_region: 'Tunis', P_sexe: 'Autre',
+      P_n: 18, P_nbs: 14, P_pt: 2000, pack_id: null
+    });
+    component.selectTreatmentType('pack');
+    component.patientForm.patchValue({
+      treatment_name: 'OHB 5', treatment_sessions: 5, treatment_done: 1,
+      treatment_price: '460', treatment_amount_paid: '460', treatment_started_on: '2026-12-01', treatment_valid_until: ''
+    });
+
+    component.savePatient();
+    component.savePatient();
+
+    const first = update.calls.argsFor(0)[0] as any;
+    const retry = update.calls.argsFor(1)[0] as any;
+    expect(first.treatment_operation).toEqual(jasmine.objectContaining({
+      action: 'assign_new_pack', sessions_total: 5, sessions_completed: 1, pack_price: 460, amount_paid: 460,
+      expected_P_n: 18, expected_P_nbs: 14, expected_P_pt: 2000
+    }));
+    expect(component.treatmentRemaining).toBe(4);
+    expect(retry.treatment_operation.request_id).toBe(first.treatment_operation.request_id);
+  });
+
+  it('sends historical reconciliation with existing counters and confirmed paid amount, without a new payment operation', () => {
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    component.patientUpdateEnabled = true;
+    component.patientTreatmentUpdateEnabled = true;
+    component.packPaymentMutationsEnabled = true;
+    const service = (component as any).service;
+    service.getPatientPacks = jasmine.createSpy('getPatientPacks').and.returnValue(of({ success: 1, data: [], legacy_balances: [] }));
+    service.getPatientMedicalRecord = jasmine.createSpy('getPatientMedicalRecord').and.returnValue(of({ success: 1, data: { doctors: [], prescriptions: [] } }));
+    service.notifyPatientDataChanged = jasmine.createSpy('notifyPatientDataChanged');
+    const update = service.updatePatient = jasmine.createSpy('updatePatient').and.returnValue(of({ success: 1 }));
+    spyOn(component as any, 'savePrescriberIfProvided').and.callFake((_patientId: number, done: () => void) => done());
+    spyOn(component, 'loadPatients');
+
+    component.openEditModal({
+      P_id: 43, P_nom: 'Patient', P_prenom: 'Historique', P_tel: '20123457', P_region: 'Sfax', P_sexe: 'Autre',
+      P_n: 12, P_nbs: 5, P_pt: 300, pack_id: null
+    });
+    component.selectLegacyReconciliation();
+    component.patientForm.patchValue({ treatment_amount_paid: '200', historical_paid_confirmed: true });
+
+    component.savePatient();
+
+    const operation = (update.calls.mostRecent().args[0] as any).treatment_operation;
+    expect(operation).toEqual(jasmine.objectContaining({
+      action: 'reconcile_legacy', sessions_total: 12, sessions_completed: 5,
+      amount_paid: 200, historical_paid_confirmed: true, expected_P_n: 12,
+      expected_P_nbs: 5, expected_P_pt: 300
+    }));
+    expect((update.calls.mostRecent().args[0] as any).P_n).toBeUndefined();
+    expect((update.calls.mostRecent().args[0] as any).P_nbs).toBeUndefined();
   });
 
   it('shows the selected treatment fields even when write capabilities are unavailable', () => {
@@ -141,7 +233,7 @@ describe('PatientComponent', () => {
     const modal: HTMLElement = fixture.nativeElement.querySelector('.patient-form-modal');
     const form: HTMLElement = modal.querySelector('.patient-form-container')!;
     expect(getComputedStyle(modal).overflow).toBe('hidden');
-    expect(parseFloat(getComputedStyle(modal).maxHeight)).toBeLessThanOrEqual(window.innerHeight * .9 + 1);
+    expect(modal.getBoundingClientRect().height).toBeLessThanOrEqual(document.documentElement.clientHeight * .9 + 1);
     expect(getComputedStyle(modal.querySelector('.patient-form-header') as HTMLElement).position).toBe('relative');
     expect(getComputedStyle(form.querySelector('.patient-form-scroll') as HTMLElement).overflowY).toBe('auto');
     expect(getComputedStyle(form.querySelector('.patient-form-footer') as HTMLElement).position).toBe('relative');
@@ -156,31 +248,16 @@ describe('PatientComponent', () => {
     fixture.detectChanges();
 
     const wrapper: HTMLElement = fixture.nativeElement.querySelector('.pathology-form-control');
-    const trigger = wrapper.querySelector<HTMLButtonElement>('.pathology-dropdown-trigger')!;
-    trigger.click();
-    fixture.detectChanges();
-    expect(component.pathologyDropdownOpen).toBeTrue();
-    expect(wrapper.querySelector('select')).toBeNull();
-    expect(getComputedStyle(wrapper.querySelector('.pathology-dropdown-panel') as HTMLElement).position).toBe('static');
-    expect(getComputedStyle(wrapper.querySelector('.pathology-dropdown-options') as HTMLElement).maxHeight).toBe('250px');
-
-    const search = component.patientForm.get('pathologySearch')!;
+    const select = wrapper.querySelector<HTMLSelectElement>('select[formControlName="pathologyChoice"]')!;
+    expect(select).not.toBeNull();
     const firstPathology = component.pathologyGroups[0].values[0];
-    search.setValue(firstPathology);
+    select.value = firstPathology;
+    select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain(firstPathology);
-    const option = Array.from(wrapper.querySelectorAll<HTMLButtonElement>('.pathology-option-group button'))
-      .find(button => button.textContent?.trim() === firstPathology)!;
-    option.click();
-    fixture.detectChanges();
     expect(component.patientForm.get('pathologyChoice')?.value).toBe(firstPathology);
-    expect(component.pathologyDropdownOpen).toBeFalse();
-
-    trigger.click();
-    fixture.detectChanges();
-    const other = Array.from(wrapper.querySelectorAll<HTMLButtonElement>('.pathology-dropdown-options button'))
-      .find(button => button.textContent?.includes('Autre'))!;
-    other.click();
+    select.value = component.otherPathologyChoice;
+    select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(component.isOtherPathology).toBeTrue();
     expect(fixture.nativeElement.querySelector('input[formControlName="P_c_other"]')).not.toBeNull();
@@ -250,6 +327,7 @@ describe('PatientComponent', () => {
     (component.patientForm as any).patchValue({
       P_id: 42, P_nom: 'Test', P_prenom: 'Patient', P_tel: '20123456',
       P_email: 'test@example.test', P_region: 'Tunis', P_sexe: 'Autre',
+      pack_id: 17,
       treatment_mode: 'single', treatment_type: 'single'
     });
 
@@ -274,6 +352,28 @@ describe('PatientComponent', () => {
     component.savePatient();
 
     expect(component.saveError).toContain('ne peuvent pas dépasser');
+  });
+
+  it('identifies incomplete and contradictory counters without changing them', () => {
+    expect(component.hasCounterAnomaly({ P_n: 4, P_nbs: 5 })).toBeTrue();
+    expect(component.hasCounterAnomaly({ P_n: null, P_nbs: 0 })).toBeTrue();
+    expect(component.hasCounterAnomaly({ P_n: 4, P_nbs: 2 })).toBeFalse();
+  });
+
+  it('shows counter anomalies in a compact alert and a styled review dialog', () => {
+    component.historicalCountersUpdateEnabled = true;
+    component.patientUpdateEnabled = true;
+    component.counterAnomalies = Array.from({ length: 7 }, (_, i) => ({ P_id: i + 1, P_nom: `Patient ${i + 1}`, P_prenom: 'Test', P_region: 'Tunis', P_n: 4, P_nbs: 5 }));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.patient-data-state.error')).toBeNull();
+    const openButton: HTMLButtonElement = fixture.nativeElement.querySelector('.counter-anomaly-open');
+    expect(openButton.textContent).toContain('Vérifier les 7 dossiers');
+    openButton.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('.counter-anomaly-card').length).toBe(7);
+    expect(fixture.nativeElement.querySelector('.counter-anomaly-correct')).not.toBeNull();
   });
 
   it('shows historical fields and calculates remaining sessions for any authenticated role when VPS capability is enabled', () => {

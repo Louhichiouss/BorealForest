@@ -13,18 +13,16 @@
     <div class="patient-data-state loading" *ngIf="patientsLoading" role="status">Chargement des dossiers patients…</div>
     <div class="patient-data-state error" *ngIf="patientsLoadError" role="alert">{{patientsLoadError}}</div>
 
-    <section class="patient-data-state error" *ngIf="historicalCountersUpdateEnabled && (counterAnomaliesLoading || counterAnomaliesError || counterAnomalies.length)" aria-labelledby="counter-anomalies-title">
-      <strong id="counter-anomalies-title">Compteurs historiques à vérifier</strong>
-      <span *ngIf="counterAnomaliesLoading" role="status">Vérification des dossiers autorisés…</span>
-      <span *ngIf="counterAnomaliesError" role="alert">{{counterAnomaliesError}}</span>
-      <span *ngIf="!counterAnomaliesLoading && !counterAnomaliesError">{{counterAnomalies.length}} dossier(s) nécessitent une vérification manuelle. Aucune valeur n’a été modifiée.</span>
-      <ul *ngIf="!counterAnomaliesLoading && counterAnomalies.length">
-        <li *ngFor="let anomaly of counterAnomalies">
-          {{anomaly.P_nom}} {{anomaly.P_prenom}} · {{anomaly.P_region || 'Centre inconnu'}} · attribuées {{anomaly.P_n ?? '—'}} · effectuées {{anomaly.P_nbs ?? '—'}}
-          <button type="button" (click)="openCounterAnomaly(anomaly)" [disabled]="!patientUpdateEnabled">Vérifier / corriger</button>
-        </li>
-      </ul>
-    </section>
+    <aside class="counter-anomaly-banner" *ngIf="historicalCountersUpdateEnabled && (counterAnomaliesLoading || counterAnomaliesError || counterAnomalies.length)" aria-labelledby="counter-anomalies-title">
+      <span class="counter-anomaly-banner-icon" aria-hidden="true">!</span>
+      <div class="counter-anomaly-banner-copy">
+        <strong id="counter-anomalies-title">Compteurs à vérifier</strong>
+        <small *ngIf="counterAnomaliesLoading" role="status">Vérification des dossiers autorisés…</small>
+        <small *ngIf="counterAnomaliesError" role="alert">{{counterAnomaliesError}}</small>
+        <small *ngIf="!counterAnomaliesLoading && !counterAnomaliesError">{{counterAnomalies.length}} dossier(s) nécessitent une vérification manuelle. Aucune valeur n’a été modifiée.</small>
+      </div>
+      <button type="button" class="counter-anomaly-open" *ngIf="!counterAnomaliesLoading && !counterAnomaliesError && counterAnomalies.length" (click)="openCounterAnomalies()">Vérifier les {{counterAnomalies.length}} dossiers</button>
+    </aside>
 
     <section class="bf-page-head">
       <div>
@@ -120,7 +118,24 @@
     </section>
   </main>
 
-  <div class="bf-modal-backdrop patient-modal-backdrop" *ngIf="showFormModal" (click)="$event.target === $event.currentTarget ? closeFormModal() : null">
+<div class="counter-anomaly-backdrop" *ngIf="showCounterAnomaliesModal" (click)="$event.target === $event.currentTarget ? closeCounterAnomalies() : null">
+  <section class="counter-anomaly-modal" role="dialog" aria-modal="true" aria-labelledby="counter-anomaly-modal-title">
+    <header class="counter-anomaly-modal-header">
+      <div><span class="counter-anomaly-eyebrow">REVUE MANUELLE</span><h2 id="counter-anomaly-modal-title">{{counterAnomalies.length}} dossiers à vérifier</h2><p>Les compteurs sont affichés tels qu’ils sont enregistrés. Aucune correction automatique n’est appliquée.</p></div>
+      <button type="button" class="counter-anomaly-close" (click)="closeCounterAnomalies()" aria-label="Fermer la liste des dossiers">×</button>
+    </header>
+    <div class="counter-anomaly-list">
+      <article class="counter-anomaly-card" *ngFor="let anomaly of counterAnomalies">
+        <div class="counter-anomaly-card-main"><div><h3>{{anomaly.P_nom}} {{anomaly.P_prenom}}</h3><span class="counter-anomaly-center">{{anomaly.P_region || 'Centre inconnu'}}</span></div><span class="counter-anomaly-state">{{anomaly.P_nbs > anomaly.P_n ? 'Effectuées supérieures au quota' : 'Compteur absent ou illisible'}}</span></div>
+        <div class="counter-anomaly-values"><span>Attribuées <strong>{{anomaly.P_n ?? '—'}}</strong></span><span>Effectuées <strong>{{anomaly.P_nbs ?? '—'}}</strong></span></div>
+        <button type="button" class="counter-anomaly-correct" (click)="openCounterAnomaly(anomaly)" [disabled]="!patientUpdateEnabled">Vérifier / corriger ce dossier</button>
+      </article>
+    </div>
+    <footer class="counter-anomaly-modal-footer"><button type="button" class="bf-btn" (click)="closeCounterAnomalies()">Fermer</button></footer>
+  </section>
+</div>
+
+<div class="bf-modal-backdrop patient-modal-backdrop" *ngIf="showFormModal" (click)="$event.target === $event.currentTarget ? closeFormModal() : null">
     <section class="bf-modal patient-form-modal" role="dialog" aria-modal="true" aria-labelledby="patient-form-title">
       <header class="bf-modal-head patient-form-header"><div><h2 id="patient-form-title">{{isEditMode ? 'Modifier le patient' : 'Ajouter un patient'}}</h2></div><button type="button" (click)="closeFormModal()" aria-label="Fermer"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
       <form id="patient-form" [formGroup]="patientForm" (ngSubmit)="savePatient()" class="patient-form-container">

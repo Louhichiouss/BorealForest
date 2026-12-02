@@ -47,6 +47,7 @@ export class PatientComponent implements OnInit, OnDestroy {
   counterAnomaliesLoading = false;
   counterAnomaliesError = '';
   counterCorrectionReason = '';
+  showCounterAnomaliesModal = false;
   apiAuthenticated = false;
   apiRole = '';
   savingPatient = false;
@@ -169,7 +170,7 @@ photo = '';
     });
     this.authSubscription = this.authState.user$.subscribe(user => {
       if (user) this.onApiAuthenticated(user);
-      else this.onApiLoggedOut();
+      else { this.showCounterAnomaliesModal = false; this.counterAnomalies = []; this.onApiLoggedOut(); }
     });
     this.centerSubscription = this.centerContext.selectedCentre$.subscribe(center => {
       const changed = this.centerFilter !== center;
@@ -285,9 +286,12 @@ photo = '';
       || !Number.isInteger(planned) || !Number.isInteger(done) || planned < 0 || done < 0 || done > planned;
   }
   openCounterAnomaly(patient: any): void {
+    this.showCounterAnomaliesModal = false;
     this.openEditModal(patient);
     this.counterCorrectionReason = '';
   }
+  openCounterAnomalies(): void { if (!this.counterAnomaliesLoading && this.counterAnomalies.length) this.showCounterAnomaliesModal = true; }
+  closeCounterAnomalies(): void { this.showCounterAnomaliesModal = false; }
   get historicalRemaining(): number {
     const assigned = Number(this.patientForm.get('P_n')?.value ?? 0);
     const completed = Number(this.patientForm.get('P_nbs')?.value ?? 0);
@@ -1015,8 +1019,8 @@ photo = '';
           || (formValue.treatment_valid_until && formValue.treatment_started_on && formValue.treatment_valid_until < formValue.treatment_started_on)) {
           this.saveError = 'Vérifiez les séances, le nom, les montants et les dates du traitement.'; this.popup.notify(this.saveError, 'error'); return;
         }
-        if (shouldAssignNewPack && (!formValue.treatment_started_on || enteredDone !== 0)) {
-          this.saveError = 'Un nouveau pack exige une date de début et commence avec zéro séance effectuée.'; this.popup.notify(this.saveError, 'error'); return;
+        if (shouldAssignNewPack && !formValue.treatment_started_on) {
+          this.saveError = 'Un nouveau pack exige une date de début.'; this.popup.notify(this.saveError, 'error'); return;
         }
         if (shouldReconcileLegacy && (!this.canReconcileLegacyBalance || enteredTotal !== planned || enteredDone !== completed
           || remaining < 1 || !formValue.historical_paid_confirmed || !Number.isFinite(Number(this.selectedPatient?.P_pt)))) {
@@ -1033,7 +1037,7 @@ photo = '';
           treatment_type: this.treatmentMode,
           pack_name: this.treatmentMode === 'single' ? 'Séances à l’unité' : String(formValue.treatment_name || '').trim(),
           sessions_total: enteredTotal,
-          sessions_completed: shouldReconcileLegacy ? enteredDone : 0,
+          sessions_completed: enteredDone,
           pack_price: recordedPackPrice,
           amount_paid: enteredPaid,
           started_on: formValue.treatment_started_on || null,
