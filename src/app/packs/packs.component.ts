@@ -24,6 +24,7 @@ export class PacksComponent implements OnInit, OnDestroy {
   customEnd = '';
   showCustomDates = false;
   loading = false;
+  hasLoadedValidData = false;
   packMetadataAvailable = false;
   message = '';
   loadError = '';
@@ -88,7 +89,7 @@ export class PacksComponent implements OnInit, OnDestroy {
   onCenterFilterChange(value: string): void { this.centre = this.centerContext.setSelectedCentre(value); }
 
   onApiAuthenticated(_user: any): void { this.apiAuthenticated = true; this.loadMutationCapabilities(); this.load(); this.loadPatients(); }
-  onApiLoggedOut(): void { this.detailPack = null; this.apiAuthenticated = false; this.packMutationsEnabled = false; this.packPaymentMutationsEnabled = false; this.rfidCardsEnabled = false; this.rows = []; this.filtered = []; this.patients = []; this.packMetadataAvailable = false; this.showPackForm = false; this.message = ''; this.loadError = ''; }
+  onApiLoggedOut(): void { this.detailPack = null; this.apiAuthenticated = false; this.packMutationsEnabled = false; this.packPaymentMutationsEnabled = false; this.rfidCardsEnabled = false; this.rows = []; this.filtered = []; this.patients = []; this.packMetadataAvailable = false; this.hasLoadedValidData = false; this.showPackForm = false; this.message = ''; this.loadError = ''; }
 
   private loadMutationCapabilities(): void {
     this.packMutationsEnabled = false;
@@ -203,23 +204,20 @@ export class PacksComponent implements OnInit, OnDestroy {
     this.service.getPatientPacks().subscribe({
       next: (res: any) => {
         if (Number(res?.success) === 0 || !Array.isArray(res?.data)) {
-          this.rows = [];
-          this.filtered = [];
-          this.packMetadataAvailable = false;
           this.loadError = 'La réponse du service Packs est invalide.';
+          this.popup.notify(this.loadError, 'error', 'Chargement des packs');
           this.loading = false;
           return;
         }
         this.rows = res.data;
+        this.hasLoadedValidData = true;
         this.packMetadataAvailable = this.rows.some(row => this.hasPack(row));
         this.applyFilters();
         this.loading = false;
       },
       error: () => {
-        this.rows = [];
-        this.filtered = [];
-        this.packMetadataAvailable = false;
         this.loadError = 'Impossible de charger les packs. Vérifiez le service local et la configuration OHB.';
+        this.popup.notify(this.loadError, 'error', 'Chargement des packs');
         this.loading = false;
       }
     });
@@ -362,10 +360,14 @@ export class PacksComponent implements OnInit, OnDestroy {
   async deletePack(row: any): Promise<void> {
     if (!this.packMutationsEnabled || this.deletingPack || !row?.pack_id) return;
 
+    const completed = Math.max(0, Number(row.sessions_completed ?? row.done_sessions ?? 0));
+    const total = Math.max(completed, Number(row.sessions_total ?? row.sessions_added ?? 0));
+    const remaining = Math.max(0, total - completed);
+    const paid = this.formatMoney(row.amount_paid, row.financial_values_visible === true);
     const confirmed = await this.popup.confirm(
-      'Supprimer ce pack ? Les compteurs du patient seront actualises si la suppression est autorisee.',
-      'Supprimer le pack',
-      'Supprimer'
+      `Confirmez l\u2019annulation du pack \u00ab ${row.display_pack_name || row.pack_name || 'Pack OHB'} \u00bb de ${row.patient_name || 'ce patient'} (${completed} s\u00e9ance(s) effectu\u00e9e(s), ${remaining} restante(s)). Les s\u00e9ances effectu\u00e9es et les validations RFID/Rendez-vous seront conserv\u00e9es; seules les s\u00e9ances non r\u00e9alis\u00e9es seront retir\u00e9es du quota. Les paiements confirm\u00e9s (${paid}) seront annul\u00e9s dans la comptabilit\u00e9, sans remboursement bancaire automatique.`,
+      'Annuler le pack',
+      'Confirmer l\u2019annulation'
     );
 
     if (!confirmed || this.deletingPack) return;
@@ -373,23 +375,23 @@ export class PacksComponent implements OnInit, OnDestroy {
     this.deletingPack = true;
     this.message = '';
     this.loadError = '';
-
     this.service.deletePatientPack(Number(row.pack_id)).subscribe({
       next: (res: any) => {
         this.deletingPack = false;
-
         if (Number(res?.success) !== 1) {
-          this.loadError = res?.message || 'Suppression impossible.';
+          this.popup.notify(res?.message || 'Annulation impossible.', 'error', 'Annulation du pack');
           return;
         }
-
         this.detailPack = null;
-        this.message = 'Pack supprimé avec succès.';
+        this.rows = this.rows.filter(item => Number(item.pack_id) !== Number(row.pack_id));
+        this.packMetadataAvailable = this.rows.some(item => this.hasPack(item));
+        this.applyFilters();
+        this.popup.notify('Pack annul\u00e9. Les s\u00e9ances effectu\u00e9es et validations sont conserv\u00e9es.', 'success', 'Pack annul\u00e9');
         this.service.notifyPatientDataChanged();
       },
       error: (err: any) => {
         this.deletingPack = false;
-        this.loadError = err?.error?.message || 'Impossible de supprimer ce pack.';
+        this.popup.notify(err?.error?.message || 'Impossible d\u2019annuler ce pack.', 'error', 'Annulation du pack');
       }
     });
   }
