@@ -105,7 +105,7 @@
       <footer class="cash-table-footer"><span>Total : {{statsValue('total_closures')}} · Validées : {{statsValue('validated_closures')}} · Brouillons : {{statsValue('draft_closures')}} · Écart total : {{formatMoney(stats?.['total_difference'])}}</span><span *ngIf="loading" class="cash-loading">Actualisation…</span></footer>
     </section>
 
-    <section class="cash-table-card cash-detail-card" *ngIf="selectedClosure as closure">
+    <div class="cash-modal-backdrop" *ngIf="selectedClosure && !showForm"><section class="cash-modal" role="dialog" aria-modal="true" *ngIf="selectedClosure as closure" (click)="$event.stopPropagation()">
       <header class="cash-card-heading"><div><h2>Détail de la clôture — Centre {{closure.centre}}</h2><p>Clôture du {{displayDate(closure.closure_date)}} · Responsable : {{closure.responsible_name || 'Indisponible'}}</p></div><div class="cash-detail-actions"><span class="cash-status" [class.validated]="closure.status === 'validated'">{{statusLabel(closure.status)}}</span><button class="cash-button light" type="button" (click)="openEdit(closure)">Modifier / corriger</button><button class="cash-button light" type="button" (click)="print()">Imprimer</button></div></header>
       <div class="cash-table-scroll">
         <table class="cash-detail-table"><thead><tr><th>Rubrique</th><th>Mode de paiement</th><th>Montant (TND)</th><th>Remarques</th></tr></thead><tbody>
@@ -133,7 +133,7 @@
           <tr *ngIf="detailsLoading"><td colspan="4" class="cash-empty">Chargement du détail historique…</td></tr><tr *ngIf="!selectedDetails && !detailsLoading"><td colspan="4" class="cash-empty">Le détail historique est indisponible.</td></tr>
         </tbody></table>
       </div>
-    </section>
+    <div style="padding:16px; text-align:right"><button class="cash-button light" type="button" (click)="selectedClosure = null; selectedDetails = null">Fermer</button></div></section></div>
 
     <div class="cash-modal-backdrop" *ngIf="showForm" (click)="closeForm()">
       <section class="cash-modal" role="dialog" aria-modal="true" aria-labelledby="cash-form-title" (click)="$event.stopPropagation()">
