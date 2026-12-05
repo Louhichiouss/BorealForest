@@ -458,6 +458,11 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   private finishSave(message: string): void {
     this.saving = false;
     this.showForm = false;
+    this.editing = null;
+    this.selectedClosure = null;
+    this.selectedDetails = null;
+    this.detailsLoading = false;
+    this.dailySummary = null;
     this.notice = message;
     this.service.notifyFinanceChanged();
     this.load();
