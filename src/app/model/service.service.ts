@@ -258,6 +258,10 @@ export class ServiceService {
     return this.securePost<any>('api/finance_legacy_mutations.php', { kind, id, values, request_id: requestId, action: 'update' });
   }
 
+  correctPackPaymentMethod(data: Record<string, unknown>): Observable<any> {
+    return this.securePost<any>('api/patient_pack_payment_method_correction.php', data);
+  }
+
   reverseFinanceLegacyEntry(kind: 'receipt' | 'expense', id: number, requestId: string): Observable<any> {
     return this.securePost<any>('api/finance_legacy_mutations.php', { kind, id, request_id: requestId, action: 'reverse' });
   }

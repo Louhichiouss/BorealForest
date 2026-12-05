@@ -1,8 +1,10 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Subscription, finalize, timeout } from 'rxjs';
 import { ServiceService } from '../model/service.service';
 import { AdminCenterContextService } from '../shared/admin-center-context.service';
 import { AuthSessionStateService, ApiSessionUser } from '../shared/auth-session-state.service';
+import { cashVariance, expectedCashBalance, summaryMatchesRequest } from './cash-closure-calculations';
+import { buildCashClosurePdf } from './cash-closure-pdf';
 
 interface CashClosure {
   id: number;
@@ -65,7 +67,15 @@ interface UnclassifiedReceipt {
   effective_date: string;
   amount: number | string;
   payment_method?: string | null;
+  payment_reference?: string | null;
+  patient_id?: number | null;
+  patient_name?: string | null;
   payment_state: string;
+}
+
+interface ReceiptClassificationDraft {
+  method: string;
+  reason: string;
 }
 
 interface UnclassifiedExpense {
@@ -123,11 +133,20 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     { value: 'card', label: 'Carte' }
   ];
   expenseClassification: Record<number, { method: string; state: string }> = {};
+  receiptClassification: Record<number, ReceiptClassificationDraft> = {};
+  receiptCorrectionOpen = false;
+  selectedReceipt: UnclassifiedReceipt | null = null;
+  receiptCorrectionDraft: ReceiptClassificationDraft = { method: '', reason: '' };
   classifyingExpenseId: number | null = null;
+  classifyingReceiptId: number | null = null;
   canWriteClosure = false;
   canConfirmClosure = false;
   canClassifyLegacyExpense = false;
   canConfirmLegacyExpense = false;
+  canClassifyPackPayment = false;
+  summaryError = '';
+  private summaryRequestSequence = 0;
+  private historyRequestSequence = 0;
   private capabilitiesSubscription?: Subscription;
 
   private authSubscription?: Subscription;
@@ -148,12 +167,14 @@ export class CashClosureComponent implements OnInit, OnDestroy {
         this.canConfirmClosure = capabilities['cashClosuresConfirm'] === true;
         this.canClassifyLegacyExpense = capabilities['financeLegacy'] === true;
         this.canConfirmLegacyExpense = capabilities['financeLedgerConfirm'] === true;
+        this.canClassifyPackPayment = capabilities['packPaymentMethodCorrection'] === true;
       },
       error: () => {
         this.canWriteClosure = false;
         this.canConfirmClosure = false;
         this.canClassifyLegacyExpense = false;
         this.canConfirmLegacyExpense = false;
+        this.canClassifyPackPayment = false;
       }
     });
     this.authSubscription = this.authState.user$.subscribe(user => {
@@ -198,26 +219,33 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     if (!this.classificationComplete) return null;
     const opening = this.numeric(this.formDraft.opening_balance);
     const summaryOpening = this.numeric(this.dailySummary?.opening_balance);
-    return opening !== null && summaryOpening !== null && opening === summaryOpening
-      ? this.numeric(this.dailySummary?.expected_balance)
-      : null;
+    if (opening === null || (summaryOpening !== null && opening !== summaryOpening)) return null;
+    return expectedCashBalance(
+      opening,
+      this.dailySummary?.cash_receipts,
+      this.dailySummary?.cash_expenses,
+      this.dailySummary?.cash_adjustments ?? 0,
+      true
+    );
   }
 
   get varianceForDraft(): number | null {
     const actual = this.numeric(this.formDraft.actual_cash_balance);
-    const summaryActual = this.numeric(this.dailySummary?.actual_balance ?? this.dailySummary?.closure?.actual_balance);
-    const summaryDifference = this.numeric(this.dailySummary?.difference ?? this.dailySummary?.closure?.difference ?? this.dailySummary?.closure?.difference_amount);
-    return actual !== null && summaryActual !== null && actual === summaryActual
-      ? summaryDifference
-      : null;
+    return cashVariance(actual, this.expectedForDraft);
   }
 
   get classificationComplete(): boolean {
     return this.dailySummary?.classification_complete === true && this.numeric(this.dailySummary?.unclassified_count) === 0;
   }
 
+  get firstClosureNeedsOpening(): boolean {
+    return !!this.showForm && !this.editing && !!this.dailySummary &&
+      this.dailySummary.opening_balance == null && !this.dailySummary.closure;
+  }
+
   load(): void {
     if (!this.authenticated) return;
+    const requestSequence = ++this.historyRequestSequence;
     this.loading = true;
     this.error = '';
     this.unavailable = false;
@@ -227,42 +255,72 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     if (this.responsibleFilter) filters['responsible_user_id'] = this.responsibleFilter;
     if (this.statusFilter) filters['status'] = this.statusFilter;
 
-    let pending = 3;
-    const done = () => { if (--pending === 0) this.loading = false; };
-    this.service.getCashClosures(filters).subscribe({
+    let pending = 2;
+    const done = () => { if (requestSequence === this.historyRequestSequence && --pending === 0) this.loading = false; };
+    this.service.getCashClosures(filters).pipe(timeout({ first: 15000 }), finalize(done)).subscribe({
       next: response => {
+        if (requestSequence !== this.historyRequestSequence) return;
         if (Number(response?.success) !== 1) { this.error = response?.message || 'Le serveur n’a pas retourné l’historique.'; this.unavailable = true; }
         else this.closures = Array.isArray(response?.data) ? response.data : (Array.isArray(response?.items) ? response.items : []);
-        done();
       },
-      error: error => { this.error = this.errorMessage(error); this.unavailable = true; this.closures = []; done(); }
+      error: error => { if (requestSequence !== this.historyRequestSequence) return; this.error = this.errorMessage(error); this.unavailable = true; this.closures = []; }
     });
-    this.service.getCashClosureStats(filters).subscribe({
+    this.service.getCashClosureStats(filters).pipe(timeout({ first: 15000 }), finalize(done)).subscribe({
       next: response => {
+        if (requestSequence !== this.historyRequestSequence) return;
         if (Number(response?.success) === 1) this.stats = response?.data || null;
         else { this.stats = null; if (!this.error) this.error = response?.message || 'Les indicateurs sont indisponibles.'; }
-        done();
       },
-      error: error => { this.stats = null; if (!this.error) this.error = this.errorMessage(error); this.unavailable = true; done(); }
+      error: error => { if (requestSequence !== this.historyRequestSequence) return; this.stats = null; if (!this.error) this.error = this.errorMessage(error); this.unavailable = true; }
     });
     this.loadDailySummary(this.searchDate, this.centreFilter);
   }
 
   loadDailySummary(date: string, centre: string): void {
+    const requestSequence = ++this.summaryRequestSequence;
     this.summarySubscription?.unsubscribe();
     this.dailySummary = null;
+    this.summaryError = '';
+    this.receiptClassification = {};
     if (!this.authenticated || !date) { this.summaryLoading = false; return; }
+    if (!centre && !this.user?.centre_scope) {
+      this.summaryError = 'Sélectionnez un centre précis pour afficher le résumé et effectuer une clôture.';
+      this.summaryLoading = false;
+      return;
+    }
     this.summaryLoading = true;
-    this.summarySubscription = this.service.getCashClosureSummary({ date, centre: centre || '' }).subscribe({
+    const finishSummary = () => { if (requestSequence === this.summaryRequestSequence) this.summaryLoading = false; };
+    this.summarySubscription = this.service.getCashClosureSummary({ date, centre: centre || this.user?.centre_scope || '' })
+      .pipe(timeout({ first: 15000 }), finalize(finishSummary)).subscribe({
       next: response => {
-        this.dailySummary = Number(response?.success) === 1 ? (response?.data || null) : null;
+        if (requestSequence !== this.summaryRequestSequence) return;
+        const summary = Number(response?.success) === 1 ? (response?.data || null) : null;
+        if (summary && !summaryMatchesRequest(summary, date, centre, this.user?.centre_scope)) {
+          this.dailySummary = null;
+          this.summaryError = 'Le résumé reçu ne correspond pas à la date ou au centre sélectionné. Rechargez les filtres avant de poursuivre.';
+          this.summaryLoading = false;
+          return;
+        }
+        this.dailySummary = summary;
+        if (this.showForm && !this.editing && !this.formDraft.opening_balance &&
+          this.formDraft.closure_date === date && this.formDraft.centre === (centre || this.user?.centre_scope || summary?.centre)) {
+          const carriedOpening = this.numeric(summary?.opening_balance);
+          if (carriedOpening !== null) this.formDraft.opening_balance = String(carriedOpening);
+        }
         this.expenseClassification = {};
         (this.dailySummary?.unclassified_expenses || []).forEach(expense => {
           this.expenseClassification[expense.id] = { method: '', state: expense.payment_state === 'unknown' ? '' : expense.payment_state };
         });
-        this.summaryLoading = false;
+        (this.dailySummary?.unclassified_receipts || []).forEach(receipt => {
+          if (receipt.source === 'pack_payment') this.receiptClassification[receipt.id] = { method: '', reason: '' };
+        });
+        if (!summary && Number(response?.success) !== 1) this.summaryError = response?.message || 'Le résumé de caisse est indisponible.';
       },
-      error: () => { this.dailySummary = null; this.summaryLoading = false; }
+      error: error => {
+        if (requestSequence !== this.summaryRequestSequence) return;
+        this.dailySummary = null;
+        this.summaryError = this.errorMessage(error);
+      }
     });
   }
 
@@ -290,7 +348,10 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     this.formDraft = {
       centre: this.centreFilter || (this.user?.centre_scope || ''),
       closure_date: this.searchDate || this.today(),
-      opening_balance: '', actual_cash_balance: '', observations: ''
+      opening_balance: this.dailySummary && this.dailySummary.closure_date === (this.searchDate || this.today()) &&
+        this.dailySummary.centre === (this.centreFilter || this.user?.centre_scope || 'Tous les centres') &&
+        this.dailySummary.opening_balance != null ? String(this.dailySummary.opening_balance) : '',
+      actual_cash_balance: '', observations: ''
     };
     this.showForm = true;
     this.loadDailySummary(this.formDraft.closure_date, this.formDraft.centre);
@@ -313,7 +374,11 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   }
 
   closeForm(): void { if (!this.saving) this.showForm = false; }
-  refreshDraftSummary(): void { this.loadDailySummary(this.formDraft.closure_date, this.formDraft.centre); }
+  refreshDraftSummary(): void {
+    if (!this.editing) this.formDraft.opening_balance = '';
+    this.dailySummary = null;
+    this.loadDailySummary(this.formDraft.closure_date, this.formDraft.centre);
+  }
 
   saveDraft(): void { this.submit('draft'); }
   validateClosure(): void { this.submit('validated'); }
@@ -404,16 +469,41 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     this.detailsLoading = true;
     this.service.getCashClosureSummary({ centre: row.centre, date: row.closure_date }).subscribe({
       next: response => {
+        if (this.selectedClosure?.id !== row.id) return;
         this.detailsLoading = false;
-        if (Number(response?.success) === 1) this.selectedDetails = response?.data || null;
+        if (Number(response?.success) === 1 && summaryMatchesRequest(response?.data, row.closure_date, row.centre, null)) this.selectedDetails = response?.data || null;
+        else if (Number(response?.success) === 1) this.error = 'Le détail reçu ne correspond pas à cette date ou à ce centre.';
         else this.error = response?.message || 'Le détail historique est indisponible.';
       },
-      error: error => { this.detailsLoading = false; this.error = this.errorMessage(error); }
+      error: error => { if (this.selectedClosure?.id === row.id) { this.detailsLoading = false; this.error = this.errorMessage(error); } }
     });
   }
 
   print(): void { window.print(); }
-  exportPdf(): void { window.print(); }
+  async exportPdf(): Promise<void> {
+    const page = document.querySelector<HTMLElement>('.cash-closure-page');
+    if (!page) { this.error = 'Le contenu de la clôture est indisponible pour l’export.'; return; }
+    this.error = '';
+    this.notice = '';
+    try {
+      const date = (this.searchDate || this.today()).replace(/[^0-9-]/g, '');
+      const centre = (this.centreFilter || 'tous-centres').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9-]/g, '-');
+      const filename = `cloture-caisse-${centre}-${date}.pdf`;
+      const pdf = await buildCashClosurePdf(page, filename);
+      const url = URL.createObjectURL(pdf);
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = filename;
+      download.style.display = 'none';
+      document.body.appendChild(download);
+      download.click();
+      download.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.notice = 'Le PDF de clôture a été généré.';
+    } catch (error) {
+      this.error = `Échec de la génération PDF : ${this.errorMessage(error)}`;
+    }
+  }
   statusLabel(status: string): string { return status === 'validated' ? 'Validée' : status === 'draft' ? 'Brouillon' : status || 'Indisponible'; }
   isNegative(value: unknown): boolean { const amount = this.numeric(value); return amount !== null && amount < 0; }
   kpiValue(key: string): string {
@@ -433,7 +523,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   statsValue(key: string): string { return this.stats && this.stats[key] != null ? String(this.stats[key]) : 'Indisponible'; }
   formatMoney(value: unknown): string {
     const amount = this.numeric(value);
-    return amount === null ? '0' : `${amount.toLocaleString('fr-TN', { minimumFractionDigits: 0, maximumFractionDigits: 3 })} DT`;
+    return amount === null ? '—' : `${amount.toLocaleString('fr-TN', { minimumFractionDigits: 0, maximumFractionDigits: 3 })} DT`;
   }
   displayDate(value?: string | null): string {
     if (!value) return '—';
@@ -471,6 +561,47 @@ export class CashClosureComponent implements OnInit, OnDestroy {
         this.load();
       },
       error: error => { this.classifyingExpenseId = null; this.error = this.errorMessage(error); }
+    });
+  }
+  openReceiptCorrection(receipt: UnclassifiedReceipt): void {
+    if (!this.canClassifyPackPayment || receipt.source !== 'pack_payment' || this.classifyingReceiptId !== null) return;
+    this.selectedReceipt = receipt;
+    this.receiptCorrectionDraft = { method: '', reason: '' };
+    this.receiptCorrectionOpen = true;
+  }
+
+  closeReceiptCorrection(): void {
+    if (this.classifyingReceiptId !== null) return;
+    this.receiptCorrectionOpen = false;
+    this.selectedReceipt = null;
+    this.receiptCorrectionDraft = { method: '', reason: '' };
+  }
+
+  confirmReceiptCorrection(): void {
+    const receipt = this.selectedReceipt;
+    const method = this.receiptCorrectionDraft.method;
+    const reason = this.receiptCorrectionDraft.reason.trim();
+    if (!receipt || !this.canClassifyPackPayment || receipt.source !== 'pack_payment' ||
+      !this.paymentMethods.some(option => option.value === method) || reason.length < 8 || this.classifyingReceiptId !== null) return;
+    this.classifyingReceiptId = receipt.id;
+    this.error = '';
+    this.service.correctPackPaymentMethod({
+      payment_id: receipt.id,
+      payment_method: method,
+      expected_payment_method: receipt.payment_method ?? null,
+      reason,
+      request_id: this.requestId()
+    }).subscribe({
+      next: response => {
+        this.classifyingReceiptId = null;
+        if (Number(response?.success) !== 1) { this.error = response?.message || 'La correction du moyen de paiement a été refusée.'; return; }
+        this.receiptCorrectionOpen = false;
+        this.selectedReceipt = null;
+        this.notice = 'Moyen de paiement corrigé depuis le paiement source et inscrit à l’audit.';
+        this.service.notifyFinanceChanged();
+        this.load();
+      },
+      error: error => { this.classifyingReceiptId = null; this.error = this.errorMessage(error); }
     });
   }
   private emptyDraft(): { centre: string; closure_date: string; opening_balance: string; actual_cash_balance: string; observations: string } {

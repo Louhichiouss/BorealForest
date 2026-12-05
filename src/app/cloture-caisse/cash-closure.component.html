@@ -7,6 +7,7 @@
 
     <p class="cash-notice" *ngIf="notice" role="status">{{notice}}</p>
     <p class="cash-error" *ngIf="error" role="status">{{error}}</p>
+    <p class="cash-error" *ngIf="summaryError" role="alert">{{summaryError}}</p>
     <p class="cash-classification-warning" *ngIf="dailySummary && dailySummary.classification_complete === false" role="alert">Classification des mouvements incomplète : {{dailySummary.unclassified_count ?? 'Nombre indisponible'}} opération(s) à traiter avant l'enregistrement d'une clôture.</p>
 
     <section class="cash-classification-card" *ngIf="dailySummary?.unclassified_expenses?.length" aria-labelledby="cash-classification-title">
@@ -22,15 +23,38 @@
       <p class="cash-classification-help" *ngIf="!canClassifyLegacyExpense">La capacité de correction des opérations historiques est indisponible pour ce compte.</p>
     </section>
 
-    <section class="cash-classification-card" *ngIf="dailySummary?.unclassified_receipts?.length" aria-labelledby="cash-unclassified-receipts-title">
+    <section class="cash-classification-card cash-receipt-classification" *ngIf="dailySummary?.unclassified_receipts?.length" aria-labelledby="cash-unclassified-receipts-title">
       <header><div><h2 id="cash-unclassified-receipts-title">Encaissements à vérifier</h2><p>Un moyen de paiement ou un statut manque sur ces règlements. Ils sont exclus du solde espèces et bloquent la validation jusqu’à correction dans le registre source.</p></div></header>
       <div class="cash-classification-list">
         <article *ngFor="let receipt of dailySummary?.unclassified_receipts">
           <div class="cash-classification-info"><strong>{{receipt.source === 'pack_payment' ? 'Paiement de pack' : receipt.source === 'invoice_payment' ? 'Paiement de facture' : 'Recette historique'}} · #{{receipt.id}}</strong><span>{{receipt.centre}} · {{displayDate(receipt.effective_date)}} · {{formatMoney(receipt.amount)}}</span></div>
           <span class="cash-status">{{receipt.payment_method || 'Moyen inconnu'}} · {{receipt.payment_state}}</span>
+          <button *ngIf="receipt.source === 'pack_payment' && canClassifyPackPayment" class="cash-button primary" type="button" (click)="openReceiptCorrection(receipt)" [disabled]="classifyingReceiptId !== null">Corriger le moyen de paiement</button>
         </article>
       </div>
+      <p class="cash-classification-help">Aucun moyen n’est attribué automatiquement. Pour les paiements de pack, la correction exige un compte autorisé et une justification enregistrée dans l’audit.</p>
+      <p class="cash-classification-help" *ngIf="!canClassifyPackPayment">La correction des paiements de pack n’est pas activée pour ce compte ou cette API.</p>
     </section>
+
+    <div class="cash-modal-backdrop" *ngIf="receiptCorrectionOpen && selectedReceipt as receipt" (click)="closeReceiptCorrection()">
+      <section class="cash-modal cash-payment-correction-modal" role="dialog" aria-modal="true" aria-labelledby="payment-correction-title" (click)="$event.stopPropagation()">
+        <header><div><span>CORRECTION AUDITÉE</span><h2 id="payment-correction-title">Corriger le moyen de paiement</h2></div><button type="button" class="cash-close" aria-label="Fermer" (click)="closeReceiptCorrection()" [disabled]="classifyingReceiptId !== null">×</button></header>
+        <form (ngSubmit)="confirmReceiptCorrection()">
+          <div class="cash-form-grid payment-correction-grid">
+            <label>Référence du paiement<input name="correction_reference" [value]="receipt.payment_reference || ('#' + receipt.id)" readonly></label>
+            <label>Patient<input name="correction_patient" [value]="receipt.patient_name || (receipt.patient_id ? 'Patient #' + receipt.patient_id : 'Non disponible')" readonly></label>
+            <label>Centre<input name="correction_centre" [value]="receipt.centre" readonly></label>
+            <label>Date du paiement<input name="correction_date" [value]="receipt.effective_date" readonly></label>
+            <label>Montant<input name="correction_amount" [value]="formatMoney(receipt.amount)" readonly></label>
+            <label>Moyen de paiement<select name="correction_method" [(ngModel)]="receiptCorrectionDraft.method" required><option value="">Choisir un moyen</option><option *ngFor="let method of paymentMethods" [value]="method.value">{{method.label}}</option></select></label>
+            <label class="full">Justification<textarea name="correction_reason" rows="3" maxlength="500" minlength="8" [(ngModel)]="receiptCorrectionDraft.reason" placeholder="Indiquez le justificatif consulté et le motif de la correction" required></textarea></label>
+          </div>
+          <p class="cash-classification-help">Le paiement source sera mis à jour. Le montant, le statut et les compteurs du patient ne seront pas modifiés. Une clôture déjà validée doit suivre sa procédure de correction.</p>
+          <p class="cash-form-error" *ngIf="error" role="alert">{{error}}</p>
+          <footer><button type="button" class="cash-button light" (click)="closeReceiptCorrection()" [disabled]="classifyingReceiptId !== null">Annuler</button><button type="submit" class="cash-button primary" [disabled]="classifyingReceiptId !== null || !receiptCorrectionDraft.method || receiptCorrectionDraft.reason.trim().length < 8">{{classifyingReceiptId === receipt.id ? 'Enregistrement…' : 'Confirmer'}}</button></footer>
+        </form>
+      </section>
+    </div>
 
     <section class="cash-kpis" aria-label="Indicateurs de clôture de caisse">
       <article *ngFor="let item of kpiItems" [class]="'cash-kpi tone-' + item.tone">
@@ -119,7 +143,8 @@
             <label>Centre<select name="centre" [(ngModel)]="formDraft.centre" (ngModelChange)="refreshDraftSummary()" required><option value="" disabled>Sélectionner un centre</option><option *ngFor="let centre of allowedCentres" [value]="centre">{{centre}}</option></select></label>
             <label>Date<input name="closure_date" type="date" [(ngModel)]="formDraft.closure_date" (ngModelChange)="refreshDraftSummary()" required></label>
             <label>Responsable de caisse<input [value]="user?.username || 'Indisponible'" readonly></label>
-            <label>Solde d’ouverture (TND)<input name="opening_balance" type="number" min="0" step="0.001" [(ngModel)]="formDraft.opening_balance" required></label>
+            <p class="cash-opening-note full" *ngIf="firstClosureNeedsOpening">Première clôture pour ce centre : saisissez le fond de caisse initial constaté. Aucun solde inconnu ne sera remplacé automatiquement par zéro.</p>
+            <label>Solde d’ouverture (TND)<input name="opening_balance" type="number" min="0" step="0.001" [(ngModel)]="formDraft.opening_balance" [readonly]="!editing && dailySummary?.opening_balance != null" required></label>
             <div class="cash-payment-summary full"><h3>Mouvements réels de la journée</h3><div class="cash-method-grid">
               <div><span>Encaissements en espèces</span><strong>{{formatMoney(dailySummary?.cash_receipts)}}</strong></div><div><span>Encaissements par chèque</span><strong>{{formatMoney(dailySummary?.cheque_receipts)}}</strong></div><div><span>Encaissements par virement</span><strong>{{formatMoney(dailySummary?.transfer_receipts)}}</strong></div><div><span>Encaissements par carte</span><strong>{{formatMoney(dailySummary?.card_receipts)}}</strong></div><div class="cash-unclassified"><span>Encaissements — moyen inconnu</span><strong>{{formatMoney(dailySummary?.unknown_receipts)}}</strong></div>
               <div><span>Dépenses en espèces</span><strong>{{formatMoney(dailySummary?.cash_expenses)}}</strong></div><div><span>Dépenses par chèque</span><strong>{{formatMoney(dailySummary?.cheque_expenses)}}</strong></div><div><span>Dépenses par virement</span><strong>{{formatMoney(dailySummary?.transfer_expenses)}}</strong></div><div><span>Dépenses par carte</span><strong>{{formatMoney(dailySummary?.card_expenses)}}</strong></div><div class="cash-unclassified"><span>Dépenses — moyen inconnu</span><strong>{{formatMoney(dailySummary?.unknown_expenses)}}</strong></div>

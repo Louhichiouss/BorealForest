@@ -294,7 +294,7 @@ extractPatient(text: string): string {
 counterSourceLabel(event: any): string {
   if (event?.identity_conflict) return 'Liaisons patient et CRM contradictoires : rattachement requis';
   const source = String(event?.counter_source || 'unknown');
-  if (source === 'patient' || source === 'patient_match') return 'Compteurs actuels du dossier patient';
+  if (source === 'patient' || source === 'patient_match') return '';
   if (source === 'historique' || source === 'historique_titre') return 'Compteurs historiques lus dans le titre';
   return 'Provenance des compteurs inconnue';
 }

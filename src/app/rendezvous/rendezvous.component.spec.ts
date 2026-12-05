@@ -40,6 +40,7 @@ describe('RendezvousComponent', () => {
   });
 
   it('keeps all appointment fields and the four requested statuses editable for a completed appointment', () => {
+    component.appointmentsCorrectEnabled = true;
     component.appointmentUpdateEnabled = true;
     component.openEditModal({
       id: 14, patient_id: 3, patient: 'Amina Ben Salem', text: 'Tunis: Amina Ben Salem',
