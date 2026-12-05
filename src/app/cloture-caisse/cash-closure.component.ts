@@ -372,11 +372,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     this.summaryError = '';
     this.receiptClassification = {};
     if (!this.authenticated || !date) { this.summaryLoading = false; return; }
-    if (!centre && !this.user?.centre_scope) {
-      this.summaryError = '';
-      this.summaryLoading = false;
-      return;
-    }
+
     this.summaryLoading = true;
     const finishSummary = () => { if (requestSequence === this.summaryRequestSequence) this.summaryLoading = false; };
     this.summarySubscription = this.service.getCashClosureSummary({ date, centre: centre || this.user?.centre_scope || '' })
@@ -612,8 +608,8 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   statusLabel(status: string): string { return status === 'validated' ? 'Validée' : status === 'draft' ? 'Brouillon' : status || 'Indisponible'; }
   isNegative(value: unknown): boolean { const amount = this.numeric(value); return amount !== null && amount < 0; }
   kpiValue(key: string): string {
-    const summary = this.selectedDetails || this.dailySummary;
-    const closure = this.selectedClosure || summary?.closure;
+    const summary = this.dailySummary;
+    const closure = summary?.closure;
     if (key === 'opening_balance') return this.formatMoney(summary?.opening_balance);
     if (key === 'cash_receipts') return this.formatMoney(summary?.cash_receipts);
     if (key === 'cash_expenses') return this.formatMoney(summary?.cash_expenses);
