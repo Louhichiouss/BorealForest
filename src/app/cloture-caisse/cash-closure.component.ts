@@ -373,7 +373,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     this.receiptClassification = {};
     if (!this.authenticated || !date) { this.summaryLoading = false; return; }
     if (!centre && !this.user?.centre_scope) {
-      this.summaryError = 'Sélectionnez un centre précis pour afficher le résumé et effectuer une clôture.';
+      this.summaryError = '';
       this.summaryLoading = false;
       return;
     }
