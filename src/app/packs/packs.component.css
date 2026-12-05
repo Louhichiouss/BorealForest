@@ -117,3 +117,170 @@
     opacity: .5;
     cursor: not-allowed;
 }
+
+/* BF_PREMIUM_TABLE_V1 */
+
+.packs-table-wrap {
+  border: 1px solid #dce7ed;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 5px 20px #102b450d;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a9c1cc #edf4f7;
+}
+
+.packs-table-wrap table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.packs-table-wrap thead th {
+  background: #102e49;
+  color: #ffffff;
+  padding: 15px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .25px;
+  text-transform: none;
+  white-space: nowrap;
+  border-bottom: 3px solid #0799a5;
+}
+
+.packs-table-wrap tbody td {
+  padding: 16px 12px;
+  font-size: 13px;
+  color: #29465d;
+  vertical-align: middle;
+  border-bottom: 1px solid #e6eef3;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  background: #ffffff;
+}
+
+.packs-table-wrap tbody tr:nth-child(even) td {
+  background: #f6fafc;
+}
+
+.packs-table-wrap tbody tr:hover td {
+  background: #eaf7f8;
+}
+
+.packs-table-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.packs-table-wrap tbody td:first-child {
+  color: #102e49;
+  font-weight: 750;
+}
+
+.packs-table-wrap tbody td:last-child {
+  border-left: 1px solid #e6eef3;
+}
+
+.packs-table-wrap button:focus-visible {
+  outline: 2px solid #0898a5;
+  outline-offset: 2px;
+}
+
+.packs-table-wrap button:not(:disabled) {
+  transition: background .15s, box-shadow .15s;
+}
+
+.packs-table-wrap button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+@media(max-width: 760px) {
+  .packs-table-wrap thead th {
+    padding: 12px 10px;
+    font-size: 11px;
+  }
+
+  .packs-table-wrap tbody td {
+    padding: 13px 10px;
+    font-size: 12px;
+  }
+}
+
+/* BF_PREMIUM_PACKS_DETAILS */
+
+.packs-table-wrap table {
+  min-width: 1320px;
+}
+
+.packs-table-wrap tbody td:first-child {
+  min-width: 135px;
+  max-width: 190px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.packs-table-wrap tbody td:nth-child(4),
+.packs-table-wrap tbody td:nth-child(5),
+.packs-table-wrap tbody td:nth-child(6) {
+  text-align: center;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.packs-table-wrap tbody td:nth-child(5) {
+  color: #16774f;
+}
+
+.packs-table-wrap tbody td:nth-child(6) {
+  color: #078c99;
+}
+
+.packs-table-wrap tbody td:nth-child(7),
+.packs-table-wrap tbody td:nth-child(8),
+.packs-table-wrap tbody td:nth-child(13) {
+  white-space: nowrap;
+  font-weight: 750;
+  text-align: right;
+}
+
+.packs-table-wrap tbody td:nth-child(13) {
+  color: #102e49;
+}
+
+.packs-table-wrap .packs-row-actions {
+  display: table-cell;
+  white-space: nowrap;
+  vertical-align: middle;
+  min-width: 250px;
+}
+
+.packs-table-wrap .packs-row-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 35px;
+  margin-right: 5px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.packs-table-wrap .packs-row-actions .bf-pack-view {
+  background: #102e49 !important;
+  color: #fff !important;
+}
+
+.packs-table-wrap .bf-pack-payment-badge {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.packs-table-wrap .packs-row-actions .bf-pack-delete {
+  min-width: 35px;
+  background: #fff0f1;
+  color: #c73548;
+  border: 1px solid #f1c6cd;
+}
