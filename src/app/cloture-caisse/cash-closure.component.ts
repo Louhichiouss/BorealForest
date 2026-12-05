@@ -29,6 +29,9 @@ interface CashClosure {
 }
 
 interface CashSummary {
+  bank_incoming?: number | string | null;
+  bank_outgoing?: number | string | null;
+  bank_internal?: number | string | null;
   closure_date?: string;
   centre?: string;
   opening_balance?: number | string | null;
@@ -121,6 +124,93 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   showForm = false;
   editing: CashClosure | null = null;
   formError = '';
+  selectedPeriod = 'month';
+  customStart = '';
+  customEnd = '';
+
+  readonly periods = [
+    { value: 'today', label: 'Aujourd\u2019hui' },
+    { value: 'week', label: 'Cette semaine' },
+    { value: 'month', label: 'Mois en cours' },
+    { value: 'year', label: 'Annee en cours' },
+    { value: 'all', label: 'Tout' },
+    { value: 'custom', label: 'Personnalise' }
+  ];
+
+  private localDate(d: Date): string {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  periodFilters(): Record<string, string> {
+    const now = new Date();
+    const end = this.localDate(now);
+
+    switch (this.selectedPeriod) {
+      case 'today':
+        return { date: end };
+
+      case 'week': {
+        const start = new Date(now);
+        start.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+        return { from: this.localDate(start), to: end };
+      }
+
+      case 'month':
+        return {
+          from: this.localDate(new Date(now.getFullYear(), now.getMonth(), 1)),
+          to: end
+        };
+
+      case 'year':
+        return {
+          from: `${now.getFullYear()}-01-01`,
+          to: end
+        };
+
+      case 'custom':
+        return { from: this.customStart, to: this.customEnd };
+
+      case 'day':
+        return { date: this.searchDate };
+
+      default:
+        return {};
+    }
+  }
+
+  setPeriod(period: string): void {
+    this.selectedPeriod = period;
+    if (period === 'today') this.searchDate = this.today();
+
+    if (period === 'custom') {
+      this.customStart = this.customStart || this.localDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+      this.customEnd = this.customEnd || this.today();
+      return;
+    }
+
+    this.applyFilters();
+  }
+
+  applyCustomPeriod(): void {
+    if (!this.customStart || !this.customEnd ||
+        this.customStart > this.customEnd) {
+      this.error = 'Dates invalides.';
+      return;
+    }
+
+    this.selectedPeriod = 'custom';
+    this.searchDate = this.customEnd;
+    this.applyFilters();
+  }
+
+  selectSingleDay(): void {
+    this.selectedPeriod = 'day';
+    this.applyFilters();
+  }
+
   searchDate = this.today();
   centreFilter = '';
   responsibleFilter = '';
@@ -249,8 +339,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     this.loading = true;
     this.error = '';
     this.unavailable = false;
-    const filters: Record<string, string> = {};
-    if (this.searchDate) filters['date'] = this.searchDate;
+    const filters: Record<string, string> = this.periodFilters();
     if (this.centreFilter) filters['centre'] = this.centreFilter;
     if (this.responsibleFilter) filters['responsible_user_id'] = this.responsibleFilter;
     if (this.statusFilter) filters['status'] = this.statusFilter;
@@ -327,6 +416,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   applyFilters(): void { this.selectedClosure = null; this.selectedDetails = null; this.load(); }
   history(): void { document.getElementById('cash-closure-history')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   resetFilters(): void {
+    this.selectedPeriod = 'month';
     this.searchDate = this.today();
     this.centreFilter = this.centreContext.selectedCentre;
     this.responsibleFilter = '';

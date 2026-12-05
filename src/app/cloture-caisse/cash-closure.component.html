@@ -56,7 +56,10 @@
       </section>
     </div>
 
-    <section class="cash-kpis" aria-label="Indicateurs de clôture de caisse">
+    <div style="padding:12px 4px">
+  <strong>Resume journalier : {{displayDate(searchDate)}}</strong>
+</div>
+<section class="cash-kpis" aria-label="Indicateurs de clôture de caisse">
       <article *ngFor="let item of kpiItems" [class]="'cash-kpi tone-' + item.tone">
         <span class="cash-kpi-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -76,8 +79,32 @@
       </article>
     </section>
 
-    <section class="cash-filters" aria-label="Filtres des clôtures">
-      <label><span>Date de clôture</span><input type="date" [(ngModel)]="searchDate" (change)="applyFilters()"></label>
+    <div class="cash-period-filters">
+  <button *ngFor="let period of periods"
+          type="button"
+          class="cash-button"
+          [class.light]="selectedPeriod !== period.value"
+          [class.period-active]="selectedPeriod === period.value"
+          (click)="setPeriod(period.value)">
+    {{period.label}}
+  </button>
+
+  <div class="cash-custom-period"
+       *ngIf="selectedPeriod === 'custom'">
+    <label>Du
+      <input type="date" [(ngModel)]="customStart">
+    </label>
+    <label>Au
+      <input type="date" [(ngModel)]="customEnd">
+    </label>
+    <button type="button" class="cash-button light"
+            (click)="applyCustomPeriod()">
+      Appliquer
+    </button>
+  </div>
+</div>
+<section class="cash-filters" aria-label="Filtres des clôtures">
+      <label><span>Date de clôture</span><input type="date" [(ngModel)]="searchDate" (change)="selectSingleDay()"></label>
       <label><span>Centre</span><select [(ngModel)]="centreFilter" (ngModelChange)="onFilterCentreChanged()"><option value="">Tous les centres</option><option *ngFor="let centre of allowedCentres" [value]="centre">{{centre}}</option></select></label>
       <label><span>Responsable</span><select [(ngModel)]="responsibleFilter" (ngModelChange)="applyFilters()"><option value="">Tous les responsables</option><option *ngFor="let item of responsibleOptions" [value]="item.id">{{item.name}}</option></select></label>
       <label><span>Statut</span><select [(ngModel)]="statusFilter" (ngModelChange)="applyFilters()"><option value="">Tous les statuts</option><option value="draft">Brouillon</option><option value="validated">Validée</option></select></label>
@@ -108,30 +135,87 @@
     <div class="cash-modal-backdrop" *ngIf="selectedClosure && !showForm"><section class="cash-modal" role="dialog" aria-modal="true" *ngIf="selectedClosure as closure" (click)="$event.stopPropagation()">
       <header class="cash-card-heading"><div><h2>Détail de la clôture — Centre {{closure.centre}}</h2><p>Clôture du {{displayDate(closure.closure_date)}} · Responsable : {{closure.responsible_name || 'Indisponible'}}</p></div><div class="cash-detail-actions"><span class="cash-status" [class.validated]="closure.status === 'validated'">{{statusLabel(closure.status)}}</span><button class="cash-button light" type="button" (click)="openEdit(closure)">Modifier / corriger</button><button class="cash-button light" type="button" (click)="print()">Imprimer</button></div></header>
       <div class="cash-table-scroll">
-        <table class="cash-detail-table"><thead><tr><th>Rubrique</th><th>Mode de paiement</th><th>Montant (TND)</th><th>Remarques</th></tr></thead><tbody>
-          <tr><td><strong>Solde d’ouverture</strong></td><td>—</td><td>{{formatMoney(closure.opening_balance)}}</td><td>Solde saisi à l’ouverture</td></tr>
-          <ng-container *ngIf="selectedDetails as detail">
-            <tr><td>Encaissements</td><td>Espèces</td><td>{{formatMoney(detail.cash_receipts)}}</td><td>Opérations comptabilisées</td></tr>
-            <tr><td>Encaissements</td><td>Chèques</td><td>{{formatMoney(detail.cheque_receipts)}}</td><td>Hors caisse physique</td></tr>
-            <tr><td>Encaissements</td><td>Virements</td><td>{{formatMoney(detail.transfer_receipts)}}</td><td>Hors caisse physique</td></tr>
-            <tr><td>Encaissements</td><td>Cartes</td><td>{{formatMoney(detail.card_receipts)}}</td><td>Hors caisse physique</td></tr>
-            <tr><td>Encaissements</td><td>Moyen inconnu</td><td>{{formatMoney(detail.unknown_receipts)}}</td><td>Classification à vérifier</td></tr>
-            <tr><td>Dépenses</td><td>Espèces</td><td>{{formatMoney(detail.cash_expenses)}}</td><td>Opérations comptabilisées</td></tr>
-            <tr><td>Dépenses</td><td>Chèques</td><td>{{formatMoney(detail.cheque_expenses)}}</td><td>Hors caisse physique</td></tr>
-            <tr><td>Dépenses</td><td>Virements</td><td>{{formatMoney(detail.transfer_expenses)}}</td><td>Hors caisse physique</td></tr>
-            <tr><td>Dépenses</td><td>Cartes</td><td>{{formatMoney(detail.card_expenses)}}</td><td>Hors caisse physique</td></tr>
-            <tr><td>Dépenses</td><td>Moyen inconnu</td><td>{{formatMoney(detail.unknown_expenses)}}</td><td>Classification à vérifier</td></tr>
-            <tr><td>Opérations en attente</td><td>Recettes</td><td>{{formatMoney(detail.pending_receipts)}}</td><td>Exclues des montants confirmés</td></tr>
-            <tr><td>Opérations en attente</td><td>Dépenses</td><td>{{formatMoney(detail.pending_expenses)}}</td><td>Exclues des montants confirmés</td></tr>
-            <tr><td>Statut inconnu</td><td>Recettes</td><td>{{formatMoney(detail.unknown_status_receipts)}}</td><td>À classifier</td></tr>
-            <tr><td>Statut inconnu</td><td>Dépenses</td><td>{{formatMoney(detail.unknown_status_expenses)}}</td><td>À classifier</td></tr>
-            <tr><td>Ajustements physiques</td><td>Espèces</td><td>{{formatMoney(detail.cash_adjustments)}}</td><td>Mouvements issus du backend</td></tr>
-          </ng-container>
-          <tr class="expected-row"><td><strong>Solde attendu en caisse</strong></td><td>Espèces et mouvements physiques</td><td>{{formatMoney(closure.expected_balance)}}</td><td>Calcul du backend</td></tr>
-          <tr class="actual-row"><td><strong>Solde réel en caisse</strong></td><td>—</td><td>{{formatMoney(closure.actual_balance)}}</td><td>Comptage réel</td></tr>
-          <tr class="variance-row"><td><strong>Écart de caisse</strong></td><td>—</td><td>{{formatMoney(closure.difference)}}</td><td>{{closure.notes || 'À justifier selon la procédure du centre'}}</td></tr>
-          <tr *ngIf="detailsLoading"><td colspan="4" class="cash-empty">Chargement du détail historique…</td></tr><tr *ngIf="!selectedDetails && !detailsLoading"><td colspan="4" class="cash-empty">Le détail historique est indisponible.</td></tr>
-        </tbody></table>
+        <table class="cash-detail-table">
+  <thead>
+    <tr>
+      <th>Rubrique</th>
+      <th>Montant (TND)</th>
+    </tr>
+  </thead>
+
+  <tbody>
+    <tr>
+      <td>Solde d'ouverture</td>
+      <td>{{formatMoney(closure.opening_balance)}}</td>
+    </tr>
+
+    <tr>
+      <td>Total recettes</td>
+      <td>{{formatMoney(closure.total_receipts)}}</td>
+    </tr>
+
+    <tr>
+      <td>Total depenses</td>
+      <td>{{formatMoney(closure.total_expenses)}}</td>
+    </tr>
+
+    <ng-container *ngIf="selectedDetails as detail">
+      <tr>
+        <td>Recettes en especes</td>
+        <td>{{formatMoney(detail.cash_receipts)}}</td>
+      </tr>
+
+      <tr>
+        <td>Depenses en especes</td>
+        <td>{{formatMoney(detail.cash_expenses)}}</td>
+      </tr>
+
+      <tr>
+        <td>Virements bancaires entrants</td>
+        <td>{{formatMoney(detail.bank_incoming)}}</td>
+      </tr>
+
+      <tr>
+        <td>Virements bancaires sortants</td>
+        <td>{{formatMoney(detail.bank_outgoing)}}</td>
+      </tr>
+
+      <tr *ngIf="detail.classification_complete === false">
+        <td colspan="2">
+          Classification des mouvements incomplete.
+        </td>
+      </tr>
+    </ng-container>
+
+    <tr class="expected-row">
+      <td>Solde attendu en caisse</td>
+      <td>{{formatMoney(closure.expected_balance)}}</td>
+    </tr>
+
+    <tr class="actual-row">
+      <td>Solde reel en caisse</td>
+      <td>{{formatMoney(closure.actual_balance)}}</td>
+    </tr>
+
+    <tr [class.variance-row]="isNegative(closure.difference ?? closure.difference_amount)">
+      <td>Ecart de caisse</td>
+      <td>{{formatMoney(closure.difference ?? closure.difference_amount)}}</td>
+    </tr>
+
+    <tr *ngIf="closure.notes">
+      <td>Observation</td>
+      <td>{{closure.notes}}</td>
+    </tr>
+
+    <tr *ngIf="detailsLoading">
+      <td colspan="2">Chargement...</td>
+    </tr>
+
+    <tr *ngIf="!selectedDetails && !detailsLoading">
+      <td colspan="2">Detail des mouvements indisponible.</td>
+    </tr>
+  </tbody>
+</table>
       </div>
     <div style="padding:16px; text-align:right"><button class="cash-button light" type="button" (click)="selectedClosure = null; selectedDetails = null">Fermer</button></div></section></div>
 
@@ -146,8 +230,8 @@
             <p class="cash-opening-note full" *ngIf="firstClosureNeedsOpening">Première clôture pour ce centre : saisissez le fond de caisse initial constaté. Aucun solde inconnu ne sera remplacé automatiquement par zéro.</p>
             <label>Solde d’ouverture (TND)<input name="opening_balance" type="number" min="0" step="0.001" [(ngModel)]="formDraft.opening_balance" [readonly]="!editing && dailySummary?.opening_balance != null" required></label>
             <div class="cash-payment-summary full"><h3>Mouvements réels de la journée</h3><div class="cash-method-grid">
-              <div><span>Encaissements en espèces</span><strong>{{formatMoney(dailySummary?.cash_receipts)}}</strong></div><div><span>Encaissements par chèque</span><strong>{{formatMoney(dailySummary?.cheque_receipts)}}</strong></div><div><span>Encaissements par virement</span><strong>{{formatMoney(dailySummary?.transfer_receipts)}}</strong></div><div><span>Encaissements par carte</span><strong>{{formatMoney(dailySummary?.card_receipts)}}</strong></div><div class="cash-unclassified"><span>Encaissements — moyen inconnu</span><strong>{{formatMoney(dailySummary?.unknown_receipts)}}</strong></div>
-              <div><span>Dépenses en espèces</span><strong>{{formatMoney(dailySummary?.cash_expenses)}}</strong></div><div><span>Dépenses par chèque</span><strong>{{formatMoney(dailySummary?.cheque_expenses)}}</strong></div><div><span>Dépenses par virement</span><strong>{{formatMoney(dailySummary?.transfer_expenses)}}</strong></div><div><span>Dépenses par carte</span><strong>{{formatMoney(dailySummary?.card_expenses)}}</strong></div><div class="cash-unclassified"><span>Dépenses — moyen inconnu</span><strong>{{formatMoney(dailySummary?.unknown_expenses)}}</strong></div>
+              <div><span>Encaissements en espèces</span><strong>{{formatMoney(dailySummary?.cash_receipts)}}</strong></div><div><span>Encaissements par chèque</span><strong>{{formatMoney(dailySummary?.cheque_receipts)}}</strong></div><div><span>Encaissements par virement</span><strong>{{formatMoney(dailySummary?.bank_incoming)}}</strong></div><div><span>Encaissements par carte</span><strong>{{formatMoney(dailySummary?.card_receipts)}}</strong></div><div class="cash-unclassified"><span>Encaissements — moyen inconnu</span><strong>{{formatMoney(dailySummary?.unknown_receipts)}}</strong></div>
+              <div><span>Dépenses en espèces</span><strong>{{formatMoney(dailySummary?.cash_expenses)}}</strong></div><div><span>Dépenses par chèque</span><strong>{{formatMoney(dailySummary?.cheque_expenses)}}</strong></div><div><span>Dépenses par virement</span><strong>{{formatMoney(dailySummary?.bank_outgoing)}}</strong></div><div><span>Dépenses par carte</span><strong>{{formatMoney(dailySummary?.card_expenses)}}</strong></div><div class="cash-unclassified"><span>Dépenses — moyen inconnu</span><strong>{{formatMoney(dailySummary?.unknown_expenses)}}</strong></div>
               <div class="cash-pending"><span>Recettes en attente</span><strong>{{formatMoney(dailySummary?.pending_receipts)}}</strong></div><div class="cash-pending"><span>Dépenses en attente</span><strong>{{formatMoney(dailySummary?.pending_expenses)}}</strong></div>
               <div class="cash-unclassified"><span>Statut inconnu — recettes</span><strong>{{formatMoney(dailySummary?.unknown_status_receipts)}}</strong></div><div class="cash-unclassified"><span>Statut inconnu — dépenses</span><strong>{{formatMoney(dailySummary?.unknown_status_expenses)}}</strong></div>
               <div><span>Ajustements physiques de caisse</span><strong>{{formatMoney(dailySummary?.cash_adjustments)}}</strong></div><div class="cash-total"><span>Total encaissements</span><strong>{{formatMoney(dailySummary?.total_receipts)}}</strong></div><div class="cash-total"><span>Total dépenses</span><strong>{{formatMoney(dailySummary?.total_expenses)}}</strong></div>
