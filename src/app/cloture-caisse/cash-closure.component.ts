@@ -272,6 +272,9 @@ export class CashClosureComponent implements OnInit, OnDestroy {
       this.authenticated = !!user;
       if (user) this.load();
       else {
+        this.periodSubscription?.unsubscribe();
+        this.periodSummary = null;
+        this.periodSummaryLoading = false;
         this.closures = [];
         this.stats = null;
         this.selectedClosure = null;
@@ -285,6 +288,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.periodSubscription?.unsubscribe();
     this.authSubscription?.unsubscribe();
     this.centreSubscription?.unsubscribe();
     this.summarySubscription?.unsubscribe();
@@ -362,7 +366,84 @@ export class CashClosureComponent implements OnInit, OnDestroy {
       },
       error: error => { if (requestSequence !== this.historyRequestSequence) return; this.stats = null; if (!this.error) this.error = this.errorMessage(error); this.unavailable = true; }
     });
+    this.loadPeriodSummary();
     this.loadDailySummary(this.searchDate, this.centreFilter);
+  }
+
+  periodSummary: any = null;
+  periodSummaryLabel = '';
+  periodSummaryError = '';
+  periodSummaryLoading = false;
+
+  private periodSubscription?: { unsubscribe(): void };
+
+  loadPeriodSummary(): void {
+    this.periodSubscription?.unsubscribe();
+    this.periodSummary = null;
+    this.periodSummaryError = '';
+
+    const filters = this.periodFilters();
+    const end = filters['date'] || filters['to'] || this.today();
+    const start = filters['date'] || filters['from'] || '';
+    const centre = this.centreFilter || this.user?.centre_scope || '';
+
+    this.periodSummaryLabel = start === end
+      ? this.displayDate(end)
+      : start
+        ? this.displayDate(start) + ' - ' + this.displayDate(end)
+        : 'Tout historique jusqu’au ' + this.displayDate(end);
+
+    const params: Record<string, string> = {
+      period: '1',
+      date: end,
+      from: start,
+      centre
+    };
+
+    this.periodSummaryLoading = true;
+
+    this.periodSubscription = this.service
+      .getCashClosureSummary(params)
+      .pipe(timeout({ first: 30000 }))
+      .subscribe({
+        next: response => {
+          this.periodSummaryLoading = false;
+          const d = response?.data;
+
+          if (Number(response?.success) === 1 &&
+              d?.summary_mode === 'period' &&
+              d?.period_to === end &&
+              (d?.period_from || '') === start &&
+              d?.centre === (centre || 'Tous les centres')) {
+            this.periodSummary = d;
+          } else {
+            this.periodSummaryError =
+              'Resume financier indisponible.';
+          }
+        },
+        error: error => {
+          this.periodSummaryLoading = false;
+          this.periodSummaryError = this.errorMessage(error);
+        }
+      });
+  }
+
+  get periodSummaryNotice(): string {
+    if (this.periodSummaryError) return this.periodSummaryError;
+    if (!this.periodSummary) return '';
+
+    const notes: string[] = [];
+    const count = Number(this.periodSummary.unclassified_count || 0);
+
+    if (count > 0) {
+      notes.push(count + ' operation(s) a classifier : montants especes partiels.');
+    }
+
+    if (this.periodSummary.expected_balance == null) {
+      notes.push('Solde attendu non calculable.');
+    }
+
+    return notes.join(' ');
   }
 
   loadDailySummary(date: string, centre: string): void {
@@ -608,7 +689,7 @@ export class CashClosureComponent implements OnInit, OnDestroy {
   statusLabel(status: string): string { return status === 'validated' ? 'Validée' : status === 'draft' ? 'Brouillon' : status || 'Indisponible'; }
   isNegative(value: unknown): boolean { const amount = this.numeric(value); return amount !== null && amount < 0; }
   kpiValue(key: string): string {
-    const summary = this.dailySummary;
+    const summary = this.periodSummary;
     const closure = summary?.closure;
     if (key === 'opening_balance') return this.formatMoney(summary?.opening_balance);
     if (key === 'cash_receipts') return this.formatMoney(summary?.cash_receipts);

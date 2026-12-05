@@ -57,7 +57,7 @@
     </div>
 
     <div style="padding:12px 4px">
-  <strong>Resume journalier : {{displayDate(searchDate)}}</strong>
+  <strong>R&eacute;sum&eacute; financier : {{periodSummaryLabel}} <small *ngIf="periodSummaryNotice" style="display:block;font-weight:400;margin-top:6px">{{periodSummaryNotice}}</small></strong>
 </div>
 <section class="cash-kpis" aria-label="Indicateurs de clôture de caisse">
       <article *ngFor="let item of kpiItems" [class]="'cash-kpi tone-' + item.tone">
