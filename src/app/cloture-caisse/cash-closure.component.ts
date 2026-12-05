@@ -463,7 +463,17 @@ export class CashClosureComponent implements OnInit, OnDestroy {
     this.loadDailySummary(this.formDraft.closure_date, this.formDraft.centre);
   }
 
-  closeForm(): void { if (!this.saving) this.showForm = false; }
+  closeForm(): void {
+    if (this.saving) return;
+
+    this.showForm = false;
+    this.editing = null;
+    this.selectedClosure = null;
+    this.selectedDetails = null;
+    this.detailsLoading = false;
+
+    this.loadDailySummary(this.searchDate, this.centreFilter);
+  }
   refreshDraftSummary(): void {
     if (!this.editing) this.formDraft.opening_balance = '';
     this.dailySummary = null;

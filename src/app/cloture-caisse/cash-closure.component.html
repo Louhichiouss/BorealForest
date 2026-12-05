@@ -229,14 +229,34 @@
             <label>Responsable de caisse<input [value]="user?.username || 'Indisponible'" readonly></label>
             <p class="cash-opening-note full" *ngIf="firstClosureNeedsOpening">Première clôture pour ce centre : saisissez le fond de caisse initial constaté. Aucun solde inconnu ne sera remplacé automatiquement par zéro.</p>
             <label>Solde d’ouverture (TND)<input name="opening_balance" type="number" min="0" step="0.001" [(ngModel)]="formDraft.opening_balance" [readonly]="!editing && dailySummary?.opening_balance != null" required></label>
-            <div class="cash-payment-summary full"><h3>Mouvements réels de la journée</h3><div class="cash-method-grid">
-              <div><span>Encaissements en espèces</span><strong>{{formatMoney(dailySummary?.cash_receipts)}}</strong></div><div><span>Encaissements par chèque</span><strong>{{formatMoney(dailySummary?.cheque_receipts)}}</strong></div><div><span>Encaissements par virement</span><strong>{{formatMoney(dailySummary?.bank_incoming)}}</strong></div><div><span>Encaissements par carte</span><strong>{{formatMoney(dailySummary?.card_receipts)}}</strong></div><div class="cash-unclassified"><span>Encaissements — moyen inconnu</span><strong>{{formatMoney(dailySummary?.unknown_receipts)}}</strong></div>
-              <div><span>Dépenses en espèces</span><strong>{{formatMoney(dailySummary?.cash_expenses)}}</strong></div><div><span>Dépenses par chèque</span><strong>{{formatMoney(dailySummary?.cheque_expenses)}}</strong></div><div><span>Dépenses par virement</span><strong>{{formatMoney(dailySummary?.bank_outgoing)}}</strong></div><div><span>Dépenses par carte</span><strong>{{formatMoney(dailySummary?.card_expenses)}}</strong></div><div class="cash-unclassified"><span>Dépenses — moyen inconnu</span><strong>{{formatMoney(dailySummary?.unknown_expenses)}}</strong></div>
-              <div class="cash-pending"><span>Recettes en attente</span><strong>{{formatMoney(dailySummary?.pending_receipts)}}</strong></div><div class="cash-pending"><span>Dépenses en attente</span><strong>{{formatMoney(dailySummary?.pending_expenses)}}</strong></div>
-              <div class="cash-unclassified"><span>Statut inconnu — recettes</span><strong>{{formatMoney(dailySummary?.unknown_status_receipts)}}</strong></div><div class="cash-unclassified"><span>Statut inconnu — dépenses</span><strong>{{formatMoney(dailySummary?.unknown_status_expenses)}}</strong></div>
-              <div><span>Ajustements physiques de caisse</span><strong>{{formatMoney(dailySummary?.cash_adjustments)}}</strong></div><div class="cash-total"><span>Total encaissements</span><strong>{{formatMoney(dailySummary?.total_receipts)}}</strong></div><div class="cash-total"><span>Total dépenses</span><strong>{{formatMoney(dailySummary?.total_expenses)}}</strong></div>
-            </div><small>Les montants et le solde attendu sont fournis par le backend. Les paiements non espèces restent séparés et ne sont pas ajoutés à la caisse physique.</small></div>
-            <div class="cash-calculated"><span>Solde attendu en caisse</span><strong>{{formatMoney(expectedForDraft)}}</strong></div>
+            <div class="cash-payment-summary full">
+  <h3>Mouvements de la journ&eacute;e</h3>
+  <div class="cash-method-grid">
+
+    <div class="cash-total">
+      <span>Recettes</span>
+      <strong>{{formatMoney(dailySummary?.total_receipts)}}</strong>
+    </div>
+
+    <div class="cash-total">
+      <span>D&eacute;penses</span>
+      <strong>{{formatMoney(dailySummary?.total_expenses)}}</strong>
+    </div>
+
+    <div>
+      <span>Virements bancaires entrants</span>
+      <strong>{{formatMoney(dailySummary?.bank_incoming)}}</strong>
+    </div>
+
+    <div *ngIf="dailySummary?.bank_outgoing">
+      <span>Virements bancaires sortants</span>
+      <strong>{{formatMoney(dailySummary?.bank_outgoing)}}</strong>
+    </div>
+
+  </div>
+  <small>Les virements bancaires ne modifient pas le solde physique de la caisse.</small>
+</div>
+<div class="cash-calculated"><span>Solde attendu en caisse</span><strong>{{formatMoney(expectedForDraft)}}</strong></div>
             <label>Montant réel compté en caisse (TND)<input name="actual_cash_balance" type="number" min="0" step="0.001" [(ngModel)]="formDraft.actual_cash_balance"></label>
             <div class="cash-calculated variance"><span>Écart de caisse</span><strong>{{formatMoney(varianceForDraft)}}</strong></div>
             <label class="full">Observation<textarea name="observations" rows="3" maxlength="2000" [(ngModel)]="formDraft.observations"></textarea></label>
