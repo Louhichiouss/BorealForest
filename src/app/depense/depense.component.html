@@ -255,7 +255,29 @@
         <textarea formControlName="description" placeholder="Ex: Facture STEG mois Juin..."></textarea>
       </label>
 
-      <div class="bf-modal-actions full">
+      <label class="full">
+  <span>Scan / Justificatif (PDF, JPG, PNG)</span>
+
+  <div *ngIf="isEditMode && selectedDepense?.scan && selectedDepense.scan !== '—'">
+    <span>{{ selectedDepense.scan }}</span>
+    <button type="button" class="bf-btn"
+            (click)="downloadScan(selectedDepense)">
+      Télécharger
+    </button>
+  </div>
+
+  <input type="file"
+         accept=".pdf,.jpg,.jpeg,.png"
+         [disabled]="!financeAttachmentsEnabled || financeLedgerSaving"
+         (change)="onDepenseFileSelected($event)" />
+
+  <small *ngIf="selectedDepenseFile">
+    {{ selectedDepenseFile.name }}
+  </small>
+
+  <small>Maximum 5 Mo</small>
+</label>
+<div class="bf-modal-actions full">
         <button class="bf-btn" type="button" (click)="closeFormModal()">Annuler</button>
         <button class="bf-btn bf-btn-primary" type="submit" [disabled]="financeLedgerSaving || (isEditMode ? (selectedDepense?.source === 'legacy' ? !financeLegacyWriteEnabled : !financeLedgerWriteEnabled) : (!financeLedgerWriteEnabled || !financeLedgerAvailable))">Enregistrer</button>
       </div>
@@ -279,7 +301,16 @@
       <p><span>Type</span><strong>{{selectedDepense.type}}</strong></p>
       <p><span>Fournisseur</span><strong>{{selectedDepense.fournisseur}}</strong></p>
       <p><span>Statut</span><strong class="expense-status" [class.expense-status-paid]="selectedDepense.statut === 'Pay\u00e9'" [class.expense-status-unpaid]="selectedDepense.statut === 'Impay\u00e9'">{{selectedDepense.statut}}</strong></p>
-      <p><span>Scan</span>
+      <p *ngIf="selectedDepense.scan && selectedDepense.scan !== '—'">
+  <span>Justificatif</span>
+  <strong>
+    <button type="button" class="bf-btn"
+            (click)="viewScan(selectedDepense)">
+      Voir PDF
+    </button>
+  </strong>
+</p>
+<p><span>Scan</span>
         <strong>
           <button *ngIf="selectedDepense.scan && selectedDepense.scan !== '—'" type="button" class="bf-btn" (click)="downloadScan(selectedDepense)">
             Télécharger

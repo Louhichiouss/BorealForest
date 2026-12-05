@@ -509,6 +509,23 @@ uploadDepenseFile(ledgerId: number, file: File, requestId = this.newRequestId())
   return this.secureFormPost<any>('api/finance_attachments.php', formData);
 }
 
+uploadExpenseDocument(source: string, id: number, file: File, requestId = this.newRequestId()) {
+  const form = new FormData();
+  form.append('source', source);
+  form.append('expense_id', String(id));
+  form.append('file', file);
+  form.append('request_id', requestId);
+  return this.secureFormPost<any>('api/expense_documents.php', form);
+}
+
+getExpenseDocument(source: string, id: number) {
+  return this.http.get<any>(
+    this.baseUrl + 'api/expense_documents.php?source=' +
+    encodeURIComponent(source) + '&expense_id=' +
+    encodeURIComponent(id) + '&action=metadata',
+    { withCredentials: true }
+  );
+}
 downloadFinanceAttachment(id: number): Observable<Blob> {
   return this.http.get(this.baseUrl + 'api/finance_attachments.php?id=' + encodeURIComponent(id), { withCredentials: true, responseType: 'blob' });
 }

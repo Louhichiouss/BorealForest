@@ -109,6 +109,7 @@ loadDepenses(): void {
     this.depensesUnavailableMessage = this.depensesAvailable ? '' : String(result?.message || 'Données historiques indisponibles.');
 
     this.depenses = rows.map((d: any) => this.normalizeDepense(d));
+    this.depenses.forEach(dep => this.loadExpenseDocument(dep, true));
     this.loadPaymentTotals();
     this.applyFilters();
     this.loadFinanceLedger();
@@ -141,6 +142,7 @@ private loadFinanceLedger(): void {
       this.financeLedgerAvailable = response?.success === 1 && response?.available === true;
       const rows = Array.isArray(response?.data) ? response.data.map((entry: any) => this.normalizeLedgerExpense(entry)) : [];
       this.depenses = [...this.depenses.filter((row: any) => row.source !== 'ledger'), ...rows];
+      rows.forEach((dep: any) => this.loadExpenseDocument(dep, true));
       this.financeLedgerMessage = this.financeLedgerAvailable ? '' : 'Le registre des nouvelles écritures n’est pas disponible.';
       this.applyFilters();
     },
@@ -291,11 +293,9 @@ donutGradient(): string {
     if(!editing&&(!this.financeLedgerWriteEnabled||!this.financeLedgerAvailable))return;
     if(this.depenseForm.invalid){this.popup.notify('Veuillez remplir les champs obligatoires.','error','Champs obligatoires');return;}
     if(fileSnapshot&&!this.financeAttachmentsEnabled){this.popup.notify('Le registre sécurisé des justificatifs n’est pas autorisé.','error');return;}
-    if(legacyEdit&&fileSnapshot){this.popup.notify('Un justificatif ne peut être ajouté à cette ligne historique sans endpoint dédié.','error');return;}
     this.financeLedgerSaving=true;
     if(!await this.popup.confirm(editing?'Enregistrer la modification financière ?':'Ajouter cette dépense au registre audité ?',editing?'Confirmer la modification':'Confirmer la dépense',editing?'Enregistrer':'Ajouter')){this.financeLedgerSaving=false;return;}
     const requestId=this.requestId();const payload={amount:normalizedAmount,date:value.date,centre:value.region,category:value.type,payment_method:value.payment_method,reference:value.numero_facture||value.fournisseur||'',description:value.description||''};const paymentStatus=String(value.payment_status||'unknown');
-    if(fileSnapshot&&paymentStatus!=='pending'){this.financeLedgerSaving=false;this.popup.notify('Enregistrez d’abord la dépense avec son justificatif en attente, puis confirmez ou annulez le statut séparément.','info');return;}
     this.financeLedgerSaving=true;
     const legacyValues: Record<string, unknown> = {amount:normalizedAmount,date:value.date,centre:value.region,description:value.description||'',supplier:value.fournisseur||'',invoice_number:value.numero_facture||'',expense_type:value.type||'',payment_method:value.payment_method};
     const previousPaymentStatus=String(selectedSnapshot?.payment_status||this.normalizeLegacyPaymentStatus(selectedSnapshot?.statut||selectedSnapshot?.status));
@@ -309,13 +309,59 @@ donutGradient(): string {
       next:(response:any)=>{
         if(response?.success!==1){this.financeLedgerSaving=false;this.popup.notify(response?.message||'La dépense n’a pas été enregistrée.','error');return;}
         const ledgerId=Number(response.id||(ledgerEdit?selectedSnapshot?.ledgerId:0));
-        const transition=!legacyEdit&&ledgerId>0&&paymentStatus==='confirmed'&&this.financeLedgerConfirmEnabled&&(!ledgerEdit||selectedSnapshot?.ledgerStatus==='pending')
+        if(fileSnapshot){
+          const source = legacyEdit ? 'legacy' : 'ledger';
+          const expenseId = legacyEdit
+            ? Number(selectedSnapshot?.id)
+            : ledgerId;
+
+          if (!expenseId) {
+            this.financeLedgerSaving = false;
+            this.closeFormModal();
+            this.service.notifyFinanceChanged();
+            this.popup.notify('Identifiant de depense indisponible. Verifiez le tableau avant de reessayer.', 'error');
+            return;
+          }
+
+          this.service.uploadExpenseDocument(
+            source, expenseId, fileSnapshot
+          ).subscribe({
+            next: (upload: any) => {
+              this.financeLedgerSaving = false;
+
+              if (upload?.success !== 1) {
+                this.closeFormModal();
+                this.service.notifyFinanceChanged();
+                this.popup.notify('Depense enregistree. Reessayez le justificatif depuis Modifier.', 'error');
+                return;
+              }
+
+              this.closeFormModal();
+              this.service.notifyFinanceChanged();
+              this.popup.notify('Depense et justificatif enregistres.', 'success');
+
+              if (!legacyEdit && paymentStatus === 'confirmed' &&
+                  (!ledgerEdit || selectedSnapshot?.ledgerStatus === 'pending')) {
+                this.popup.notify('Confirmez le paiement depuis le tableau.', 'info');
+              }
+            },
+            error: () => {
+              this.financeLedgerSaving = false;
+              this.closeFormModal();
+              this.service.notifyFinanceChanged();
+              this.popup.notify('Depense enregistree. Reessayez le justificatif depuis Modifier.', 'error');
+            }
+          });
+
+          return;
+        }
+
+const transition=!legacyEdit&&ledgerId>0&&paymentStatus==='confirmed'&&this.financeLedgerConfirmEnabled&&(!ledgerEdit||selectedSnapshot?.ledgerStatus==='pending')
           ?this.service.confirmFinanceLedgerEntry(ledgerId,this.requestId())
           :!legacyEdit&&ledgerId>0&&paymentStatus==='cancelled'&&(!ledgerEdit||selectedSnapshot?.ledgerStatus==='pending')
             ?this.service.reverseFinanceLedgerEntry(ledgerId,this.requestId()):null;
         if(transition){transition.subscribe({next:(result:any)=>{this.financeLedgerSaving=false;this.service.notifyFinanceChanged();if(result?.success!==1){this.popup.notify('Dépense enregistrée en attente, mais le statut demandé n’a pas été modifié.','error');this.closeFormModal();return;}this.popup.notify('Dépense enregistrée avec statut audité.','success');this.closeFormModal();},error:(error:any)=>{this.financeLedgerSaving=false;this.service.notifyFinanceChanged();this.popup.notify(error?.error?.message||'Dépense enregistrée en attente, mais le statut demandé n’a pas pu être modifié.','error');this.closeFormModal();}});return;}
         this.service.notifyFinanceChanged();
-        if(fileSnapshot&&ledgerId>0){this.service.uploadDepenseFile(ledgerId,fileSnapshot).subscribe({next:(upload:any)=>{this.financeLedgerSaving=false;if(upload?.success!==1){this.popup.notify('Dépense enregistrée, mais le justificatif a échoué.','error');return;}this.popup.notify('Dépense et justificatif enregistrés.','success');this.closeFormModal();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'Dépense enregistrée, mais le justificatif a échoué.','error');}});return;}
         this.financeLedgerSaving=false;this.popup.notify(editing?'Dépense modifiée avec trace d’audit.':'Dépense enregistrée en attente de confirmation.','success');this.closeFormModal();
       },
       error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'Échec de l’enregistrement de la dépense.','error');}
@@ -348,7 +394,7 @@ donutGradient(): string {
 
   openEditModal(depense: any): void {
     if(!this.canEditFinanceOperation(depense))return;
-    this.isEditMode=true;this.selectedDepense=depense;this.selectedDepenseFile=null;this.depenseForm.get('region')?.enable();
+    this.isEditMode=true;this.selectedDepense=depense;this.loadExpenseDocument(depense);this.selectedDepenseFile=null;this.depenseForm.get('region')?.enable();
     this.depenseForm.patchValue({id:depense.id,depense:depense.amount,description:depense.description,date:String(depense.date||'').slice(0,10),region:depense.region,type:depense.type,payment_method:this.normalizePaymentMethod(depense.payment_method),fournisseur:depense.fournisseur,numero_facture:depense.numero_facture||(depense.source==='ledger'?depense.reference||'':''),payment_status:depense.payment_status || this.normalizeLegacyPaymentStatus(depense.statut || depense.status)});
     if(depense.source==='ledger')this.depenseForm.get('region')?.disable();
     this.showFormModal=true;
@@ -414,18 +460,98 @@ donutGradient(): string {
     this.service.confirmFinanceLedgerEntry(Number(depense.ledgerId),this.requestId()).subscribe({next:(response:any)=>{if(response?.success!==1){this.financeLedgerSaving=false;this.popup.notify(response?.message||'La confirmation a echoue.','error');return;}this.popup.notify('Depense confirmee.','success');this.service.notifyFinanceChanged();},error:(error:any)=>{this.financeLedgerSaving=false;this.popup.notify(error?.error?.message||'La confirmation de cette depense a echoue.','error');},complete:()=>{this.financeLedgerSaving=false;}});
   }
 
+  private loadExpenseDocument(dep: any, silent = false): void {
+    if (!dep) return;
+
+    const source = dep.source === 'ledger' ? 'ledger' : 'legacy';
+    const id = Number(source === 'ledger' ? dep.ledgerId : dep.id);
+
+    if (!id) return;
+
+    this.service.getExpenseDocument(source, id).subscribe({
+      next: (r: any) => {
+        if (r?.success === 1 && r.document) {
+          dep.expenseDocument = r.document;
+          dep.scan = r.document.original_name;
+        }
+      },
+      error: () => {
+        if (!silent) this.popup.notify('Justificatif indisponible.', 'error');
+      }
+    });
+  }
+
+  private fetchScan(dep: any): Promise<Blob> {
+    if (!dep?.scan || dep.scan === '\u2014') {
+      return Promise.reject(new Error('Justificatif absent'));
+    }
+
+    const endpoint = dep.expenseDocument ? 'expense_documents.php?source=' + encodeURIComponent(dep.source) + '&expense_id=' + encodeURIComponent(dep.source === 'ledger' ? dep.ledgerId : dep.id) : dep.source === 'ledger'
+      ? 'finance_attachments.php?id=' + encodeURIComponent(dep.attachmentId)
+      : 'downloadDepenseFile.php?id=' + encodeURIComponent(dep.id);
+
+    return fetch(this.service.baseUrl + 'api/' + endpoint, {
+      credentials: 'include',
+      cache: 'no-store'
+    }).then(response => {
+      if (!response.ok) {
+        throw new Error('HTTP ' + response.status);
+      }
+      return response.blob();
+    }).then(blob => {
+      if (!['application/pdf', 'image/jpeg', 'image/png'].includes(blob.type)) {
+        throw new Error('Format invalide');
+      }
+      return blob;
+    });
+  }
+
   downloadScan(dep: any): void {
-    if (dep?.source === 'ledger' && dep?.attachmentId) { this.service.downloadFinanceAttachment(Number(dep.attachmentId)).subscribe({ next: blob => { const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download=String(dep.scan || 'justificatif'); link.click(); URL.revokeObjectURL(url); }, error: (error: any) => this.popup.notify(error?.error?.message || 'Téléchargement du justificatif impossible.', 'error') }); return; }
-    if (dep?.source !== 'ledger') return;
-    if (!dep.scan || dep.scan === '—') return;
-    const filename = String(dep.scan).split('/').pop();
-    if (!filename) return;
-    window.open(this.service.baseUrl + 'api/downloadDepenseFile.php?file=' + encodeURIComponent(filename), '_blank', 'noopener');
+    this.fetchScan(dep).then(blob => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = String(dep.scan).split('/').pop() || 'justificatif.pdf';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }).catch(() => {
+      this.popup.notify('Telechargement impossible.', 'error');
+    });
+  }
+
+  viewScan(dep: any): void {
+    const preview = window.open('about:blank', '_blank');
+    if (!preview) {
+      this.popup.notify('Autorisez les fenetres de visualisation.', 'error');
+      return;
+    }
+
+    preview.opener = null;
+
+    this.fetchScan(dep).then(blob => {
+      const url = URL.createObjectURL(blob);
+      if (preview.closed) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      preview.location.replace(url);
+      const timer = setInterval(() => {
+        if (preview.closed) {
+          URL.revokeObjectURL(url);
+          clearInterval(timer);
+        }
+      }, 1000);
+    }).catch(() => {
+      preview.close();
+      this.popup.notify('Visualisation impossible.', 'error');
+    });
   }
 
   openDetailsModal(depense: any): void {
     this.selectedDepense = depense;
-    this.showDetailsModal = true;
+    this.showDetailsModal = true; this.loadExpenseDocument(depense);
   }
 
   closeDetailsModal(): void {
