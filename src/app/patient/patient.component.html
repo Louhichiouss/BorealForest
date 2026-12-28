@@ -188,6 +188,7 @@
           <p class="full historical-counter-note" *ngIf="legacyReconciliationMode">Cette opération documente le solde historique existant. Elle ne rajoute pas les séances déjà attribuées ou effectuées et n’ajoute aucun paiement à P_pt.</p>
           <fieldset *ngIf="isEditMode || treatmentType === 'none'" class="patient-form-fields patient-form-section-block patient-history-counters" [disabled]="savingPatient || initialPackRetryLocked || !canEditVisibleSessionCounters">
             <legend>Compteurs de séances</legend><h3 class="patient-section-heading">Compteurs de séances</h3>
+            <p class="full historical-counter-note" role="alert" *ngIf="dossierPackMismatch">Les compteurs du dossier ne couvrent pas les séances du pack. Vérifiez l’historique avant de corriger les compteurs. Modifier uniquement le paiement ne change pas les séances.</p>
             <label>Séances attribuées au dossier<input type="number" min="0" max="100000" step="1" formControlName="P_n"><small *ngIf="patientForm.get('P_n')?.touched && patientForm.get('P_n')?.invalid">Saisissez un entier positif ou nul.</small></label>
             <label>Séances effectuées au dossier<input type="number" min="0" max="100000" step="1" formControlName="P_nbs"><small *ngIf="patientForm.get('P_nbs')?.touched && patientForm.get('P_nbs')?.invalid">Saisissez un entier positif ou nul.</small></label>
             <label>Séances restantes au dossier<input type="number" [value]="historicalRemaining" readonly /></label>
@@ -200,7 +201,13 @@
             <label>Séances effectuées sur ce pack / traitement<input type="number" formControlName="treatment_done" min="0" [max]="patientForm.get('treatment_sessions')?.value ?? 1000" [readonly]="isEditMode && !!patientForm.get('pack_id')?.value && !patientTreatmentUpdateEnabled" /></label>
             <label>Séances restantes sur ce pack / traitement<input type="number" [value]="treatmentRemaining" readonly /></label>
             <label>{{treatmentType === 'single' ? 'Prix unitaire (DT)' : 'Prix global du pack (DT)'}}<input type="number" formControlName="treatment_price" min="0" step="0.001" [readonly]="isEditMode && !!patientForm.get('pack_id')?.value && !hasPackPaymentAccess" /></label><label *ngIf="treatmentType === 'single'">Prix total calculé (DT)<input type="text" [value]="treatmentPriceTotalLabel()" readonly /></label>
-            <label>Montant payé (DT)<input type="number" formControlName="treatment_amount_paid" min="0" step="0.001" [readonly]="(isEditMode && !!patientForm.get('pack_id')?.value && !canCorrectPatientPackPayments) || !hasPackPaymentAccess" /></label>
+            <label>Montant payé (DT)
+              <input *ngIf="isEditMode && patientForm.get('pack_id')?.value; else initialPayment"
+                type="text" inputmode="decimal" autocomplete="off" formControlName="treatment_amount_paid"
+                [readonly]="!!paymentLockReason" />
+              <ng-template #initialPayment><input type="number" formControlName="treatment_amount_paid" min="0" step="0.001" [readonly]="!hasPackPaymentAccess" /></ng-template>
+              <small *ngIf="isEditMode && patientForm.get('pack_id')?.value && paymentLockReason">{{paymentLockReason}}</small>
+            </label>
             <label>Reste à payer<input type="text" [value]="treatmentBalance" readonly /></label>
             <label>Date de début<input type="date" formControlName="treatment_started_on" /></label>
             <label>Première séance prévue<input type="datetime-local" formControlName="treatment_first_session" /></label>

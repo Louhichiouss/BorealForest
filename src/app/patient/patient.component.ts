@@ -302,7 +302,10 @@ photo = '';
         this.patientsCreateWithPackEnabled = capabilities.patientsCreate === true && capabilities.packs === true && this.canWritePatients;
         this.patientTreatmentUpdateEnabled = capabilities.patientsUpdate === true && capabilities.packs === true && this.canWritePatients;
         this.patientMedicalDocumentsEnabled = capabilities.prescriptions === true;
-        this.patientPackPaymentCorrectionsEnabled = capabilities.patientPackPaymentCorrections === true;
+        // V1 publishes packPayments. Respect a separate correction flag when supplied.
+        this.patientPackPaymentCorrectionsEnabled = this.patientTreatmentUpdateEnabled
+          && capabilities.packPayments === true
+          && (capabilities.patientPackPaymentCorrections === undefined || capabilities.patientPackPaymentCorrections === true);
         this.historicalCountersUpdateEnabled = capabilities.patientHistoricalCounters === true;
         if (this.historicalCountersUpdateEnabled) this.loadCounterAnomalies();
         this.historicalReadOnly = !this.patientUpdateEnabled;
@@ -460,7 +463,31 @@ photo = '';
     };
   }
   get treatmentRemaining(): number { return Math.max(0, Number(this.patientForm.get('treatment_sessions')?.value || 0) - Number(this.patientForm.get('treatment_done')?.value || 0)); }
-  get treatmentBalance(): string { const rawPrice=this.patientForm.get('treatment_price')?.value; const rawPaid=this.patientForm.get('treatment_amount_paid')?.value; if(rawPrice===''||rawPrice===null||rawPrice===undefined||rawPaid===''||rawPaid===null||rawPaid===undefined)return 'Indisponible'; const paid=Number(rawPaid); return Number.isFinite(paid)?this.formatDinar(Math.max(0,(Math.round(this.treatmentPriceTotal*1000)-Math.round(paid*1000))/1000)):'Indisponible'; }
+  get dossierPackMismatch(): boolean {
+    const row = this.selectedPatient;
+    if (!this.isEditMode || this.treatmentLoading || !row?.pack_id || row.P_n == null || row.P_nbs == null
+        || row.sessions_total == null || row.sessions_completed == null) return false;
+    return Number(row.P_n) < Number(row.sessions_total) || Number(row.P_nbs) < Number(row.sessions_completed)
+      || Number(row.P_n) - Number(row.P_nbs) < Number(row.sessions_total) - Number(row.sessions_completed);
+  }
+
+  get paymentLockReason(): string {
+    if (this.treatmentLoading) return 'Chargement du paiement en cours.';
+    if (!this.canCorrectPatientPackPayments || !this.packMutationsEnabled || !this.patientTreatmentUpdateEnabled)
+      return 'Votre session ne permet pas de corriger les paiements de ce pack.';
+    if (this.selectedPatient?.amount_paid == null || this.selectedPatient.amount_paid === '')
+      return 'Montant de référence indisponible. Rechargez le dossier avant de corriger le paiement.';
+    return '';
+  }
+
+  private parsePaid(value: unknown): number | null {
+    const text = String(value ?? '').trim();
+    if (!text) return null;
+    if (!/^(?:\d{1,9}|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,2})(?:[.,]\d{1,3})?(?:\s*DT)?$/i.test(text)) return NaN;
+    return Number(text.replace(/DT$/i, '').replace(/\s/g, '').replace(',', '.'));
+  }
+
+  get treatmentBalance(): string { const rawPrice=this.patientForm.get('treatment_price')?.value; const rawPaid=this.patientForm.get('treatment_amount_paid')?.value; if(rawPrice===''||rawPrice===null||rawPrice===undefined||rawPaid===''||rawPaid===null||rawPaid===undefined)return 'Indisponible'; const paid=this.parsePaid(rawPaid); return paid !== null && Number.isFinite(paid)?this.formatDinar(Math.max(0,(Math.round(this.treatmentPriceTotal*1000)-Math.round(paid*1000))/1000)):'Indisponible'; }
   get hasEditableDocumentedPack(): boolean { return this.isEditMode && this.patientTreatmentUpdateEnabled && this.selectedPatient?.metadata_available === true && this.selectedPatient?.pack_session_tracking === true && !!this.patientForm.get('pack_id')?.value; }
   get isOtherPathology(): boolean { return this.patientForm.get('pathologyChoice')?.value === this.otherPathologyChoice; }
   get packRemainingPreview(): number { return Math.max(0, Number(this.patientForm.get('pack_sessions_total')?.value || 0) - Number(this.patientForm.get('pack_sessions_completed')?.value || 0)); }
@@ -926,7 +953,8 @@ photo = '';
     const type = pack.treatment_type === 'single' ? 'single' : 'pack';
     this.originalTreatmentType = type;
     if (!this.treatmentTypeTouched) this.treatmentType = type;
-    this.patientForm.patchValue({ treatment_mode:this.treatmentType, treatment_type:this.treatmentType, treatment_name:pack.pack_name || '', treatment_sessions:Number(pack.sessions_total ?? pack.sessions_added ?? 1), treatment_done:Number(pack.sessions_completed ?? pack.done_sessions ?? 0), treatment_price:type==='single' && Number(pack.sessions_total)>0 ? Number(pack.pack_price || 0)/Number(pack.sessions_total) : (pack.pack_price ?? ''), treatment_amount_paid:pack.amount_paid ?? '0', treatment_started_on:pack.started_on || '', treatment_first_session:pack.first_session_planned_at ? String(pack.first_session_planned_at).replace(' ','T').slice(0,16) : '', treatment_valid_until:pack.valid_until || '', treatment_card_uid:pack.card_uid || '', pack_id:pack.pack_id, pack_base_sessions_total:Number(pack.sessions_total ?? pack.sessions_added ?? 0), pack_base_sessions_completed:Number(pack.sessions_completed ?? pack.done_sessions ?? 0) },{emitEvent:false});
+    this.patientForm.get('treatment_amount_paid')?.markAsPristine();
+    this.patientForm.patchValue({ treatment_mode:this.treatmentType, treatment_type:this.treatmentType, treatment_name:pack.pack_name || '', treatment_sessions:Number(pack.sessions_total ?? pack.sessions_added ?? 1), treatment_done:Number(pack.sessions_completed ?? pack.done_sessions ?? 0), treatment_price:type==='single' && Number(pack.sessions_total)>0 ? Number(pack.pack_price || 0)/Number(pack.sessions_total) : (pack.pack_price ?? ''), treatment_amount_paid:pack.amount_paid == null ? '' : String(pack.amount_paid).replace('.', ','), treatment_started_on:pack.started_on || '', treatment_first_session:pack.first_session_planned_at ? String(pack.first_session_planned_at).replace(' ','T').slice(0,16) : '', treatment_valid_until:pack.valid_until || '', treatment_card_uid:pack.card_uid || '', pack_id:pack.pack_id, pack_base_sessions_total:Number(pack.sessions_total ?? pack.sessions_added ?? 0), pack_base_sessions_completed:Number(pack.sessions_completed ?? pack.done_sessions ?? 0) },{emitEvent:false});
     this.treatmentDrafts[type] = this.currentTreatmentDraft();
   }
 
@@ -1203,7 +1231,15 @@ photo = '';
           return /^\d{1,9}(?:\.\d{1,3})?$/.test(normalized) ? Number(normalized) : Number.NaN;
         };
         const unitPrice = rawMoney(formValue.treatment_price);
-        const paidInput = rawMoney(formValue.treatment_amount_paid);
+        const paidInput = this.parsePaid(formValue.treatment_amount_paid);
+        if (this.patientForm.get('treatment_amount_paid')?.dirty && paidInput === null) {
+          this.saveError = 'Saisissez le montant payé ou indiquez 0 pour un paiement nul.';
+          return;
+        }
+        if (paidInput !== null && !Number.isFinite(paidInput)) {
+          this.saveError = 'Montant payé invalide. Saisissez un nombre positif ou nul avec trois décimales au maximum.';
+          return;
+        }
         const oldPackPrice = this.selectedPatient?.pack_price === null || this.selectedPatient?.pack_price === undefined
           ? null : Number(this.selectedPatient.pack_price);
         const oldUnitPrice = this.originalTreatmentType === 'single' && oldTotal > 0 && oldPackPrice !== null
@@ -1211,6 +1247,16 @@ photo = '';
         const oldPaidValue = this.selectedPatient?.amount_paid ?? this.selectedPatient?.pack_amount_paid ?? formValue.pack_amount_paid;
         const oldPaid = oldPaidValue === null || oldPaidValue === undefined || oldPaidValue === '' ? null : Number(oldPaidValue);
         const targetPaid = paidInput === null ? oldPaid : paidInput;
+        const paymentChanged = paidInput !== null && oldPaid !== null && Math.abs(paidInput - oldPaid) > 0.0005;
+        if (paymentChanged && this.paymentLockReason) {
+          this.saveError = this.paymentLockReason;
+          return;
+        }
+        const ledger = this.selectedPatient?.payment_ledger_total;
+        if (paymentChanged && ledger != null && Math.round(paidInput * 1000) < Math.round(oldPaid * 1000) - Math.round(Number(ledger) * 1000)) {
+          this.saveError = 'Ce montant est inférieur au paiement historique non modifiable. Une vérification comptable est nécessaire.';
+          return;
+        }
         const baselineName = String(this.selectedPatient?.pack_name ?? this.selectedPatient?.display_pack_name ?? '').trim();
         const enteredName = String(formValue.treatment_name || '').trim();
         const normalizeDate = (value: unknown): string => String(value || '').replace(' ', 'T').slice(0, 16);
@@ -1237,6 +1283,10 @@ photo = '';
           const totalPrice = this.treatmentMode === 'single'
             ? (unitPrice !== null ? unitPrice * sessions : oldPackPrice)
             : (unitPrice ?? oldPackPrice);
+          if (paymentChanged && (totalPrice === null || paidInput > totalPrice)) {
+            this.saveError = totalPrice === null ? 'Prix du traitement indisponible.' : 'Le montant payé dépasse le prix du traitement.';
+            return;
+          }
           if (!this.patientTreatmentUpdateEnabled || !this.packMutationsEnabled || !Number.isInteger(sessions) || sessions < 1 || sessions > 1000
             || !Number.isInteger(completed) || completed < 0 || completed > sessions || !Number.isInteger(oldTotal) || !Number.isInteger(oldCompleted)
             || (counterChanged && (!Number.isInteger(basePlanned) || !Number.isInteger(baseDone)))
@@ -1356,7 +1406,17 @@ photo = '';
             });
           } else confirmPayment(result.verified_paid);
         },
-        error: (error: any) => { this.savingPatient = false; this.saveError = error?.error?.message || `Échec de modification (HTTP ${error?.status || 'inconnu'}).`; }
+        error: (error: any) => {
+          this.savingPatient = false;
+          const message = error?.error?.message;
+          if (payload.amount_paid !== undefined && message === 'Payment changed; reload patient') {
+            this.saveError = 'Le paiement a été modifié entre-temps. Rechargez le dossier avant toute nouvelle correction.';
+          } else if (payload.amount_paid !== undefined && error?.status === 403) {
+            this.saveError = 'Correction refusée. Vérifiez vos droits de paiement pour ce centre.';
+          } else {
+            this.saveError = message || 'Échec de modification (HTTP ' + (error?.status ?? 'inconnu') + ').';
+          }
+        }
       });
       return;
     }

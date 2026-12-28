@@ -42,6 +42,24 @@ describe('PatientComponent', () => {
     expect(entry).toEqual(jasmine.objectContaining({prescriber_link_candidate_id:12,doctor_phone:'00000000',doctor_establishment:'Fictif',notes:'local',prescription_date:'2026-01-05'}));
   }));
 
+  it('uses the V1 permission contract and respects explicit denials', () => {
+    const service = (component as any).service;
+    const caps: any = {patientsUpdate: true, packs: true, packPayments: true};
+    component.apiAuthenticated = true;
+    component.apiRole = 'admin';
+    service.getMutationCapabilities = () => of({success: 1, capabilities: caps});
+    const reload = () => { (component as any).loadMutationCapabilities(); return component.canCorrectPatientPackPayments; };
+    expect(reload()).toBeTrue();
+    caps.patientPackPaymentCorrections = false;
+    expect(reload()).toBeFalse();
+    delete caps.patientPackPaymentCorrections;
+    caps.packPayments = false;
+    expect(reload()).toBeFalse();
+    caps.packPayments = true;
+    component.apiRole = 'medical';
+    expect(reload()).toBeFalse();
+  });
+
   for(const amount of [700,300.001,650,640]) it('sends the absolute payment target '+amount+' without changing quotas',()=>{
     Object.assign(component,{apiAuthenticated:true,apiRole:'admin',patientUpdateEnabled:true,patientTreatmentUpdateEnabled:true,historicalCountersUpdateEnabled:true,packMutationsEnabled:true,packPaymentMutationsEnabled:true,patientPackPaymentCorrectionsEnabled:true,isEditMode:true,showFormModal:true});
     const row={P_id:42,P_nom:'Test',P_prenom:'Exemple',P_tel:'20123456',P_region:'Tunis',P_sexe:'Autre',P_n:10,P_nbs:3,pack_id:17,treatment_type:amount===650 || amount===640 ? 'single' : 'pack',pack_name:'OHB',sessions_total:10,sessions_completed:3,pack_price:900,amount_paid:500};
