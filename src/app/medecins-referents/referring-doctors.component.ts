@@ -1,7 +1,12 @@
 import { Component, OnInit } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
+import { ServiceService } from '../model/service.service';
 import { ReferringDoctorsApiService } from './referring-doctors-api.service';
 import { DoctorDraft, DoctorReferral, DoctorStats, DoctorStatus, ReferringDoctor, ReferralCentre, ReferralDraft } from './referring-doctors.models';
+import { PrescriptionOcrApplied, OcrPatientCandidate } from '../shared/prescription-ocr.component';
+import { PrescriptionOcrDraft, PrescriptionOcrFieldKey } from '../shared/prescription-ocr.service';
+import { PrescriptionOcrHandoffService } from '../shared/prescription-ocr-handoff.service';
 
 @Component({
   selector: 'app-referring-doctors',
@@ -38,10 +43,96 @@ export class ReferringDoctorsComponent implements OnInit {
   editingDoctorId: number | null = null;
   editingReferralId: number | null = null;
   saving = false;
+  referralAssociationConfirmed = false;
   doctorDraft = this.emptyDoctor();
   referralDraft = this.emptyReferral();
+  ocrPatientCandidates: OcrPatientCandidate[] = [];
+  ocrPatientSearchComplete = false;
+  referralPatientSearch = '';
+  referralPatientCandidates: OcrPatientCandidate[] = [];
+  private referralPatientSearchTimer?: ReturnType<typeof setTimeout>;
 
-  constructor(private readonly api: ReferringDoctorsApiService) {}
+  constructor(private readonly api: ReferringDoctorsApiService, private readonly patientsApi: ServiceService, private readonly router: Router, private readonly ocrHandoff: PrescriptionOcrHandoffService) {}
+
+  get ocrWritableFields(): PrescriptionOcrFieldKey[] {
+    if (this.activeModal === 'doctor-form') return ['doctorFirstName', 'doctorLastName', 'doctorSpecialty', 'doctorPhone', 'doctorMobile', 'doctorEmail', 'doctorAddress'];
+    if (this.activeModal === 'referral-form') return ['patientFirstName', 'patientLastName', 'prescriptionDate'];
+    return [];
+  }
+  get ocrExistingValues(): Partial<Record<PrescriptionOcrFieldKey, string>> {
+    if (this.activeModal === 'doctor-form') return {
+      doctorFirstName: this.doctorDraft.first_name, doctorLastName: this.doctorDraft.last_name, doctorSpecialty: this.doctorDraft.specialty,
+      doctorPhone: this.doctorDraft.phone, doctorMobile: this.doctorDraft.whatsapp, doctorEmail: this.doctorDraft.email, doctorAddress: this.doctorDraft.address
+    };
+    return { patientFirstName: this.referralDraft.patient_first_name, patientLastName: this.referralDraft.patient_last_name, prescriptionDate: this.referralDraft.referral_date };
+  }
+
+  onOcrRecognized(draft: PrescriptionOcrDraft): void {
+    this.ocrPatientCandidates = [];
+    this.ocrPatientSearchComplete = false;
+    if (this.activeModal !== 'referral-form') { this.ocrPatientSearchComplete = true; return; }
+    const query = `${draft.patientFirstName} ${draft.patientLastName}`.trim();
+    if (!query) { this.ocrPatientSearchComplete = true; return; }
+    this.patientsApi.getpatient(this.referralDraft.centre, 1, 20, query).subscribe({
+      next: response => { this.ocrPatientCandidates = Array.isArray(response?.data) ? response.data : Array.isArray(response?.items) ? response.items : []; this.ocrPatientSearchComplete = true; },
+      error: () => { this.ocrPatientCandidates = []; this.ocrPatientSearchComplete = true; }
+    });
+  }
+
+  searchReferralPatients(): void {
+    if (this.referralPatientSearchTimer) clearTimeout(this.referralPatientSearchTimer);
+    const query = this.referralPatientSearch.trim();
+    this.referralDraft.patient_id = null;
+    this.referralAssociationConfirmed = false;
+    if (query.length < 2) { this.referralPatientCandidates = []; return; }
+    this.referralPatientSearchTimer = setTimeout(() => this.patientsApi.getpatient(this.referralDraft.centre, 1, 20, query).subscribe({
+      next: response => { this.referralPatientCandidates = Array.isArray(response?.data) ? response.data : Array.isArray(response?.items) ? response.items : []; },
+      error: () => { this.referralPatientCandidates = []; }
+    }), 250);
+  }
+
+  selectReferralPatient(patient: OcrPatientCandidate): void {
+    this.referralDraft.patient_id = patient.P_id;
+    this.referralDraft.patient_first_name = patient.P_prenom;
+    this.referralDraft.patient_last_name = patient.P_nom;
+    if (patient.P_region && this.centres.includes(patient.P_region as ReferralCentre)) this.referralDraft.centre = patient.P_region as ReferralCentre;
+    this.referralPatientSearch = `${patient.P_prenom} ${patient.P_nom}`;
+    this.referralPatientCandidates = [];
+    this.referralAssociationConfirmed = false;
+  }
+
+  onReferralNameChanged(): void {
+    const selected = this.ocrPatientCandidates.find(row => row.P_id === this.referralDraft.patient_id) || this.referralPatientCandidates.find(row => row.P_id === this.referralDraft.patient_id);
+    if (selected && selected.P_prenom === this.referralDraft.patient_first_name && selected.P_nom === this.referralDraft.patient_last_name) return;
+    if (this.referralDraft.patient_id) { this.referralDraft.patient_id = null; this.referralAssociationConfirmed = false; }
+  }
+
+  onOcrApplied(event: PrescriptionOcrApplied): void {
+    const draft = event.draft;
+    const selected = new Set(event.selectedFields || []);
+    if (this.activeModal === 'doctor-form') {
+      const assign = (key: keyof DoctorDraft, field: PrescriptionOcrFieldKey, value: string): void => { if (selected.has(field) && value) (this.doctorDraft as any)[key] = value; };
+      assign('first_name', 'doctorFirstName', draft.doctorFirstName); assign('last_name', 'doctorLastName', draft.doctorLastName); assign('specialty', 'doctorSpecialty', draft.doctorSpecialty);
+      assign('phone', 'doctorPhone', draft.doctorPhone); assign('whatsapp', 'doctorMobile', draft.doctorMobile); assign('email', 'doctorEmail', draft.doctorEmail);
+      assign('address', 'doctorAddress', draft.doctorAddress);
+      this.error = 'Informations OCR préremplies. Vérifiez et confirmez la fiche avant de l’enregistrer.';
+      return;
+    }
+    if (this.activeModal === 'referral-form') {
+      if (selected.has('patientFirstName') && draft.patientFirstName) this.referralDraft.patient_first_name = draft.patientFirstName;
+      if (selected.has('patientLastName') && draft.patientLastName) this.referralDraft.patient_last_name = draft.patientLastName;
+      if (selected.has('prescriptionDate') && draft.prescriptionDate) this.referralDraft.referral_date = draft.prescriptionDate;
+      if (event.patientId) { const selected = this.ocrPatientCandidates.find(patient => patient.P_id === event.patientId); if (selected) { this.referralDraft.patient_id = selected.P_id; this.referralPatientSearch = `${selected.P_prenom} ${selected.P_nom}`; this.referralAssociationConfirmed = false; if (selected.P_region && this.centres.includes(selected.P_region as ReferralCentre)) this.referralDraft.centre = selected.P_region as ReferralCentre; } }
+      if (event.doctorId) this.referralDraft.doctor_id = event.doctorId;
+      this.error = 'Informations OCR préremplies. Confirmez le patient et le centre avant d’enregistrer l’orientation.';
+    }
+  }
+
+  onOcrPreparedPatient(value: { draft: PrescriptionOcrDraft; file: File; selectedFields: PrescriptionOcrFieldKey[]; attachSourceDocument: boolean }): void {
+    this.ocrHandoff.queue(value);
+    this.activeModal = null;
+    void this.router.navigate(['/patient']);
+  }
 
   ngOnInit(): void { this.loadDoctorOptions(); this.refresh(); }
 
@@ -185,7 +276,8 @@ export class ReferringDoctorsComponent implements OnInit {
     if (doctor) this.selectedDoctor = doctor;
     this.modalReturnTarget = returnToDetail && this.selectedDoctor ? 'doctor-detail' : null;
     this.editingReferralId = null;
-    this.referralDraft = this.emptyReferral();
+    this.referralAssociationConfirmed = false;
+    this.referralDraft = this.emptyReferral(); this.referralPatientSearch = ''; this.referralPatientCandidates = [];
     if (doctor) this.referralDraft.doctor_id = doctor.id;
     this.activeModal = 'referral-form'; this.error = ''; this.loadDoctorOptions();
   }
@@ -193,7 +285,11 @@ export class ReferringDoctorsComponent implements OnInit {
     const returnToDetail = this.activeModal === 'doctor-detail' && this.selectedDoctor?.id === referral.doctor_id;
     this.modalReturnTarget = returnToDetail ? 'doctor-detail' : null;
     this.editingReferralId = referral.id;
-    this.referralDraft = { patient_first_name: referral.patient_first_name, patient_last_name: referral.patient_last_name, doctor_id: referral.doctor_id, referral_date: referral.referral_date, centre: referral.centre, notes: referral.notes || '' };
+    this.referralAssociationConfirmed = false;
+    this.referralDraft = { patient_first_name: referral.patient_first_name, patient_last_name: referral.patient_last_name, doctor_id: referral.doctor_id, referral_date: referral.referral_date, centre: referral.centre, notes: referral.notes || '', patient_id: referral.patient_id || null };
+    const linkedPatient = this.ocrPatientCandidates.find(patient => patient.P_id === referral.patient_id);
+    this.referralPatientSearch = linkedPatient ? `${linkedPatient.P_prenom} ${linkedPatient.P_nom}` : (referral.patient_id ? `${referral.patient_first_name} ${referral.patient_last_name}` : '');
+    this.referralAssociationConfirmed = !!referral.patient_link_confirmed_at;
     this.activeModal = 'referral-form'; this.error = ''; this.loadDoctorOptions();
   }
   cancelReferralForm(): void {
@@ -203,10 +299,14 @@ export class ReferringDoctorsComponent implements OnInit {
   }
   saveReferral(): void {
     if (this.saving) return;
+    if (this.referralAssociationConfirmed && !this.referralDraft.patient_id) { this.error = 'Sélectionnez le dossier patient correspondant avant de confirmer le rattachement.'; return; }
+    if (this.referralDraft.patient_id && !this.referralAssociationConfirmed) this.referralDraft.patient_id = null;
     this.saving = true; this.error = '';
-    const request = this.editingReferralId ? this.api.updateReferral(this.editingReferralId, this.referralDraft) : this.api.createReferral(this.referralDraft);
+    const payload: ReferralDraft = { ...this.referralDraft, patient_link_confirmed: !!this.referralAssociationConfirmed, patient_id: this.referralAssociationConfirmed ? this.referralDraft.patient_id || null : null };
+    const request = this.editingReferralId ? this.api.updateReferral(this.editingReferralId, payload) : this.api.createReferral(payload);
     request.subscribe({ next: () => {
       this.saving = false;
+      this.referralAssociationConfirmed = false;
       const returnToDetail = this.modalReturnTarget === 'doctor-detail' && !!this.selectedDoctor;
       this.modalReturnTarget = null;
       this.activeModal = returnToDetail ? 'doctor-detail' : null;
@@ -268,9 +368,9 @@ export class ReferringDoctorsComponent implements OnInit {
   private normalizeReferral(row: any): DoctorReferral {
     const fullName = String(row?.patient_name ?? '').trim();
     const splitAt = fullName.indexOf(' ');
-    return { ...row, patient_first_name: row?.patient_first_name ?? (splitAt < 0 ? fullName : fullName.slice(0, splitAt).trim()), patient_last_name: row?.patient_last_name ?? (splitAt < 0 ? '' : fullName.slice(splitAt + 1).trim()), notes: row?.notes ?? row?.observation ?? '' } as DoctorReferral;
+    return { ...row, patient_first_name: row?.linked_patient_first_name ?? row?.patient_first_name ?? (splitAt < 0 ? fullName : fullName.slice(0, splitAt).trim()), patient_last_name: row?.linked_patient_last_name ?? row?.patient_last_name ?? (splitAt < 0 ? '' : fullName.slice(splitAt + 1).trim()), notes: row?.notes ?? row?.observation ?? '' } as DoctorReferral;
   }
   private emptyDoctor(): DoctorDraft { return { first_name: '', last_name: '', specialty: '', phone: '', whatsapp: '', email: '', address: '', establishment: '', city: '', centre: 'Tunis', status: 'active', notes: '' }; }
-  private emptyReferral(): ReferralDraft { return { patient_first_name: '', patient_last_name: '', doctor_id: null, referral_date: new Date().toISOString().slice(0, 10), centre: 'Tunis', notes: '' }; }
+  private emptyReferral(): ReferralDraft { return { patient_first_name: '', patient_last_name: '', doctor_id: null, referral_date: new Date().toISOString().slice(0, 10), centre: 'Tunis', notes: '', patient_id: null, patient_link_confirmed: false }; }
   private backendMessage(error: any): string { return error?.error?.message || error?.error?.error || (error?.status === 0 ? 'Service VPS injoignable.' : `Opération refusée (HTTP ${error?.status || 'inconnu'}).`); }
 }

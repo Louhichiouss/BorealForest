@@ -552,7 +552,7 @@ photo = '';
     if (!this.canEditFinanceOperation(recette)) return;
     this.isEditMode = true; this.selectedRecette = recette; this.recetteForm.get('region')?.enable();
     this.recetteForm.patchValue({ id: recette.id, recette: recette.amount, date: String(recette.date || '').slice(0, 10), region: recette.region, moyen: recette.moyen, notes: recette.notes || recette.description || '', payment_status: recette.payment_status || this.normalizeLegacyPaymentStatus(recette.statut || recette.status) });
-    if (recette.source === 'ledger') this.recetteForm.get('region')?.disable();
+
     this.showFormModal = true;
   }
 

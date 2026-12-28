@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
@@ -30,8 +30,136 @@ describe('PatientComponent', () => {
     fixture.detectChanges();
   });
 
+  it('selects a centre-scoped doctor without copying another prescription', fakeAsync(()=>{
+    component.patientForm.patchValue({P_region:'Tunis'});
+    const entry:any={notes:'local',prescription_date:'2026-01-05',pendingFiles:[]};
+    const d={id:12,first_name:'Émile',last_name:'Test',centre:'Tunis',specialty:'ORL',phone:'00000000',establishment:'Fictif',status:'active',notes:'non'};
+    (component as any).service.getReferringDoctors=()=>of({data:[d,{...d,id:13,centre:'Sfax'},{...d,id:14,specialty:'Autre'}]});
+    component.searchDoctors(entry,'EMI');
+    tick(210);
+    expect(entry.matches.length).toBe(2);
+    component.chooseDoctor(entry,d);
+    expect(entry).toEqual(jasmine.objectContaining({prescriber_link_candidate_id:12,doctor_phone:'00000000',doctor_establishment:'Fictif',notes:'local',prescription_date:'2026-01-05'}));
+  }));
+
+  for(const amount of [700,300.001,650,640]) it('sends the absolute payment target '+amount+' without changing quotas',()=>{
+    Object.assign(component,{apiAuthenticated:true,apiRole:'admin',patientUpdateEnabled:true,patientTreatmentUpdateEnabled:true,historicalCountersUpdateEnabled:true,packMutationsEnabled:true,packPaymentMutationsEnabled:true,patientPackPaymentCorrectionsEnabled:true,isEditMode:true,showFormModal:true});
+    const row={P_id:42,P_nom:'Test',P_prenom:'Exemple',P_tel:'20123456',P_region:'Tunis',P_sexe:'Autre',P_n:10,P_nbs:3,pack_id:17,treatment_type:amount===650 || amount===640 ? 'single' : 'pack',pack_name:'OHB',sessions_total:10,sessions_completed:3,pack_price:900,amount_paid:500};
+    component.selectedPatient=row;
+    (component.patientForm as any).patchValue(row);
+    (component as any).patchTreatmentFromPack(row);
+    component.patientForm.patchValue({treatment_amount_paid:String(amount)});
+    const update=(component as any).service.updatePatient=jasmine.createSpy().and.returnValue(of(amount===650 || amount===640 ? {success:1} : {success:1,verified_paid:amount}));
+    (component as any).service.getPatientPacks = jasmine.createSpy().and.returnValue(of({success:1,data:[{patient_id:42,pack_id:17,amount_paid:650}]}));
+    const finish = spyOn(component as any,'savePrescriberIfProvided');
+    expect(component.treatmentRemaining).toBe(7);
+    expect(component.treatmentBalance).toBe(component.formatDinar(900-amount));
+    component.savePatient();
+    const body=update.calls.mostRecent().args[0];
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(finish.calls.count()).toBe(amount===640 ? 0 : 1);
+    expect(body.treatment_type).toBeUndefined();
+    expect(body.amount_paid).toBe(amount);
+    expect(body.expected_amount_paid).toBe(500);
+    expect(body.sessions_total).toBeUndefined();
+    expect(body.P_n).toBeUndefined();
+  });
+
+  it('counts the first ten sessions only once',()=>{
+    Object.assign(component,{apiAuthenticated:true,apiRole:'admin',patientCreateEnabled:true,historicalCountersUpdateEnabled:true,patientsCreateWithPackEnabled:true,packMutationsEnabled:true});
+    const create=(component as any).service.createPatient=jasmine.createSpy().and.returnValue(of({success:1,patient_id:77}));
+    spyOn(component as any,'savePrescriberIfProvided');
+    component.openAddModal();
+    component.selectTreatmentType('pack');
+    component.patientForm.patchValue({P_nom:'Test',P_prenom:'Dossier',P_tel:'20123456',P_region:'Tunis',P_sexe:'Autre',P_n:10,P_nbs:0,treatment_sessions:10,treatment_done:0,treatment_name:'OHB',treatment_started_on:'2026-12-01',treatment_price:'900',treatment_amount_paid:'0'});
+    component.savePatient();
+    const body=create.calls.mostRecent().args[0];
+    expect(body.initial_counters.planned_sessions+body.initial_pack.sessions).toBe(10);
+    expect(body.initial_pack.sessions_completed).toBe(0);
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('applies reviewed OCR values only to empty profile and prescription fields without changing global or pack counters', () => {
+    component.patientForm.patchValue({ P_nom: 'Nom existant', P_prenom: '', P_tel: '', P_n: 24, P_nbs: 16, treatment_sessions: 5, treatment_done: 1 });
+    component.prescriptionEntries = [{ doctor_name: '', doctor_specialty: '', doctor_phone: '', doctor_establishment: '', prescription_date: '', notes: '', pendingFiles: [] }];
+    const file = new File(['anonymized test image'], 'test-order.png', { type: 'image/png' });
+    spyOn((component as any).popup, 'notify');
+
+    component.onOcrApplied({ draft: {
+      patientFirstName: 'Lina', patientLastName: 'OCR', patientPhone: '21626123456', patientBirthDate: '1990-01-01', patientAge: '36',
+      doctorFirstName: 'Sami', doctorLastName: 'Test', doctorSpecialty: 'Test', doctorPhone: '71234567', doctorMobile: '', doctorFax: '',
+      doctorAddress: 'Rue Test', doctorEmail: '', doctorRegistration: '', prescriptionDate: '2026-12-01', prescribedSessions: '5',
+      indication: 'Indication de test', rawText: 'anonymized test text', confidence: 95, fieldConfidence: {}
+    }, file, selectedFields: ['patientFirstName', 'patientPhone', 'doctorFirstName', 'doctorLastName'], attachSourceDocument: true, patientId: null, doctorId: null });
+
+    expect(component.patientForm.get('P_nom')?.value).toBe('Nom existant');
+    expect(component.patientForm.get('P_prenom')?.value).toBe('Lina');
+    expect(component.patientForm.get('P_tel')?.value).toBe('26123456');
+    expect(component.patientForm.get('P_n')?.value).toBe(24);
+    expect(component.patientForm.get('P_nbs')?.value).toBe(16);
+    expect(component.patientForm.get('treatment_sessions')?.value).toBe(5);
+    expect(component.patientForm.get('treatment_done')?.value).toBe(1);
+    expect(component.prescriptionEntries[0].doctor_name).toBe('Sami Test');
+    expect(component.prescriptionEntries[0].pendingFiles).toContain(file);
+  });
+
+  it('replaces only the individual existing patient fields explicitly selected for OCR', () => {
+    component.patientForm.patchValue({ P_nom: 'Ancien nom', P_prenom: 'Ancien prénom', P_n: 7, P_nbs: 3 });
+    spyOn((component as any).popup, 'notify');
+    const draft = { patientFirstName: 'Nouveau', patientLastName: 'Nom', patientPhone: '', patientBirthDate: '', patientAge: '', doctorFirstName: '', doctorLastName: '', doctorSpecialty: '', doctorPhone: '', doctorMobile: '', doctorFax: '', doctorAddress: '', doctorEmail: '', doctorRegistration: '', prescriptionDate: '', prescribedSessions: '9', indication: '', rawText: '', confidence: 88, fieldConfidence: {} };
+    component.onOcrApplied({ draft, file: new File([''], 'anonymized.pdf', { type: 'application/pdf' }), selectedFields: ['patientFirstName', 'patientLastName'], attachSourceDocument: false, patientId: null, doctorId: null });
+    expect(component.patientForm.get('P_nom')?.value).toBe('Nom');
+    expect(component.patientForm.get('P_prenom')?.value).toBe('Nouveau');
+    expect(component.patientForm.get('P_n')?.value).toBe(7);
+    expect(component.patientForm.get('P_nbs')?.value).toBe(3);
+  });
+
+  it('keeps manual patient creation valid with no OCR, doctor or prescription', () => {
+    component.patientForm.patchValue({ P_nom: 'Patient', P_prenom: 'Spontané', P_region: 'Tunis', P_sexe: 'F', source_marketing: 'Accueil spontané' });
+    expect(component.patientForm.valid).toBeTrue();
+    expect(component.prescriptionEntries.length).toBe(0);
+    expect(component.patientForm.get('source_marketing')?.value).toBe('Accueil spontané');
+  });
+
+  it('does not alter marketing source, prescription or counters when no OCR field was selected', () => {
+    component.patientForm.patchValue({ source_marketing: 'Instagram', P_n: 24, P_nbs: 16 });
+    component.prescriptionEntries = [];
+    spyOn((component as any).popup, 'notify');
+    const draft = { patientFirstName: 'Lina', patientLastName: 'Test', patientPhone: '26123456', patientBirthDate: '', patientAge: '', doctorFirstName: 'Sami', doctorLastName: 'Test', doctorSpecialty: 'Pneumologie', doctorPhone: '', doctorMobile: '', doctorFax: '', doctorAddress: '', doctorEmail: '', doctorRegistration: '', prescriptionDate: '', prescribedSessions: '5', indication: '', rawText: '', confidence: 91, fieldConfidence: {} };
+    component.onOcrApplied({ draft, file: new File(['anonymized'], 'stamp.png', { type: 'image/png' }), selectedFields: [], attachSourceDocument: false, patientId: null, doctorId: null });
+    expect(component.patientForm.get('source_marketing')?.value).toBe('Instagram');
+    expect(component.patientForm.get('P_n')?.value).toBe(24);
+    expect(component.patientForm.get('P_nbs')?.value).toBe(16);
+    expect(component.prescriptionEntries.length).toBe(0);
+  });
+
+  it('persists an explicitly confirmed doctor link with the patient prescription record', () => {
+    component.patientMedicalDocumentsEnabled = true;
+    component.isEditMode = false;
+    component.prescriptionEntries = [{ doctor_name: 'Dr Test', doctor_specialty: 'OHB', prescriber_doctor_id: 71, prescriber_link_candidate_id: 71, doctor_link_confirmed: true, prescription_date: '', notes: '', pendingFiles: [] }];
+    const service = (component as any).service;
+    service.updatePatientPrescriptions = jasmine.createSpy('updatePatientPrescriptions').and.returnValue(of({ success: 1, prescription_id: 301 }));
+    const done = jasmine.createSpy('done');
+
+    (component as any).savePrescriberIfProvided(42, done);
+
+    expect(service.updatePatientPrescriptions).toHaveBeenCalledWith('create', jasmine.objectContaining({ patient_id: 42, prescriber_doctor_id: 71, doctor_link_confirmed: true }));
+    expect(done).toHaveBeenCalled();
+  });
+
+  it('does not persist an OCR doctor candidate until its relationship is confirmed', () => {
+    component.patientMedicalDocumentsEnabled = true;
+    component.isEditMode = false;
+    component.prescriptionEntries = [{ doctor_name: 'Dr Test', prescriber_link_candidate_id: 71, prescriber_doctor_id_original: null, doctor_link_confirmed: false, prescription_date: '', notes: '', pendingFiles: [] }];
+    const service = (component as any).service;
+    service.updatePatientPrescriptions = jasmine.createSpy('updatePatientPrescriptions').and.returnValue(of({ success: 1, prescription_id: 302 }));
+
+    (component as any).savePrescriberIfProvided(42, jasmine.createSpy('done'));
+
+    expect(service.updatePatientPrescriptions).toHaveBeenCalledWith('create', jasmine.objectContaining({ prescriber_doctor_id: null, doctor_link_confirmed: false }));
   });
 
   it('prefills legacy reconciliation from dossier counters without adding sessions', () => {
@@ -143,29 +271,12 @@ describe('PatientComponent', () => {
       expect(option!.getAttribute('aria-pressed')).toBe('true');
     };
 
-    choose('single');
-    expect(component.patientForm.get('treatment_mode')?.value).toBe('single');
-    expect(fixture.nativeElement.textContent).toContain('Séances attribuées');
-    expect(fixture.nativeElement.textContent).toContain('Séances effectuées');
-    expect(fixture.nativeElement.textContent).toContain('Séances restantes');
-    expect(fixture.nativeElement.textContent).toContain('Prix unitaire');
-    expect(fixture.nativeElement.textContent).toContain('Prix total calculé');
-    expect(fixture.nativeElement.textContent).toContain('Montant payé');
-    expect(fixture.nativeElement.textContent).toContain('Reste à payer');
-    expect(fixture.nativeElement.textContent).toContain('Date de début');
-    expect(fixture.nativeElement.textContent).toContain('Première séance prévue');
-    expect(fixture.nativeElement.textContent).toContain('Date de fin');
-    expect(fixture.nativeElement.textContent).toContain('Carte RFID (facultative)');
-
-    component.patientForm.patchValue({ treatment_sessions: 12, treatment_done: 3, treatment_price: '10', treatment_amount_paid: '50' });
-    fixture.detectChanges();
-    expect(component.treatmentRemaining).toBe(9);
-    expect(component.treatmentPriceTotal).toBe(120);
-
+    expect(fixture.nativeElement.querySelectorAll('.treatment-choice button').length).toBe(2);
     choose('pack');
     expect(component.patientForm.get('treatment_mode')?.value).toBe('pack');
     expect(fixture.nativeElement.textContent).toContain('Nom du pack');
-    expect(fixture.nativeElement.textContent).toContain('Séances attribuées');
+    expect(fixture.nativeElement.textContent).toContain('Nombre de séances du pack');
+    expect(fixture.nativeElement.querySelector('[formControlName=P_n]')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Séances effectuées');
     expect(fixture.nativeElement.textContent).toContain('Séances restantes');
     expect(fixture.nativeElement.textContent).toContain('Prix global du pack');
@@ -184,10 +295,7 @@ describe('PatientComponent', () => {
     choose('none');
     expect(component.patientForm.get('treatment_mode')?.value).toBe('none');
     expect(fixture.nativeElement.textContent).not.toContain('Nom du pack');
-    choose('single');
-    expect(component.patientForm.get('treatment_sessions')?.value).toBe(12);
-    expect(component.patientForm.get('treatment_price')?.value).toBe('10');
-    choose('none');
+    expect(fixture.nativeElement.querySelectorAll('.treatment-choice button').length).toBe(2);
     choose('pack');
     expect(component.patientForm.get('treatment_sessions')?.value).toBe(8);
     expect(component.patientForm.get('treatment_price')?.value).toBe('240');
@@ -304,10 +412,7 @@ describe('PatientComponent', () => {
 
     const option = (mode: string) => Array.from(fixture.nativeElement.querySelectorAll('.treatment-choice button'))
       .find((candidate: any) => candidate.textContent.trim().toLocaleLowerCase('fr').includes(mode === 'single' ? 'unit' : mode)) as HTMLButtonElement;
-    option('single').click();
-    fixture.detectChanges();
-    component.patientForm.patchValue({ treatment_sessions: 8, treatment_price: '100', treatment_amount_paid: '50' });
-    option('pack').click();
+    expect(option('single')).toBeUndefined();
     fixture.detectChanges();
 
     expect(component.treatmentType).toBe('pack');
@@ -335,15 +440,15 @@ describe('PatientComponent', () => {
     component.showFormModal = true;
     component.selectedPatient = { P_id: 42, P_nom: 'Test', P_prenom: 'Patient', P_tel: '20123456', P_region: 'Tunis', P_sexe: 'Autre', P_n: 10, P_nbs: 2, P_pt: 100, pack_id: 17, treatment_type: 'pack', sessions_total: 6, sessions_completed: 1, amount_paid: 100 };
     (component as any).originalTreatmentType = 'pack';
-    component.treatmentType = 'single';
+    component.treatmentType = 'pack';
     (component.patientForm as any).patchValue({
       P_id: 42, P_nom: 'Test', P_prenom: 'Patient', P_tel: '20123456',
       P_email: 'test@example.test', P_region: 'Tunis', P_sexe: 'Autre',
       P_n: 10, P_nbs: 2,
       pack_id: 17,
       pack_base_sessions_total: 6, pack_base_sessions_completed: 1,
-      treatment_mode: 'single', treatment_type: 'single', treatment_sessions: 8, treatment_done: 2,
-      treatment_price: '20', treatment_amount_paid: '100', treatment_started_on: '', treatment_valid_until: ''
+      treatment_mode: 'pack', treatment_type: 'pack', treatment_name:'OHB', treatment_sessions: 8, treatment_done: 2,
+      treatment_price: '160', treatment_amount_paid: '100', treatment_started_on: '', treatment_valid_until: ''
     });
 
     component.savePatient();
@@ -352,7 +457,7 @@ describe('PatientComponent', () => {
     expect(request).toEqual(jasmine.objectContaining({
       pack_id: 17, sessions_total: 8, expected_sessions_total: 6,
       sessions_completed: 2, expected_sessions_completed: 1,
-      treatment_type: 'single', pack_name: 'S\u00e9ances \u00e0 l\u2019unit\u00e9', pack_price: 160
+      pack_name: 'OHB', pack_price: 160
     }));
     expect(request.P_n).toBeUndefined();
     expect(request.P_nbs).toBeUndefined();
@@ -410,7 +515,7 @@ describe('PatientComponent', () => {
     component.selectedPatient = { P_id: 42, P_nom: 'Patient', P_prenom: 'Test', P_tel: '20123456', P_region: 'Tunis', P_sexe: 'Autre', P_n: 24, P_nbs: 16, pack_id: 17, treatment_type: 'pack', pack_name: 'OHB', sessions_total: 5, sessions_completed: 1, pack_price: 460, amount_paid: 460, started_on: '', first_session_planned_at: null, valid_until: null };
     (component as any).originalTreatmentType = 'pack';
     const service = (component as any).service;
-    const update = service.updatePatient = jasmine.createSpy('updatePatient').and.returnValue(of({ success: 1 }));
+    const update = service.updatePatient = jasmine.createSpy('updatePatient').and.returnValue(of({ success: 1, verified_paid: "460.500" }));
     service.getpatient = jasmine.createSpy('getpatient').and.returnValue(of({ success: 1, data: [], total_pages: 1 }));
     service.notifyPatientDataChanged = jasmine.createSpy('notifyPatientDataChanged');
     spyOn(component as any, 'savePrescriberIfProvided').and.callFake((_id: number, done: () => void) => done());

@@ -9,6 +9,9 @@ import { AuthSessionStateService } from '../shared/auth-session-state.service';
 import { AdminPopupService } from '../shared/admin-popup.service';
 import { PATIENT_PATHOLOGY_GROUPS, PATIENT_PATHOLOGY_LEGACY, PATIENT_PATHOLOGY_OPTIONS, PATIENT_PATHOLOGY_OTHER } from '../shared/patient-pathologies';
 import { Subscription } from 'rxjs';
+import { PrescriptionOcrApplied } from '../shared/prescription-ocr.component';
+import { PrescriptionOcrDraft, PrescriptionOcrFieldKey } from '../shared/prescription-ocr.service';
+import { PrescriptionOcrHandoffService, PrescriptionPatientHandoff } from '../shared/prescription-ocr-handoff.service';
 
 @Component({
   selector: 'app-patient',
@@ -143,8 +146,90 @@ photo = '';
     private route: ActivatedRoute,
     private centerContext: AdminCenterContextService,
     private authState: AuthSessionStateService,
-    private popup: AdminPopupService
+    private popup: AdminPopupService,
+    private ocrHandoff: PrescriptionOcrHandoffService
   ) {}
+
+  ocrPatientCandidates: any[] = [];
+  ocrDoctorCandidates: any[] = [];
+  private pendingOcrHandoff: PrescriptionPatientHandoff | null = null;
+
+  get ocrWritableFields(): PrescriptionOcrFieldKey[] {
+    return ['patientFirstName', 'patientLastName', 'patientPhone', 'doctorFirstName', 'doctorLastName', 'doctorSpecialty', 'doctorPhone', 'doctorMobile', 'doctorAddress', 'prescriptionDate', 'indication'];
+  }
+  get ocrExistingValues(): Partial<Record<PrescriptionOcrFieldKey, string>> {
+    const entry = this.prescriptionEntries.find(row => !row.prescription_id) || this.prescriptionEntries[0] || {};
+    const doctorName = String(entry.doctor_name || this.patientForm.get('physician_name')?.value || '').trim();
+    const doctorParts = doctorName.split(/\s+/);
+    return {
+      patientFirstName: String(this.patientForm.get('P_prenom')?.value || ''), patientLastName: String(this.patientForm.get('P_nom')?.value || ''),
+      patientPhone: String(this.patientForm.get('P_tel')?.value || ''), doctorFirstName: doctorParts.shift() || '', doctorLastName: doctorParts.join(' '),
+      doctorSpecialty: String(entry.doctor_specialty || this.patientForm.get('physician_specialty')?.value || ''),
+      doctorPhone: String(entry.doctor_phone || this.patientForm.get('physician_phone')?.value || ''),
+      doctorMobile: String(entry.doctor_phone || this.patientForm.get('physician_phone')?.value || ''),
+      doctorAddress: String(entry.doctor_establishment || this.patientForm.get('physician_facility')?.value || ''),
+      prescriptionDate: String(entry.prescription_date || this.patientForm.get('physician_prescribed_on')?.value || ''),
+      indication: String(this.patientForm.get('P_c_other')?.value || this.patientForm.get('P_c')?.value || '')
+    };
+  }
+
+  onOcrRecognized(draft: PrescriptionOcrDraft): void {
+    this.ocrPatientCandidates = [];
+    this.ocrDoctorCandidates = [];
+    const patientQuery = `${draft.patientFirstName} ${draft.patientLastName}`.trim();
+    if (patientQuery) this.service.getpatient(this.patientForm.get('P_region')?.value || undefined, 1, 20, patientQuery).subscribe({
+      next: response => { this.ocrPatientCandidates = Array.isArray(response?.data) ? response.data : Array.isArray(response?.items) ? response.items : []; },
+      error: () => { this.ocrPatientCandidates = []; }
+    });
+    const doctorQuery = `${draft.doctorFirstName} ${draft.doctorLastName}`.trim();
+    if (doctorQuery && typeof this.service.getReferringDoctors === 'function') this.service.getReferringDoctors(doctorQuery, String(this.patientForm.get('P_region')?.value || '')).subscribe({
+      next: response => { this.ocrDoctorCandidates = (Array.isArray(response?.data) ? response.data : Array.isArray(response?.items) ? response.items : []).filter((row:any)=>row.status==='active'); },
+      error: () => { this.ocrDoctorCandidates = []; }
+    });
+  }
+
+  loadPrescriberCandidates(centre:string):void {
+    if(!centre || typeof this.service.getReferringDoctors!=='function'){this.ocrDoctorCandidates=[];return;}
+    this.service.getReferringDoctors('',centre).subscribe({
+      next:(response:any)=>{this.ocrDoctorCandidates=(Array.isArray(response?.data)?response.data:Array.isArray(response?.items)?response.items:[]).filter((row:any)=>row.status==='active');},
+      error:()=>{this.ocrDoctorCandidates=[];}
+    });
+  }
+
+  onOcrApplied(event: PrescriptionOcrApplied): void {
+    const draft = event.draft;
+    const selected = new Set(event.selectedFields || []);
+    const applyValue = (control: string, value: string): void => {
+      if (!value) return;
+      const field = this.patientForm.get(control);
+      if (field) field.setValue(value);
+    };
+    if (selected.has('patientFirstName')) applyValue('P_prenom', draft.patientFirstName);
+    if (selected.has('patientLastName')) applyValue('P_nom', draft.patientLastName);
+    if (selected.has('patientPhone')) applyValue('P_tel', draft.patientPhone.replace(/^\+?216/, ''));
+    if (selected.has('indication')) {
+      applyValue('P_c', draft.indication);
+      this.patientForm.patchValue({ pathologyChoice: this.otherPathologyChoice, P_c_other: draft.indication }, { emitEvent: false });
+    }
+    const doctorFieldsSelected = ['doctorFirstName', 'doctorLastName', 'doctorSpecialty', 'doctorPhone', 'doctorMobile', 'doctorAddress', 'prescriptionDate'].some(key => selected.has(key as PrescriptionOcrFieldKey));
+    if (doctorFieldsSelected || event.attachSourceDocument || event.doctorId) {
+      if (!this.prescriptionEntries.length) this.addPrescriptionEntry();
+      let entry = this.prescriptionEntries.find(row => !row.prescription_id) || this.prescriptionEntries[0];
+      const setEntry = (key: string, value: string): void => { if (value) entry[key] = value; };
+      const currentName = String(entry.doctor_name || '').trim().split(/\s+/);
+      const firstName = selected.has('doctorFirstName') ? draft.doctorFirstName : (currentName.shift() || '');
+      const lastName = selected.has('doctorLastName') ? draft.doctorLastName : currentName.join(' ');
+      if (selected.has('doctorFirstName') || selected.has('doctorLastName')) setEntry('doctor_name', `${firstName} ${lastName}`.trim());
+      if (selected.has('doctorSpecialty')) setEntry('doctor_specialty', draft.doctorSpecialty);
+      if (selected.has('doctorPhone') || selected.has('doctorMobile')) setEntry('doctor_phone', selected.has('doctorMobile') ? draft.doctorMobile : draft.doctorPhone);
+      if (selected.has('doctorAddress')) setEntry('doctor_establishment', draft.doctorAddress);
+      if (selected.has('prescriptionDate')) setEntry('prescription_date', draft.prescriptionDate);
+      if (event.doctorId) { entry.prescriber_doctor_id = event.doctorId; entry.prescriber_link_candidate_id = event.doctorId; entry.doctor_link_confirmed = true; entry.prescriber_link_cleared = false; }
+      if (event.attachSourceDocument && !entry.pendingFiles?.includes(event.file)) entry.pendingFiles = [...(entry.pendingFiles || []), event.file];
+    }
+    if (selected.size || event.attachSourceDocument) this.popup.notify('Champs sélectionnés préremplis. Vérifiez le formulaire puis enregistrez-le manuellement. Le fichier source reste joint uniquement si vous l’avez choisi. Les compteurs ne sont pas modifiés.', 'success', 'Vérification requise');
+  }
+
 
   private centerSubscription?: Subscription;
   private authSubscription?: Subscription;
@@ -159,6 +244,7 @@ photo = '';
   private initialPackRequestId: string | null = null;
 
   ngOnInit(): void {
+    this.pendingOcrHandoff = this.ocrHandoff.takePending();
     this.initialPackChangesSubscription = this.patientForm.valueChanges.subscribe(() => {
       if (this.showFormModal) this.treatmentDrafts[this.treatmentType] = this.currentTreatmentDraft();
       if (!this.savingPatient) {
@@ -225,6 +311,7 @@ photo = '';
         this.rfidCardsEnabled = capabilities.rfidCards === true && ['admin', 'manager', 'medical'].includes(this.apiRole);
         this.patientArchiveEnabled = capabilities.patientArchive === true && this.apiRole === 'admin';
         this.syncMutationFormControls();
+        this.applyPendingOcrHandoff();
       },
       error: () => {
         if (requestId !== this.capabilityRequestId) return;
@@ -243,6 +330,15 @@ photo = '';
         this.syncMutationFormControls();
       }
     });
+  }
+
+  private applyPendingOcrHandoff(): void {
+    const pending = this.pendingOcrHandoff;
+    if (!pending) return;
+    this.pendingOcrHandoff = null;
+    if (!this.patientCreateEnabled) { this.popup.notify('Votre session ne permet pas de préparer une nouvelle fiche patient.', 'error', 'Action non autorisée'); return; }
+    this.openAddModal();
+    this.onOcrApplied({ draft: pending.draft, file: pending.file, selectedFields: pending.selectedFields, attachSourceDocument: pending.attachSourceDocument, patientId: null, doctorId: null });
   }
 
   private syncMutationFormControls(): void {
@@ -309,6 +405,7 @@ photo = '';
   }
   get treatmentMode(): 'none' | 'single' | 'pack' { return this.treatmentType; }
   selectTreatmentType(mode: 'none' | 'single' | 'pack'): void {
+    if (mode === 'single' && this.originalTreatmentType !== 'single') return;
     // Selection and field visibility are local UI state. Saving remains gated
     // separately by the patient and pack mutation capabilities.
     if (this.initialPackRetryLocked) {
@@ -318,6 +415,10 @@ photo = '';
     this.treatmentDrafts[this.treatmentType] = this.currentTreatmentDraft();
     this.legacyReconciliationMode = false;
     const targetDraft = this.treatmentDrafts[mode];
+    if (!this.isEditMode && mode==='pack' && !targetDraft && Number(this.patientForm.get('P_n')?.value)>0) {
+      this.patientForm.patchValue({treatment_sessions:Number(this.patientForm.get('P_n')?.value),
+        treatment_done:Number(this.patientForm.get('P_nbs')?.value || 0)},{emitEvent:false});
+    }
     this.treatmentType = mode;
     this.treatmentTypeTouched = true;
     this.patientForm.patchValue({
@@ -359,7 +460,7 @@ photo = '';
     };
   }
   get treatmentRemaining(): number { return Math.max(0, Number(this.patientForm.get('treatment_sessions')?.value || 0) - Number(this.patientForm.get('treatment_done')?.value || 0)); }
-  get treatmentBalance(): string { const rawPrice=this.patientForm.get('treatment_price')?.value; const rawPaid=this.patientForm.get('treatment_amount_paid')?.value; if(rawPrice===''||rawPrice===null||rawPrice===undefined||rawPaid===''||rawPaid===null||rawPaid===undefined)return 'Indisponible'; const paid=Number(rawPaid); return Number.isFinite(paid)?this.formatDinar(Math.max(0,this.treatmentPriceTotal-paid)):'Indisponible'; }
+  get treatmentBalance(): string { const rawPrice=this.patientForm.get('treatment_price')?.value; const rawPaid=this.patientForm.get('treatment_amount_paid')?.value; if(rawPrice===''||rawPrice===null||rawPrice===undefined||rawPaid===''||rawPaid===null||rawPaid===undefined)return 'Indisponible'; const paid=Number(rawPaid); return Number.isFinite(paid)?this.formatDinar(Math.max(0,(Math.round(this.treatmentPriceTotal*1000)-Math.round(paid*1000))/1000)):'Indisponible'; }
   get hasEditableDocumentedPack(): boolean { return this.isEditMode && this.patientTreatmentUpdateEnabled && this.selectedPatient?.metadata_available === true && this.selectedPatient?.pack_session_tracking === true && !!this.patientForm.get('pack_id')?.value; }
   get isOtherPathology(): boolean { return this.patientForm.get('pathologyChoice')?.value === this.otherPathologyChoice; }
   get packRemainingPreview(): number { return Math.max(0, Number(this.patientForm.get('pack_sessions_total')?.value || 0) - Number(this.patientForm.get('pack_sessions_completed')?.value || 0)); }
@@ -645,7 +746,7 @@ photo = '';
 
     this.showFormModal = true;
     this.treatmentLoading = true;
-    this.service.getPatientPacks(Number(patient.P_id), String(patient.P_region || '')).subscribe({
+    this.service.getPatientPacks(Number(patient.P_id), String(patient.P_region || ''), {treatment_type:'all'}).subscribe({
       next: (result: any) => {
         this.treatmentLoading = false;
         if (!this.showFormModal || !this.isEditMode || Number(this.patientForm.get('P_id')?.value) !== Number(patient.P_id)) return;
@@ -689,13 +790,23 @@ photo = '';
     const saveAt=(index:number):void=>{
       if(index>=entries.length){archiveAt(0);return;}
       const entry=entries[index];
-      const values={patient_id:patientId,doctor_name:entry.doctor_name||'',doctor_specialty:entry.doctor_specialty||'',doctor_phone:entry.doctor_phone||'',doctor_establishment:entry.doctor_establishment||'',prescription_date:entry.prescription_date||'',notes:entry.notes||''};
+      const confirmedCandidate=!!entry.doctor_link_confirmed;
+      const doctorId=confirmedCandidate?Number(entry.prescriber_link_candidate_id||entry.prescriber_doctor_id)||null:(entry.prescriber_link_cleared?null:Number(entry.prescriber_doctor_id_original||entry.prescriber_doctor_id)||null);
+      const doctorLinkConfirmed=confirmedCandidate?!!doctorId:!!doctorId&&!!(entry.doctor_link_confirmed_at||entry.prescriber_doctor_id_original);
+      const values={register_doctor: !doctorId && !!entry.doctor_name?.trim() && (!entry.prescription_id || !!entry.registerDoctor),patient_id:patientId,doctor_name:entry.doctor_name||'',doctor_specialty:entry.doctor_specialty||'',doctor_phone:entry.doctor_phone||'',doctor_establishment:entry.doctor_establishment||'',prescription_date:entry.prescription_date||'',notes:entry.notes||'',prescriber_doctor_id:doctorLinkConfirmed?doctorId:null,doctor_link_confirmed:doctorLinkConfirmed};
       const prescriptionId=Number(entry.prescription_id||0);
       const save=prescriptionId?this.service.updatePatientPrescriptions('update',{...values,prescription_id:prescriptionId}):this.service.updatePatientPrescriptions('create',values);
       save.subscribe({next:(r:any)=>{
         if(Number(r?.success)!==1){this.savingPatient=false;this.saveError=r?.message||'Les informations du médecin n’ont pas été enregistrées.';return;}
         const savedId=Number(r?.prescription_id||r?.id||r?.data?.prescription_id||r?.data?.id||prescriptionId);
+        if(r.prescriber_doctor_id){values.prescriber_doctor_id=Number(r.prescriber_doctor_id);values.doctor_link_confirmed=true;}
         entry.prescription_id=savedId||entry.prescription_id;
+        entry.prescriber_doctor_id=values.prescriber_doctor_id;
+        entry.prescriber_doctor_id_original=values.prescriber_doctor_id;
+        entry.prescriber_link_candidate_id=values.prescriber_doctor_id;
+        entry.doctor_link_confirmed=values.doctor_link_confirmed;
+        entry.doctor_link_confirmed_at=values.doctor_link_confirmed?new Date().toISOString():null;
+        entry.prescriber_link_cleared=false;
         if(entry.prescription_id){const savedSignature=this.medicalRecordSignature(entry);for(const original of this.prescriptionEntries){if(!Number(original.prescription_id)&&savedSignature&&this.medicalRecordSignature(original)===savedSignature)original.prescription_id=entry.prescription_id;}}
         this.patientPrescriber=entry;
         const duplicateRows=(entry.duplicateEntries||[]).filter((duplicate:any)=>Number(duplicate.prescription_id)>0);
@@ -714,12 +825,42 @@ photo = '';
     saveAt(0);
   }
 
-  addPrescriptionEntry():void{this.prescriptionEntries.push({doctor_name:'',doctor_specialty:'',doctor_phone:'',doctor_establishment:'',prescription_date:'',notes:'',pendingFiles:[]});}
+  addPrescriptionEntry():void{this.prescriptionEntries.push({doctor_name:'',doctor_specialty:'',doctor_phone:'',doctor_establishment:'',prescription_date:'',notes:'',prescriber_doctor_id_original:null,prescriber_link_candidate_id:null,pendingFiles:[]});}
+  searchDoctors(entry:any, value:string):void {
+    entry.registerDoctor=true;
+    this.changePrescriberCandidate(entry,null);
+    const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+    const q=normalize(value || '');
+    const centre=this.patientForm.get('P_region')?.value;
+    const version=entry.searchVersion=(entry.searchVersion||0)+1;
+    entry.matches=null;
+    if(!q || !centre) return;
+    clearTimeout(entry.searchTimer);
+    entry.searchTimer=setTimeout(()=>this.service.getReferringDoctors('',centre).subscribe({
+      next:(response:any)=>{
+        if(version!==entry.searchVersion || centre!==this.patientForm.get('P_region')?.value) return;
+        const rows=response.data || response.items || [];
+        entry.matches=rows.filter((d:any)=>d.status==='active' && d.centre===centre &&
+          normalize(d.first_name+' '+d.last_name).includes(q)).slice(0,10);
+      },error:()=>{if(version===entry.searchVersion) this.saveError='Annuaire indisponible.';}
+    }),200);
+  }
+
+  chooseDoctor(entry:any,d:any):void {
+    entry.searchVersion=(entry.searchVersion||0)+1;
+    if (!this.ocrDoctorCandidates.some(row=>Number(row.id)===Number(d.id))) this.ocrDoctorCandidates=[...this.ocrDoctorCandidates,d];
+    Object.assign(entry,{doctor_name:d.first_name+' '+d.last_name,doctor_specialty:d.specialty,
+      doctor_phone:d.phone,doctor_establishment:d.establishment,matches:null,registerDoctor:false,
+      prescriber_link_candidate_id:Number(d.id),prescriber_link_cleared:false,doctor_link_confirmed:true});
+  }
+
+  changePrescriberCandidate(entry:any,value:any):void{entry.prescriber_link_candidate_id=value?Number(value):null;entry.prescriber_link_cleared=!value;entry.doctor_link_confirmed=false;}
+  setPrescriberLinkConfirmation(entry:any,confirmed:boolean):void{entry.doctor_link_confirmed=confirmed;if(confirmed)entry.prescriber_link_cleared=false;else if(entry.prescriber_doctor_id_original)entry.prescriber_link_cleared=true;}
   removePrescriptionEntry(index:number):void{const entry=this.prescriptionEntries[index];if(!entry)return;const hasSavedRecord=Number(entry.prescription_id)>0||(entry.duplicateEntries||[]).some((row:any)=>Number(row.prescription_id)>0);if(hasSavedRecord&&!this.prescriptionsPendingArchive.includes(entry))this.prescriptionsPendingArchive.push(entry);this.prescriptionEntries.splice(index,1);}
   restorePrescriptionEntry(index:number):void{const [entry]=this.prescriptionsPendingArchive.splice(index,1);if(entry)this.prescriptionEntries.push(entry);}
   removeNewPrescriptionEntry(index:number):void{this.removePrescriptionEntry(index);}
   private medicalRecordSignature(row:any):string {
-    const fields=['doctor_name','doctor_specialty','doctor_phone','doctor_establishment','prescription_date','notes'];
+    const fields=['doctor_name','doctor_specialty','doctor_phone','doctor_establishment','prescription_date','notes','prescriber_doctor_id','doctor_link_confirmed_at'];
     const normalized=fields.map(key=>String(row?.[key]||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase());
     if(!normalized.some(Boolean))return '';
     return normalized.join('\u001f');
@@ -745,7 +886,7 @@ photo = '';
 
   private loadMedicalRecordLists(patientId:number): void {
     if(!this.canAccessPatientMedicalRecords){this.patientPrescriber=null;this.patientDoctors=[];this.patientPrescriptions=[];this.prescriptionEntries=[];this.patientPrescriptionsError='';return;}
-    this.service.getPatientMedicalRecord(patientId).subscribe({next:(r:any)=>{const payload=r?.data&&!Array.isArray(r.data)&&typeof r.data==='object'?r.data:r;const records=Array.isArray(payload?.prescriptions)?payload.prescriptions:Array.isArray(r?.data)?r.data:[];this.patientPrescriptions=records;const doctorRows=Array.isArray(payload?.doctors)?payload.doctors:records.filter((row:any)=>row.doctor_name||row.doctor_specialty);const doctorKeys=new Set<string>();this.patientDoctors=doctorRows.filter((doctor:any)=>{const key=['doctor_name','doctor_specialty','doctor_phone','doctor_establishment'].map((field:string)=>String(doctor?.[field]||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase()).join('\u001f');if(doctorKeys.has(key))return false;doctorKeys.add(key);return true;});const doctors=doctorRows;const merged=records.length?records.map((row:any)=>({...doctors.find((doctor:any)=>Number(doctor.prescription_id||doctor.id)===Number(row.prescription_id||row.id)),...row,prescription_id:Number(row.prescription_id||row.id||0)||null,pendingFiles:[]})):doctors.map((doctor:any)=>({...doctor,prescription_id:Number(doctor.prescription_id||doctor.id||0)||null,pendingFiles:[]}));this.prescriptionEntries=merged.length?this.uniqueMedicalRecordRows(merged):[{doctor_name:'',doctor_specialty:'',doctor_phone:'',doctor_establishment:'',prescription_date:'',notes:'',pendingFiles:[]}];this.patientPrescriber=this.patientDoctors[0]||records[0]||null;this.patientPrescriptionsError='';},error:(e:any)=>{this.patientDoctors=[];this.patientPrescriptions=[];this.patientPrescriptionsError=e?.error?.message||'Ordonnances non accessibles avec cette session.';}});
+    this.service.getPatientMedicalRecord(patientId).subscribe({next:(r:any)=>{const payload=r?.data&&!Array.isArray(r.data)&&typeof r.data==='object'?r.data:r;const records=Array.isArray(payload?.prescriptions)?payload.prescriptions:Array.isArray(r?.data)?r.data:[];this.patientPrescriptions=records;const doctorRows=Array.isArray(payload?.doctors)?payload.doctors:records.filter((row:any)=>row.doctor_name||row.doctor_specialty);const doctorKeys=new Set<string>();this.patientDoctors=doctorRows.filter((doctor:any)=>{const key=['doctor_name','doctor_specialty','doctor_phone','doctor_establishment'].map((field:string)=>String(doctor?.[field]||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase()).join('\u001f');if(doctorKeys.has(key))return false;doctorKeys.add(key);return true;});const doctors=doctorRows;const merged=records.length?records.map((row:any)=>({...doctors.find((doctor:any)=>Number(doctor.prescription_id||doctor.id)===Number(row.prescription_id||row.id)),...row,prescription_id:Number(row.prescription_id||row.id||0)||null,pendingFiles:[]})):doctors.map((doctor:any)=>({...doctor,prescription_id:Number(doctor.prescription_id||doctor.id||0)||null,pendingFiles:[]}));this.prescriptionEntries=merged.length?this.uniqueMedicalRecordRows(merged):[{doctor_name:'',doctor_specialty:'',doctor_phone:'',doctor_establishment:'',prescription_date:'',notes:'',pendingFiles:[]}];this.prescriptionEntries.forEach((entry:any)=>{entry.prescriber_doctor_id_original=Number(entry.prescriber_doctor_id||0)||null;entry.prescriber_link_candidate_id=entry.prescriber_doctor_id_original;});this.patientPrescriber=this.patientDoctors[0]||records[0]||null;this.patientPrescriptionsError='';this.loadPrescriberCandidates(String(this.selectedPatient?.P_region||''));},error:(e:any)=>{this.patientDoctors=[];this.patientPrescriptions=[];this.patientPrescriptionsError=e?.error?.message||'Ordonnances non accessibles avec cette session.';}});
   }
 
   async uploadPrescriptions(files:FileList|null, prescriptionId?:number): Promise<void> {
@@ -825,7 +966,7 @@ photo = '';
         this.patientHistoryError = error?.error?.message || 'Historique clinique non disponible pour cette session.';
       }
     });
-    this.service.getPatientPacks(patientId, String((patient as any).P_region || '')).subscribe({
+    this.service.getPatientPacks(patientId, String((patient as any).P_region || ''), {treatment_type:'all'}).subscribe({
       next: (result: any) => {
         this.patientPacksLoading = false;
         if (Number(result?.success) !== 1 || !Array.isArray(result?.data)) {
@@ -833,7 +974,7 @@ photo = '';
           this.patientPacksError = result?.message || 'Historique des packs indisponible.';
           return;
         }
-      this.patientPackHistory = result.data.filter((pack: any) => Number(pack.patient_id) === patientId && pack.metadata_available === true && pack.treatment_type !== 'single');
+      this.patientPackHistory = result.data.filter((pack: any) => Number(pack.patient_id) === patientId && pack.metadata_available === true);
         this.legacyPatientBalance = Array.isArray(result?.legacy_balances)
           ? result.legacy_balances.find((balance: any) => Number(balance.patient_id) === patientId) || null
           : null;
@@ -842,6 +983,9 @@ photo = '';
           this.selectedPatient = {
             ...this.selectedPatient,
             pack_id: current.pack_id,
+            treatment_type: current.treatment_type,
+            sessions_total: current.sessions_total ?? current.sessions_added,
+            sessions_completed: current.sessions_completed ?? current.done_sessions,
             pack_name: current.pack_name,
             display_pack_name: current.display_pack_name,
             record_origin: current.record_origin,
@@ -976,6 +1120,14 @@ photo = '';
       return;
     }
 
+    if (this.patientMedicalDocumentsEnabled && this.prescriptionEntries.some(entry =>
+      !entry.pendingArchive && (!entry.prescription_id || entry.registerDoctor) && entry.doctor_name?.trim() &&
+      !entry.doctor_link_confirmed && (!/^\S+\s+\S+/.test(entry.doctor_name.trim()) ||
+      !entry.doctor_specialty?.trim() || !/\d/.test(entry.doctor_phone || '') || (entry.doctor_establishment||'').length>190))) {
+      this.saveError='Pour ajouter un médecin, renseignez prénom, nom, spécialité et téléphone. Établissement limité à 190 caractères.';
+      this.popup.notify(this.saveError,'error');
+      return;
+    }
     const directCounterValues = this.patientForm.getRawValue();
     const hasDirectCounterValues = Number(directCounterValues.P_n || 0) !== 0 || Number(directCounterValues.P_nbs || 0) !== 0;
     const historicalCounterError = this.historicalCountersUpdateEnabled
@@ -1180,10 +1332,29 @@ photo = '';
             this.saveError = result?.message || 'Le serveur n’a pas confirmé la modification.'; this.popup.notify(this.saveError, "error");
             return;
           }
-          this.selectedPatient={...this.selectedPatient,...payload};
+          const confirmPayment = (paid: unknown) => {
+            if (payload.amount_paid !== undefined && (paid == null || String(paid).trim() === '' ||
+                Math.round(Number(paid)*1000)!==Math.round(payload.amount_paid*1000))) {
+              this.savingPatient=false;
+              this.saveError='Paiement non confirm\u00e9 par le journal. Rechargez la fiche avant toute nouvelle op\u00e9ration.';
+              return;
+            }
+            this.selectedPatient={...this.selectedPatient,...payload};
           const finish=()=>{this.savingPatient=false;this.popup.notify('Patient modifié avec succès.', 'success');this.closeFormModal();this.loadPatients();if(counterChanged&&this.historicalCountersUpdateEnabled)this.loadCounterAnomalies();this.service.notifyPatientDataChanged();};
           const patientId=Number(payload.P_id);
           this.savePrescriberIfProvided(patientId,finish);
+          };
+          if (payload.amount_paid !== undefined && !Object.prototype.hasOwnProperty.call(result,'verified_paid')) {
+            // Pre-V1 server after rollback. Read the ledger without retrying the mutation.
+            this.service.getPatientPacks(Number(payload.P_id), payload.P_region, {treatment_type:'all'}).subscribe({
+              next: response => {
+                const row = response?.success == 1 && Array.isArray(response.data)
+                  ? response.data.find((p:any) => Number(p.patient_id)===Number(payload.P_id) && Number(p.pack_id)===Number(payload.pack_id)) : null;
+                confirmPayment(row?.amount_paid);
+              },
+              error: () => confirmPayment(null)
+            });
+          } else confirmPayment(result.verified_paid);
         },
         error: (error: any) => { this.savingPatient = false; this.saveError = error?.error?.message || `Échec de modification (HTTP ${error?.status || 'inconnu'}).`; }
       });
@@ -1191,7 +1362,8 @@ photo = '';
     }
 
     if (this.treatmentMode !== 'none') {
-      payload.initial_counters = { planned_sessions: Number(formValue.P_n || 0), completed_sessions: Number(formValue.P_nbs || 0) };
+      // The first pack contributes the full quota through ohbAddPack.
+      payload.initial_counters = { planned_sessions: 0, completed_sessions: 0 };
       delete payload.P_nbs;
       delete payload.P_n;
     } else {

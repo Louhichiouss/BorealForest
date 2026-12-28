@@ -325,11 +325,11 @@ export class ServiceService {
     }
 
     createPatient(patient: Record<string, unknown>) {
-      return this.securePost<any>('api/patients.php', patient);
+      return this.securePost<any>('api/patients.php', {...patient, treatment_contract: 1});
     }
 
     updatePatient(patient: Record<string, unknown>) {
-      return this.securePost<any>('api/patients.php', patient);
+      return this.securePost<any>('api/patients.php', {...patient, treatment_contract: 1});
     }
     getPatientPathologySummary(centre = '') {
       let params = new HttpParams().set('pathology_summary', '1');
@@ -738,6 +738,12 @@ getPatientHistory(patientId: number) {
   getPatientMedicalRecord(patientId: number) {
     const params = new HttpParams().set('patient_id', String(patientId));
     return this.http.get<any>(this.baseUrl + 'api/patient_prescriptions.php', { params, withCredentials: true });
+  }
+  getReferringDoctors(query = '', centre = '') {
+    let params = new HttpParams();
+    if (query.trim()) params = params.set('q', query.trim());
+    if (centre.trim()) params = params.set('centre', centre.trim());
+    return this.http.get<any>(this.baseUrl + 'api/referring_doctors.php', { params, withCredentials: true });
   }
   updatePatientPrescriptions(action: 'create' | 'update' | 'archive' | 'archive_file', values: Record<string, unknown>) {
     return this.securePost<any>('api/patient_prescriptions.php', { ...values, action });

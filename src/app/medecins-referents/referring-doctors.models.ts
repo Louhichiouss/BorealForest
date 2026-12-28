@@ -30,6 +30,8 @@ export interface DoctorReferral {
   referral_date: string;
   centre: ReferralCentre;
   notes: string;
+  patient_id?: number | null;
+  patient_link_confirmed_at?: string | null;
 }
 
 export interface DoctorStats {
@@ -47,5 +49,5 @@ export interface DoctorDraft {
 
 export interface ReferralDraft {
   patient_first_name: string; patient_last_name: string; doctor_id: number | null; referral_date: string;
-  centre: ReferralCentre; notes: string;
+  centre: ReferralCentre; notes: string; patient_id?: number | null; patient_link_confirmed?: boolean;
 }

@@ -396,7 +396,7 @@ const transition=!legacyEdit&&ledgerId>0&&paymentStatus==='confirmed'&&this.fina
     if(!this.canEditFinanceOperation(depense))return;
     this.isEditMode=true;this.selectedDepense=depense;this.loadExpenseDocument(depense);this.selectedDepenseFile=null;this.depenseForm.get('region')?.enable();
     this.depenseForm.patchValue({id:depense.id,depense:depense.amount,description:depense.description,date:String(depense.date||'').slice(0,10),region:depense.region,type:depense.type,payment_method:this.normalizePaymentMethod(depense.payment_method),fournisseur:depense.fournisseur,numero_facture:depense.numero_facture||(depense.source==='ledger'?depense.reference||'':''),payment_status:depense.payment_status || this.normalizeLegacyPaymentStatus(depense.statut || depense.status)});
-    if(depense.source==='ledger')this.depenseForm.get('region')?.disable();
+
     this.showFormModal=true;
   }
 

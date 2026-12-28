@@ -3,11 +3,12 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "./out-tsc/app",
-    "types": []
+    "types": ["node"]
   },
   "files": [
     "src/main.ts",
-    "src/app/shared/api-auth-panel/api-auth-panel.component.ts"
+    "src/app/shared/api-auth-panel/api-auth-panel.component.ts",
+    "src/app/shared/prescription-ocr-engine.ts"
   ],
   "include": [
     "src/**/*.d.ts"

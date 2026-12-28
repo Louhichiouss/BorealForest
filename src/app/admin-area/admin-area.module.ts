@@ -32,6 +32,7 @@ import { AdminSessionGuard } from './admin-session.guard';
 import { AdminPopupHostComponent } from '../shared/admin-popup-host.component';
 import { ReferringDoctorsComponent } from '../medecins-referents/referring-doctors.component';
 import { CashClosureComponent } from '../cloture-caisse/cash-closure.component';
+import { PrescriptionOcrComponent } from '../shared/prescription-ocr.component';
 
 const routes: Routes = [
   // The fixed password-only Admin entry must remain reachable without a session.
@@ -96,6 +97,7 @@ const routes: Routes = [
     RapportsComponent,
     ReferringDoctorsComponent,
     CashClosureComponent,
+    PrescriptionOcrComponent,
     ApiAuthPanelComponent,
     AdminLayoutComponent,
     AdminPopupHostComponent,

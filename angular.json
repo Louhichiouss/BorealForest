@@ -26,6 +26,36 @@
             "assets": [
               "src/favicon.ico",
               "src/assets",
+              {
+                "glob": "worker.min.js",
+                "input": "node_modules/tesseract.js/dist",
+                "output": "assets/ocr/v1/tesseract"
+              },
+              {
+                "glob": "tesseract-core*lstm.wasm.js",
+                "input": "node_modules/tesseract.js-core",
+                "output": "assets/ocr/v1/core"
+              },
+              {
+                "glob": "tesseract-core*lstm.wasm",
+                "input": "node_modules/tesseract.js-core",
+                "output": "assets/ocr/v1/core"
+              },
+              {
+                "glob": "fra.traineddata.gz",
+                "input": "node_modules/@tesseract.js-data/fra/4.0.0_best_int",
+                "output": "assets/ocr/v1/lang"
+              },
+              {
+                "glob": "ara.traineddata.gz",
+                "input": "node_modules/@tesseract.js-data/ara/4.0.0_best_int",
+                "output": "assets/ocr/v1/lang"
+              },
+              {
+                "glob": "pdf.worker.min.js",
+                "input": "node_modules/pdfjs-dist/legacy/build",
+                "output": "assets/ocr/v1/pdfjs"
+              },
               "src/robots.txt",
               "src/sitemap.xml",
               "src/site.webmanifest",
@@ -84,6 +114,11 @@
               "namedChunks": true
             },
             "local4202": {
+              "optimization": {
+                "scripts": false,
+                "styles": false,
+                "fonts": false
+              },
               "fileReplacements": [
                 {
                   "replace": "src/environments/environment.ts",
@@ -128,9 +163,40 @@
               "zone.js/testing"
             ],
             "tsConfig": "tsconfig.spec.json",
+            "karmaConfig": "karma.conf.cjs",
             "assets": [
               "src/favicon.ico",
-              "src/assets"
+              "src/assets",
+              {
+                "glob": "worker.min.js",
+                "input": "node_modules/tesseract.js/dist",
+                "output": "assets/ocr/v1/tesseract"
+              },
+              {
+                "glob": "tesseract-core*lstm.wasm.js",
+                "input": "node_modules/tesseract.js-core",
+                "output": "assets/ocr/v1/core"
+              },
+              {
+                "glob": "tesseract-core*lstm.wasm",
+                "input": "node_modules/tesseract.js-core",
+                "output": "assets/ocr/v1/core"
+              },
+              {
+                "glob": "fra.traineddata.gz",
+                "input": "node_modules/@tesseract.js-data/fra/4.0.0_best_int",
+                "output": "assets/ocr/v1/lang"
+              },
+              {
+                "glob": "ara.traineddata.gz",
+                "input": "node_modules/@tesseract.js-data/ara/4.0.0_best_int",
+                "output": "assets/ocr/v1/lang"
+              },
+              {
+                "glob": "pdf.worker.min.js",
+                "input": "node_modules/pdfjs-dist/legacy/build",
+                "output": "assets/ocr/v1/pdfjs"
+              }
             ],
             "styles": [
               "src/styles.css"

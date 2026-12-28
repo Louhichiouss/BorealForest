@@ -147,7 +147,7 @@
           <label>Prénom<input type="text" formControlName="P_prenom" autocomplete="given-name" /></label>
           <label>Téléphone<input type="tel" formControlName="P_tel" autocomplete="tel" /><small *ngIf="patientForm.get('P_tel')?.touched && patientForm.get('P_tel')?.invalid">Saisissez un numéro valide.</small></label>
           <label>E-mail<input type="email" formControlName="P_email" autocomplete="email" /></label>
-          <label>Centre<select formControlName="P_region"><option value="">Choisir un centre</option><option value="Tunis">Tunis</option><option value="Sousse">Sousse</option><option value="Sfax">Sfax</option></select></label>
+          <label>Centre<select formControlName="P_region" (change)="loadPrescriberCandidates($any($event.target).value)"><option value="">Choisir un centre</option><option value="Tunis">Tunis</option><option value="Sousse">Sousse</option><option value="Sfax">Sfax</option></select></label>
           <label>Sexe<select formControlName="P_sexe"><option value="">Choisir</option><option value="Femme">Femme</option><option value="Homme">Homme</option><option value="Autre">Autre</option></select></label>
           <label>Source marketing<input type="text" formControlName="source_marketing" maxlength="50" placeholder="Comment avez-vous connu le centre ?" /></label>
           <label class="pathology-form-control" *ngIf="canManageMedicalData">
@@ -180,12 +180,13 @@
           <h3 class="patient-section-heading">Traitement</h3>
           <div class="treatment-choice" role="group" aria-label="Type de traitement">
             <button type="button" [disabled]="savingPatient" [attr.aria-pressed]="treatmentType === 'none'" [class.selected]="treatmentType === 'none'" (click)="selectTreatmentType('none')">Sans traitement</button>
-            <button type="button" [disabled]="savingPatient" [attr.aria-pressed]="treatmentType === 'single'" [class.selected]="treatmentType === 'single'" (click)="selectTreatmentType('single')">Séances à l’unité</button>
+
             <button type="button" [disabled]="savingPatient" [attr.aria-pressed]="treatmentType === 'pack'" [class.selected]="treatmentType === 'pack'" (click)="selectTreatmentType('pack')">Pack de séances</button>
           </div>
+          <small *ngIf="treatmentType === 'single'" class="full">Traitement historique à l’unité conservé</small>
           <button class="bf-btn" type="button" *ngIf="canReconcileLegacyBalance" [disabled]="savingPatient || treatmentLoading" (click)="selectLegacyReconciliation()">Régulariser le solde historique</button>
           <p class="full historical-counter-note" *ngIf="legacyReconciliationMode">Cette opération documente le solde historique existant. Elle ne rajoute pas les séances déjà attribuées ou effectuées et n’ajoute aucun paiement à P_pt.</p>
-          <fieldset class="patient-form-fields patient-form-section-block patient-history-counters" [disabled]="savingPatient || initialPackRetryLocked || !canEditVisibleSessionCounters">
+          <fieldset *ngIf="isEditMode || treatmentType === 'none'" class="patient-form-fields patient-form-section-block patient-history-counters" [disabled]="savingPatient || initialPackRetryLocked || !canEditVisibleSessionCounters">
             <legend>Compteurs de séances</legend><h3 class="patient-section-heading">Compteurs de séances</h3>
             <label>Séances attribuées au dossier<input type="number" min="0" max="100000" step="1" formControlName="P_n"><small *ngIf="patientForm.get('P_n')?.touched && patientForm.get('P_n')?.invalid">Saisissez un entier positif ou nul.</small></label>
             <label>Séances effectuées au dossier<input type="number" min="0" max="100000" step="1" formControlName="P_nbs"><small *ngIf="patientForm.get('P_nbs')?.touched && patientForm.get('P_nbs')?.invalid">Saisissez un entier positif ou nul.</small></label>
@@ -214,14 +215,16 @@
 
         <fieldset class="patient-form-fields patient-form-section-block patient-prescription-editor" *ngIf="canAccessPatientMedicalRecords" [disabled]="!canMutateCurrentPatientForm || savingPatient || !patientMedicalDocumentsEnabled">
           <legend>Médecins et ordonnances (facultatif)</legend><h3 class="patient-section-heading">Médecins et ordonnances</h3>
+          <button class="bf-btn bf-btn-primary" type="button" (click)="prescriptionOcr.open()" [disabled]="savingPatient || !patientMedicalDocumentsEnabled">▧ Scanner une ordonnance</button>
+          <p class="full medical-capability-note">Les champs déjà remplis sont conservés. Vérifiez les valeurs extraites avant d’enregistrer. Les séances prescrites ne changent jamais les compteurs ni les packs.</p>
           <p class="full medical-capability-note" *ngIf="!patientMedicalDocumentsEnabled">La gestion des médecins et ordonnances est temporairement indisponible. Les informations déjà enregistrées restent consultables dans Voir le patient.</p>
           <div class="full prescription-entry" *ngFor="let entry of prescriptionEntries; let doctorIndex = index">
             <h4>Médecin / prescription {{doctorIndex + 1}}</h4>
             <div class="prescription-entry-fields">
-              <label>Nom du médecin<input type="text" [(ngModel)]="entry.doctor_name" [ngModelOptions]="{standalone:true}" maxlength="200" /></label>
-              <label>Spécialité<input type="text" [(ngModel)]="entry.doctor_specialty" [ngModelOptions]="{standalone:true}" maxlength="120" /></label>
+              <label>Nom du médecin<input type="text" [(ngModel)]="entry.doctor_name" (ngModelChange)="searchDoctors(entry,$event)" autocomplete="off" [ngModelOptions]="{standalone:true}" maxlength="200" /></label><div *ngIf="entry.matches" class="full"><button type="button" class="bf-btn" *ngFor="let d of entry.matches" (click)="chooseDoctor(entry,d)">{{d.first_name}} {{d.last_name}} · {{d.specialty}} · {{d.establishment}}</button><button type="button" class="bf-btn" *ngIf="!entry.matches.length" (click)="entry.matches=null; specialty.focus()">Ajouter un nouveau médecin</button></div>
+              <label>Spécialité<input #specialty type="text" [(ngModel)]="entry.doctor_specialty" [ngModelOptions]="{standalone:true}" maxlength="120" /></label>
               <label>Téléphone<input type="tel" [(ngModel)]="entry.doctor_phone" [ngModelOptions]="{standalone:true}" maxlength="40" /></label>
-              <label>Cabinet, clinique ou établissement<input type="text" [(ngModel)]="entry.doctor_establishment" [ngModelOptions]="{standalone:true}" maxlength="200" /></label>
+              <label>Cabinet, clinique ou établissement<input type="text" [(ngModel)]="entry.doctor_establishment" [ngModelOptions]="{standalone:true}" maxlength="200" /></label><label class="full">Médecin référent associé (facultatif)<select [ngModel]="entry.prescriber_link_cleared ? null : (entry.prescriber_link_candidate_id ?? entry.prescriber_doctor_id ?? null)" (ngModelChange)="changePrescriberCandidate(entry,$event)" [ngModelOptions]="{standalone:true}"><option [ngValue]="null">Aucun rattachement de médecin</option><option *ngFor="let doctor of ocrDoctorCandidates" [ngValue]="doctor.id">Dr {{doctor.first_name}} {{doctor.last_name}} · {{doctor.specialty}} · {{doctor.centre}}</option></select><small *ngIf="entry.prescriber_link_candidate_id || entry.prescriber_doctor_id">Le rattachement est facultatif et sera enregistré après confirmation.</small></label><label class="full association-confirmation" *ngIf="entry.prescriber_link_candidate_id || entry.prescriber_doctor_id"><input type="checkbox" [ngModel]="entry.doctor_link_confirmed" (ngModelChange)="setPrescriberLinkConfirmation(entry,$event)" [ngModelOptions]="{standalone:true}">Je confirme que ce médecin a prescrit cette ordonnance.</label>
               <label>Date de prescription<input type="date" [(ngModel)]="entry.prescription_date" [ngModelOptions]="{standalone:true}" /></label>
               <label class="full">Notes médicales<textarea [(ngModel)]="entry.notes" [ngModelOptions]="{standalone:true}" rows="3"></textarea></label>
               <div class="full prescription-upload">
@@ -250,6 +253,7 @@
           <button class="bf-btn bf-btn-primary" type="submit" [disabled]="savingPatient || confirmingTreatmentRemoval || treatmentLoading || initialPackRetryLocked || !canMutateCurrentPatientForm">{{treatmentLoading ? 'Chargement du traitement…' : savingPatient ? 'Enregistrement…' : 'Enregistrer'}}</button>
         </div>
       </form>
+      <app-prescription-ocr #prescriptionOcr [patientCandidates]="ocrPatientCandidates" [doctorCandidates]="ocrDoctorCandidates" [writableFields]="ocrWritableFields" [existingValues]="ocrExistingValues" [allowAttachDocument]="true" (recognized)="onOcrRecognized($event)" (applied)="onOcrApplied($event)"></app-prescription-ocr>
     </section>
   </div>
 

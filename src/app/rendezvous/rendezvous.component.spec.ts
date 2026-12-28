@@ -30,6 +30,102 @@ describe('RendezvousComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('uses current patient counters and labels historical counter provenance', () => {
+    const current = component.normalizeEvent({
+      id: 100, patient_id: 8, text: 'Tunis: Amira Ben Ali', center: 'Tunis',
+      start: '2026-11-28 10:00:00', end: '2026-11-28 11:00:00',
+      seances_prevues: 10, seances_faites: 4, counter_source: 'patient'
+    });
+    const historical = component.normalizeEvent({
+      id: 101, patient_id: null, text: 'Tunis: Séance n°2 Amira Ben Ali 3/8', center: 'Tunis',
+      start: '2020-01-01 10:00:00', end: '2020-01-01 11:00:00',
+      seances_prevues: 8, seances_faites: 3, counter_source: 'historique_titre'
+    });
+
+    expect(current.seances_prevues).toBe(10);
+    expect(current.seances_faites).toBe(4);
+    expect(component.counterSourceLabel(current)).toContain('actuels du dossier patient');
+    expect(historical.patient_id).toBeNull();
+    expect(historical.seances_prevues).toBe(8);
+    expect(component.counterSourceLabel(historical)).toContain('historiques lus dans le titre');
+  });
+
+  it('recognizes only explicit legacy centre prefixes', () => {
+    expect(component.extractCenter('Tunisie | Tunis : Séance n°4 - Amira Ben Ali')).toBe('Tunis');
+    expect(component.extractCenter('Amira Sousse Ben Ali')).toBe('');
+  });
+
+  it('links an unidentified completed appointment without calling correction or changing validation data', async () => {
+    component.appointmentUpdateEnabled = true;
+    component.appointmentsCorrectEnabled = true;
+    component.openEditModal({
+      id: 102, patient_id: null, patient: 'Amira Ben Ali', text: 'Tunis: Amira Ben Ali',
+      center: 'Tunis', date: '2026-11-28', time: '10:00', duration: '60 minutes', status: 'Completed'
+    });
+    component.selectedPatient = { P_id: 8, P_nom: 'Ben Ali', P_prenom: 'Amira', P_region: 'Tunis' };
+    const update = spyOn((component as any).service, 'updateEvent').and.returnValue(of({ success: 1, link_only: true }));
+    const correct = spyOn((component as any).service, 'correctAppointment');
+    spyOn((component as any).service, 'notifyPatientDataChanged');
+    spyOn(component as any, 'loadEvents');
+
+    await component.saveAppointment();
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({
+      id: 102, patient_id: 8, centre: 'Tunis', manual_link_only: true
+    }));
+    expect(correct).not.toHaveBeenCalled();
+    expect(component.showModal).toBeFalse();
+  });
+
+  it('allows manual linking of a completed appointment whose centre is missing', async () => {
+    component.appointmentUpdateEnabled = true;
+    component.appointmentsCorrectEnabled = true;
+    component.openEditModal({
+      id: 103, patient_id: null, patient: 'Ancien titre non reconnu', text: 'Ancien titre non reconnu',
+      center: '', date: '2020-01-02', time: '09:30', duration: '60 minutes', status: 'Completed'
+    });
+    component.selectPatient({ P_id: 9, P_nom: 'Ben Ali', P_prenom: 'Amira', P_region: 'Sfax', P_tel: '12345678' });
+    const update = spyOn((component as any).service, 'updateEvent').and.returnValue(of({ success: 1, link_only: true }));
+    const correct = spyOn((component as any).service, 'correctAppointment');
+    spyOn((component as any).service, 'notifyPatientDataChanged');
+    spyOn(component as any, 'loadEvents');
+
+    await component.saveAppointment();
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({
+      id: 103, patient_id: 9, centre: 'Sfax', manual_link_only: true
+    }));
+    expect(correct).not.toHaveBeenCalled();
+  });
+
+  it('refreshes linked appointment counters from the patient record only when the pair is valid', () => {
+    component.events = [{ id: 104, patient_id: null, seances_prevues: null, seances_faites: null, counter_source: 'unknown' }];
+    component.filteredEvents = [...component.events];
+    (component as any).refreshLinkedEvent(104, { P_id: 11, P_nom: 'Patient', P_prenom: 'Test', P_n: 8, P_nbs: 3, P_region: 'Sousse' });
+    expect(component.filteredEvents[0]).toEqual(jasmine.objectContaining({ patient_id: 11, seances_prevues: 8, seances_faites: 3, counter_source: 'patient' }));
+
+    (component as any).refreshLinkedEvent(104, { P_id: 11, P_n: 2, P_nbs: 4, P_region: 'Sousse' });
+    expect(component.filteredEvents[0].seances_prevues).toBeNull();
+    expect(component.filteredEvents[0].seances_faites).toBeNull();
+    expect(component.filteredEvents[0].counter_source).toBe('unknown');
+  });
+
+  it('offers the same link-only flow for an unidentified non-completed appointment', async () => {
+    component.appointmentUpdateEnabled = true;
+    component.openEditModal({ id: 105, patient_id: null, patient: 'Unmatched title', text: 'Sousse | old title', center: 'Sousse', date: '2021-03-04', time: '10:00', duration: '80 minutes', status: 'Pending' });
+    component.selectPatient({ P_id: 12, P_nom: 'Patient', P_prenom: 'Exact', P_region: 'Sousse', P_n: 6, P_nbs: 1 });
+    const update = spyOn((component as any).service, 'updateEvent').and.returnValue(of({ success: 1, link_only: true, status: 'Pending' }));
+    spyOn((component as any).service, 'notifyPatientDataChanged');
+    spyOn(component as any, 'loadEvents');
+
+    await component.saveAppointment();
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ id: 105, patient_id: 12, centre: 'Sousse', manual_link_only: true }));
+  });
+
   it('keeps the compact agenda on the selected local date when moving across month boundaries', () => {
     component.selectedDate = '2026-12-31';
     component.moveAgendaDay(1);
@@ -62,7 +158,10 @@ describe('RendezvousComponent', () => {
     expect(time.disabled).toBeFalse();
     expect(duration.disabled).toBeFalse();
     expect(Array.from(status.options).map(option => option.textContent?.trim())).toEqual(['En attente', 'Confirmé', 'Terminé', 'Annulé']);
-    expect(form.textContent).not.toContain('correction sécurisée');
+    expect(form.querySelector('.appointment-correction-warning')).toBeNull();
+    component.appointmentsCorrectEnabled=false;
+    fixture.detectChanges();
+    expect(form.querySelector('.appointment-correction-warning')?.textContent).toContain('indisponible');
   });
 
   it('does not send an ordinary update for a completed appointment when patient or status is changed', async () => {
